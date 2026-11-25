@@ -1,0 +1,116 @@
+# Example event model: a small lending library. Two chapters, all four slice types, one event read across chapters.
+# Format: slices of type state-change | state-view | automation | translation; events and commands are flat maps
+# {type: <context>/<name>, field: value}; gwt = Given/When/Then, gt = Given/Then for read models.
+
+model: library
+glossary:
+  copy: one physical book on the shelf; a title can have several copies
+  loan: a copy lent to a member, due back in 21 days
+chapters:
+  - {id: catalogue, title: 1 Catalogue}
+  - {id: lending, title: 2 Lending}
+
+slices:
+  - id: import-title
+    chapter: catalogue
+    type: translation
+    req: [R-01]
+    command: title/import
+    events: [title/imported]
+    gwt:
+      - name: a title from the publisher feed enters the catalogue
+        given: []
+        when: {type: title/import, isbn: 978-0-13-468599-1, title: The Pragmatic Programmer}
+        then: [{type: title/imported, isbn: 978-0-13-468599-1, title: The Pragmatic Programmer}]
+
+  - id: add-copy
+    chapter: catalogue
+    type: state-change
+    req: [R-02]
+    screen: shelf-admin
+    channels: [web]
+    command: copy/add
+    events: [copy/added]
+    gwt:
+      - name: a copy of a known title is added
+        given: [{type: title/imported, isbn: 978-0-13-468599-1, title: The Pragmatic Programmer}]
+        when: {type: copy/add, copy: c-001, isbn: 978-0-13-468599-1}
+        then: [{type: copy/added, copy: c-001, isbn: 978-0-13-468599-1}]
+      - name: a copy of an unknown title is rejected
+        given: []
+        when: {type: copy/add, copy: c-002, isbn: 000-0-00-000000-0}
+        then_error: not-found
+
+  - id: catalogue-view
+    chapter: catalogue
+    type: state-view
+    req: [R-03]
+    screen: catalogue
+    channels: [web, mobile]
+    read_model: titles-with-availability
+    events: [title/imported, copy/added, loan/started, loan/returned]
+    gt:
+      - name: a title with one copy out shows zero available
+        given:
+          - {type: title/imported, isbn: 978-0-13-468599-1, title: The Pragmatic Programmer}
+          - {type: copy/added, copy: c-001, isbn: 978-0-13-468599-1}
+          - {type: loan/started, loan: l-1, copy: c-001, member: m-ann, due: 2026-12-15}
+        then: {isbn: 978-0-13-468599-1, copies: 1, available: 0}
+
+  - id: borrow-copy
+    chapter: lending
+    type: state-change
+    req: [R-04]
+    screen: catalogue
+    channels: [web, mobile]
+    command: loan/start
+    events: [loan/started]
+    gwt:
+      - name: an available copy is lent for 21 days
+        given: [{type: copy/added, copy: c-001, isbn: 978-0-13-468599-1}]
+        when: {type: loan/start, loan: l-1, copy: c-001, member: m-ann, on: 2026-11-24}
+        then: [{type: loan/started, loan: l-1, copy: c-001, member: m-ann, due: 2026-12-15}]
+      - name: a copy already out is a conflict
+        given:
+          - {type: copy/added, copy: c-001, isbn: 978-0-13-468599-1}
+          - {type: loan/started, loan: l-1, copy: c-001, member: m-ann, due: 2026-12-15}
+        when: {type: loan/start, loan: l-2, copy: c-001, member: m-bob, on: 2026-11-25}
+        then_error: conflict
+
+  - id: return-copy
+    chapter: lending
+    type: state-change
+    req: [R-05]
+    screen: desk
+    channels: [web]
+    command: loan/return
+    events: [loan/returned]
+    gwt:
+      - name: a returned copy closes the loan
+        given: [{type: loan/started, loan: l-1, copy: c-001, member: m-ann, due: 2026-12-15}]
+        when: {type: loan/return, loan: l-1, on: 2026-12-01}
+        then: [{type: loan/returned, loan: l-1, copy: c-001, on: 2026-12-01}]
+
+  - id: overdue-loans
+    chapter: lending
+    type: state-view
+    read_model: overdue-loans
+    events: [loan/started, loan/returned]
+    gt:
+      - name: a loan past its due date and not returned is overdue
+        given: [{type: loan/started, loan: l-1, copy: c-001, member: m-ann, due: 2026-12-15}]
+        params: {today: 2026-12-16}
+        then: {loans: [l-1]}
+
+  - id: remind-overdue
+    chapter: lending
+    type: automation
+    req: [R-06]
+    read_model: overdue-loans
+    command: reminder/send
+    events: [reminder/sent]
+    gwt:
+      - name: one reminder per overdue loan per day
+        given: [{type: loan/started, loan: l-1, copy: c-001, member: m-ann, due: 2026-12-15}]
+        when: {type: reminder/send, loan: l-1, on: 2026-12-16}
+        then: [{type: reminder/sent, loan: l-1, member: m-ann, on: 2026-12-16}]

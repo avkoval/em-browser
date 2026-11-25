@@ -1,0 +1,7 @@
+code,text
+R-01,Titles are imported from the publisher feed by ISBN.
+R-02,Staff add physical copies of a known title.
+R-03,Members see the catalogue with the number of copies available now.
+R-04,A member borrows an available copy for 21 days.
+R-05,Staff record the return of a copy at the desk.
+R-06,Members with overdue loans get one reminder per day.

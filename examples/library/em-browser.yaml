@@ -1,0 +1,6 @@
+# em-browser config for this example (all keys optional)
+title: Library
+lang: en
+requirements: [requirements.csv]          # CSV registers, paths relative to this file
+task_id: "T-{n:03d}"                      # task code per slice, n = slice order in the model
+# task_url: "https://tracker.example.com/issue/{task}"

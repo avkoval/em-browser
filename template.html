@@ -1,0 +1,373 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Event Model Browser</title>
+<style>
+:root {
+  --bg: #f4f5f7; --panel: #ffffff; --ink: #1a1a1a; --muted: #5f6368; --line: #d5d8dc; --lane: #eceef1;
+  --screen: #ffffff; --cmd: #a7c7e7; --auto: #c9ccd1; --ext: #fff59d; --rm: #c5e8a0; --ev: #f5a65b;
+  --edge: #6b7280; --hi: #d93025; --accent: #1a73e8;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #17191c; --panel: #212428; --ink: #e8eaed; --muted: #9aa0a6; --line: #3c4043; --lane: #1d2023;
+  --screen: #2b2f33; --cmd: #3d5a7a; --auto: #4a4e54; --ext: #6b6430; --rm: #48653a; --ev: #8a5a2c;
+  --edge: #9aa0a6; --hi: #ff7b72; --accent: #8ab4f8; } }
+:root[data-theme="dark"] {
+  --bg: #17191c; --panel: #212428; --ink: #e8eaed; --muted: #9aa0a6; --line: #3c4043; --lane: #1d2023;
+  --screen: #2b2f33; --cmd: #3d5a7a; --auto: #4a4e54; --ext: #6b6430; --rm: #48653a; --ev: #8a5a2c;
+  --edge: #9aa0a6; --hi: #ff7b72; --accent: #8ab4f8; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 system-ui, "Noto Sans", sans-serif;
+  display: grid; grid-template-rows: auto 1fr; height: 100vh; }
+header { display: flex; gap: 12px; align-items: center; padding: 8px 16px; background: var(--panel);
+  border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+header h1 { font-size: 16px; margin: 0; }
+header a { color: var(--accent); text-decoration: none; }
+header select, header input, header button { font: inherit; padding: 4px 8px; border: 1px solid var(--line);
+  border-radius: 6px; background: var(--bg); color: var(--ink); }
+header input { width: 260px; }
+main { display: grid; grid-template-columns: 1fr 440px; min-height: 0; }
+main.nopanel { grid-template-columns: 1fr 0; }
+#canvas { overflow: auto; min-height: 0; position: relative; }
+#side { overflow: auto; background: var(--panel); border-left: 1px solid var(--line); padding: 12px 16px; }
+main.nopanel #side { display: none; }
+svg text { fill: var(--ink); pointer-events: none; }
+.lane rect { fill: var(--lane); }
+.lane text { fill: var(--muted); font-size: 12px; font-weight: 600; }
+.card rect { stroke: rgba(0,0,0,.18); stroke-width: 1; cursor: pointer; }
+.card.screen rect { fill: var(--screen); stroke: var(--line); stroke-width: 1.5; }
+.card.state-change rect { fill: var(--cmd); } .card.automation rect { fill: var(--auto); }
+.card.translation rect { fill: var(--ext); } .card.read-model rect { fill: var(--rm); }
+.card.event rect { fill: var(--ev); }
+.card.ghost rect { fill: transparent; stroke: var(--ev); stroke-width: 2; stroke-dasharray: 6 4; }
+.card .label { font-size: 12.5px; font-weight: 600; }
+.card .sub { font-size: 11px; fill: var(--muted); }
+.card.sel rect, .card.hi rect { stroke: var(--hi); stroke-width: 3; }
+.card.dim, .edge.dim { opacity: .25; }
+.edge path { fill: none; stroke: var(--edge); stroke-width: 1.6; }
+.edge .hit { stroke: transparent; stroke-width: 12; cursor: pointer; }
+.edge.hi path.vis, .edge.sel path.vis { stroke: var(--hi); stroke-width: 2.6; }
+.colnote { font-size: 11px; fill: var(--muted); }
+.colhead { cursor: pointer; } .colhead:hover text { fill: var(--accent); }
+#side h2 { font-size: 16px; margin: 4px 0 6px; word-break: break-word; }
+#side h3 { font-size: 13px; margin: 14px 0 4px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+#side .meta { color: var(--muted); font-size: 12.5px; }
+#side a { color: var(--accent); }
+.pill { display: inline-block; padding: 0 7px; border-radius: 10px; font-size: 11.5px; margin: 1px 2px 1px 0;
+  background: var(--lane); border: 1px solid var(--line); }
+.req { margin: 4px 0; font-size: 12.5px; } .req b { white-space: nowrap; }
+.sc { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 8px 0; }
+.sc.match { border-color: var(--hi); }
+.sc .name { font-weight: 600; margin-bottom: 4px; }
+.gwt { display: grid; grid-template-columns: 52px 1fr; gap: 3px 8px; font-size: 12.5px; }
+.gwt > .k { color: var(--muted); font-weight: 600; }
+.msg { border-left: 4px solid var(--line); padding: 2px 6px; margin: 2px 0; border-radius: 3px; background: var(--bg);
+  word-break: break-word; }
+.msg.e { border-left-color: var(--ev); } .msg.c { border-left-color: var(--cmd); } .msg.err { border-left-color: var(--hi); }
+.msg .t { font-weight: 600; } .msg .f { color: var(--muted); }
+.none { color: var(--muted); font-style: italic; }
+.index { padding: 16px; max-width: 1000px; }
+.index table { border-collapse: collapse; width: 100%; background: var(--panel); }
+.index td, .index th { border-bottom: 1px solid var(--line); padding: 6px 10px; text-align: left; }
+.index td.n { text-align: right; font-variant-numeric: tabular-nums; }
+.legend { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0; font-size: 12.5px; }
+.legend span::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 3px;
+  margin-right: 4px; vertical-align: -2px; background: var(--c); border: 1px solid var(--line); }
+#results { position: absolute; top: 46px; right: 16px; width: 420px; max-height: 60vh; overflow: auto; z-index: 5;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.2); }
+#results div { padding: 6px 10px; cursor: pointer; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+#results div:hover { background: var(--bg); }
+@media (max-width: 800px) { main, main.nopanel { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
+  #side { max-height: 45vh; border-left: 0; border-top: 1px solid var(--line); } header input { width: 100%; } }
+</style>
+</head>
+<body>
+<header>
+  <h1><a href="#" id="home">Event Model</a></h1>
+  <select id="chap"></select>
+  <button id="prev">‹</button><button id="next">›</button>
+  <input id="q">
+  <span style="flex:1"></span>
+  <button id="zout">−</button><span id="zv">100%</span><button id="zin">+</button>
+  <button id="theme">◐</button>
+</header>
+<main id="main" class="nopanel">
+  <div id="canvas"></div>
+  <aside id="side"></aside>
+</main>
+<div id="results" hidden></div>
+<script>
+const D = /*DATA*/null;
+const I18N = {
+  en: {prev: "previous chapter", next: "next chapter", search: "Search: slice, event, command, requirement … ( / )",
+    theme: "theme", chapters: "— chapters —", index: "Chapters", chapter: "Chapter", slices: "Slices",
+    "state-change": "State change", "state-view": "State view", automation: "Automation", translation: "Translation",
+    scenarios: "Scenarios", screen: "screen", command: "command", auto: "automation", external: "external (translation)",
+    rm: "read model", event: "event",
+    help: "Click a card for the slice and its Given / When / Then scenarios; click an arrow for the scenarios behind that connection; a dashed event is read from another chapter (click to go there).",
+    source: "Source", generated: "this page is generated from it", glossary: "Glossary",
+    sc: "scen.", rejects: "rejects", close: "Close (Esc)", empty: "nothing (empty history)", rejected: "rejected",
+    noEvents: "no events", phase: "phase", onPlatform: "", screenH: "Screen", commandH: "Command",
+    automationH: "Automation", externalH: "External input", rmH: "Read model", readsH: "Reads events", eventsH: "Events",
+    reqH: "Requirements", none: "none", fromOther: "from another chapter", producedBy: "Produced by", readBy: "Read by",
+    example: "Example", goProducer: "Go to the chapter that produces it", link: "connection", slice: "slice",
+    noScenarios: "no scenarios", requirement: "requirement", nothing: "nothing found",
+    rel: {trigger: "screen → command", emit: "command → event", feed: "event → read model", show: "read model → screen",
+          todo: "read model → automation"},
+    noteEmit: (c, e) => `Scenarios in which <b>${c}</b> produces <b>${e}</b>.`,
+    noteFeed: (e, r) => `Scenarios in which <b>${e}</b> reaches the read model <b>${r}</b>.`,
+    noteTrigger: (s, c) => `Screen <b>${s}</b> sends <b>${c}</b>; the command's fields are in When.`,
+    noteShow: r => `What <b>${r}</b> shows or hands over; the fields are in Then.`},
+  uk: {prev: "попередній розділ", next: "наступний розділ", search: "Пошук: слайс, подія, команда, вимога … ( / )",
+    theme: "тема", chapters: "— розділи —", index: "Розділи моделі", chapter: "Розділ", slices: "Слайси",
+    "state-change": "Зміна стану", "state-view": "Перегляд", automation: "Автоматизація", translation: "Трансляція",
+    scenarios: "Сценарії", screen: "екран", command: "команда", auto: "автоматизація", external: "зовнішнє (трансляція)",
+    rm: "модель читання", event: "подія",
+    help: "Клік по картці — деталі слайса і сценарії Given / When / Then; клік по стрілці — сценарії цього зв'язку; пунктирна подія — прочитана з іншого розділу (клік переходить туди).",
+    source: "Джерело", generated: "сторінку згенеровано з нього", glossary: "Глосарій",
+    sc: "сцен.", rejects: "відмови", close: "Закрити (Esc)", empty: "нічого (порожня історія)", rejected: "відмова",
+    noEvents: "подій немає", phase: "фаза", screenH: "Екран", commandH: "Команда", automationH: "Автоматизація",
+    externalH: "Зовнішній вхід", rmH: "Модель читання", readsH: "Читає події", eventsH: "Події", reqH: "Вимоги",
+    none: "немає", fromOther: "з іншого розділу", producedBy: "Створюють", readBy: "Читають", example: "Приклад",
+    goProducer: "Перейти до розділу, де вона створюється", link: "зв'язок", slice: "слайс",
+    noScenarios: "сценаріїв немає", requirement: "вимога", nothing: "нічого",
+    rel: {trigger: "екран → команда", emit: "команда → подія", feed: "подія → модель читання",
+          show: "модель читання → екран", todo: "модель читання → автоматизація"},
+    noteEmit: (c, e) => `Сценарії, у яких <b>${c}</b> створює <b>${e}</b>.`,
+    noteFeed: (e, r) => `Сценарії, у яких <b>${e}</b> потрапляє в модель читання <b>${r}</b>.`,
+    noteTrigger: (s, c) => `Екран <b>${s}</b> надсилає <b>${c}</b>; поля команди — у блоці When.`,
+    noteShow: r => `Що показує або передає <b>${r}</b>; поля — у блоці Then.`},
+};
+const L = I18N[D.lang] || I18N.en;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const NS = "http://www.w3.org/2000/svg";
+let zoom = 1, cur = null, selected = null;
+try { zoom = +localStorage.getItem("em-zoom") || 1; } catch (e) {}
+try { const t = localStorage.getItem("em-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+document.documentElement.lang = D.lang;
+document.title = `${D.title} — Event Model`;
+$("#home").textContent = D.title;
+$("#prev").title = L.prev; $("#next").title = L.next; $("#theme").title = L.theme; $("#q").placeholder = L.search;
+
+const chapters = Object.fromEntries(D.chapters.map(c => [c.id, c]));
+const producers = {}, readers = {};
+for (const s of Object.values(D.slices)) for (const e of s.events || []) {
+  const m = s.type === "state-view" ? readers : producers; (m[e] = m[e] || []).push(s.id); }
+
+$("#chap").innerHTML = `<option value="">${esc(L.chapters)}</option>` +
+  D.chapters.map(c => `<option value="${esc(c.id)}">${esc(c.title)}</option>`).join("");
+$("#chap").onchange = e => location.hash = e.target.value;
+$("#prev").onclick = () => step(-1); $("#next").onclick = () => step(1);
+function step(d) { const i = D.chapters.findIndex(c => c.id === cur); const n = D.chapters[i + d]; if (n) location.hash = n.id; }
+$("#zin").onclick = () => setZoom(zoom * 1.2); $("#zout").onclick = () => setZoom(zoom / 1.2);
+$("#theme").onclick = () => { const r = document.documentElement;
+  const dark = r.dataset.theme ? r.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  r.dataset.theme = dark ? "light" : "dark"; try { localStorage.setItem("em-theme", r.dataset.theme); } catch (e) {} };
+function setZoom(z) { zoom = Math.min(2.5, Math.max(.3, z)); $("#zv").textContent = Math.round(zoom * 100) + "%";
+  try { localStorage.setItem("em-zoom", zoom); } catch (e) {}
+  const svg = $("#canvas svg"); if (svg) { svg.setAttribute("width", svg.dataset.w * zoom); svg.setAttribute("height", svg.dataset.h * zoom); } }
+
+window.addEventListener("hashchange", route);
+document.addEventListener("keydown", e => {
+  if (e.key === "/" && document.activeElement !== $("#q")) { e.preventDefault(); $("#q").focus(); }
+  if (e.key === "Escape") { $("#results").hidden = true; closePanel(); select(null); }
+});
+
+function route() {
+  const [chap, target] = decodeURIComponent(location.hash.slice(1)).split("/");
+  if (!chapters[chap] && D.chapters.length === 1 && !location.hash) return void (location.hash = D.chapters[0].id);
+  $("#chap").value = chapters[chap] ? chap : "";
+  if (!chapters[chap]) { cur = null; return index(); }
+  if (cur !== chap) { cur = chap; draw(chapters[chap]); }
+  if (target) { const n = document.querySelector(`[data-id="${CSS.escape(target)}"]`);
+    if (n) { n.dispatchEvent(new Event("click")); n.scrollIntoView({block: "center", inline: "center"}); } }
+}
+
+function index() {
+  closePanel();
+  const rows = D.chapters.map(c => {
+    const ss = c.slices.map(id => D.slices[id]);
+    const cnt = t => ss.filter(s => s.type === t).length;
+    const sc = ss.reduce((n, s) => n + (s.gwt || []).length + (s.gt || []).length, 0);
+    return `<tr><td><a href="#${esc(c.id)}">${esc(c.title)}</a></td><td class="n">${ss.length}</td><td class="n">${cnt("state-change")}</td>
+      <td class="n">${cnt("state-view")}</td><td class="n">${cnt("automation")}</td><td class="n">${cnt("translation")}</td><td class="n">${sc}</td></tr>`;
+  }).join("");
+  const gl = Object.entries(D.glossary || {});
+  $("#canvas").innerHTML = `<div class="index"><h2>${esc(L.index)}</h2>
+    <table><tr><th>${L.chapter}</th><th>${L.slices}</th><th>${L["state-change"]}</th><th>${L["state-view"]}</th><th>${L.automation}</th><th>${L.translation}</th><th>${L.scenarios}</th></tr>${rows}</table>
+    <div class="legend"><span style="--c:var(--screen)">${L.screen}</span><span style="--c:var(--cmd)">${L.command}</span>
+    <span style="--c:var(--auto)">${L.auto}</span><span style="--c:var(--ext)">${L.external}</span>
+    <span style="--c:var(--rm)">${L.rm}</span><span style="--c:var(--ev)">${L.event}</span></div>
+    <p class="meta">${esc(L.help)} ${esc(L.source)}: ${esc(D.model)}; ${esc(L.generated)}. em-browser ${esc(D.version)}.</p>
+    ${gl.length ? `<h2>${L.glossary}</h2><dl>${gl.map(([k, v]) => `<dt><b>${esc(k)}</b></dt><dd>${esc(v)}</dd>`).join("")}</dl>` : ""}</div>`;
+}
+
+function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (parent) parent.appendChild(e); return e; }
+
+function wrap(text, max) {           // split a label into lines that fit the card
+  const parts = String(text).split(/(?<=[\/\-_ .])/); const lines = [""];
+  for (const p of parts) { if ((lines.at(-1) + p).length > max && lines.at(-1)) lines.push(p); else lines[lines.length - 1] += p; }
+  return lines.slice(0, 3);
+}
+
+function draw(c) {
+  closePanel();
+  const svg = el("svg", {viewBox: `0 0 ${c.width} ${c.height + 70}`, "data-w": c.width, "data-h": c.height + 70});
+  for (const l of c.lanes) { const g = el("g", {class: "lane"}, svg);
+    el("rect", {x: 8, y: l.y, width: c.width - 16, height: l.h, rx: 6}, g);
+    l.name.split(/(?<=\/) /).forEach((part, i) => { const t = el("text", {x: 18, y: l.y + 20 + i * 15}, g); t.textContent = part; }); }
+  const byId = Object.fromEntries(c.nodes.map(n => [n.id, n]));
+  const defs = el("defs", {}, svg), m = el("marker", {id: "arr", viewBox: "0 0 10 10", refX: 9, refY: 5,
+    markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse"}, defs);
+  el("path", {d: "M0,0 L10,5 L0,10 z", fill: "var(--edge)"}, m);
+  const eg = el("g", {}, svg);
+  for (const e of c.edges) {
+    const a = byId[e.a], b = byId[e.b]; if (!a || !b) continue;
+    const down = b.y > a.y, x1 = a.x + a.w / 2, x2 = b.x + b.w / 2;
+    const y1 = down ? a.y + a.h : a.y, y2 = down ? b.y : b.y + b.h, my = (y1 + y2) / 2;
+    // same column: straight; across columns: a curve, so arrows sharing a lane gap stay distinguishable
+    const d = x1 === x2 ? `M${x1},${y1} V${y2}` : `M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}`;
+    const g = el("g", {class: "edge", "data-a": e.a, "data-b": e.b}, eg);
+    el("path", {d, class: "vis", "marker-end": "url(#arr)"}, g); el("path", {d, class: "hit"}, g);
+    g.addEventListener("click", ev => { ev.stopPropagation(); select(g); showEdge(e, a, b); });
+  }
+  for (const n of c.nodes) {
+    const g = el("g", {class: `card ${n.kind}${n.ghost ? " ghost" : ""}`, "data-id": n.id, transform: `translate(${n.x},${n.y})`}, svg);
+    el("rect", {width: n.w, height: n.h, rx: n.kind === "screen" ? 10 : 4}, g);
+    wrap(n.label, 24).forEach((ln, i) => { const t = el("text", {x: 10, y: 22 + i * 16, class: "label"}, g); t.textContent = ln; });
+    const s = el("text", {x: 10, y: n.h - 10, class: "sub"}, g); s.textContent = n.sub.length > 32 ? n.sub.slice(0, 31) + "…" : n.sub;
+    const tip = el("title", {}, g); tip.textContent = n.label;
+    g.addEventListener("click", ev => { ev.stopPropagation(); select(g); if (n.kind === "event") showEvent(n); else showSlice(n.slice); });
+    g.addEventListener("mouseenter", () => hover(n.id, true)); g.addEventListener("mouseleave", () => hover(n.id, false));
+  }
+  const ny = c.lanes.at(-1).y + c.lanes.at(-1).h + 22;
+  c.slices.forEach((id, i) => { const s = D.slices[id], x = 150 + i * 230;
+    const g = el("g", {class: "colhead"}, svg);
+    const t = el("text", {x, y: ny, class: "colnote", "font-weight": 700}, g); t.textContent = id.length > 30 ? id.slice(0, 29) + "…" : id;
+    const rej = [...new Set((s.gwt || []).filter(x => x.then_error).map(x => x.then_error))];
+    const t2 = el("text", {x, y: ny + 16, class: "colnote"}, g);
+    t2.textContent = (s._task ? s._task + " · " : "") + `${(s.gwt || []).length + (s.gt || []).length} ${L.sc}`;
+    if (rej.length) { const t3 = el("text", {x, y: ny + 32, class: "colnote"}, g); t3.textContent = `${L.rejects}: ${rej.join(", ")}`; }
+    g.addEventListener("click", ev => { ev.stopPropagation(); select(null); showSlice(id); }); });
+  svg.addEventListener("click", () => { select(null); closePanel(); });
+  $("#canvas").innerHTML = ""; $("#canvas").appendChild(svg); setZoom(zoom); $("#canvas").scrollTo(0, 0);
+}
+
+function hover(id, on) {
+  if (selected) return;
+  const near = new Set([id]);
+  document.querySelectorAll(".edge").forEach(e => { const hit = e.dataset.a === id || e.dataset.b === id;
+    e.classList.toggle("hi", on && hit); if (hit) { near.add(e.dataset.a); near.add(e.dataset.b); } });
+  document.querySelectorAll(".card").forEach(c => c.classList.toggle("hi", on && near.has(c.dataset.id) && c.dataset.id !== id));
+}
+
+function select(g) {
+  document.querySelectorAll(".sel,.dim,.hi").forEach(x => x.classList.remove("sel", "dim", "hi"));
+  selected = g; if (!g) return;
+  g.classList.add("sel");
+  const keep = new Set(), isEdge = g.classList.contains("edge");
+  if (isEdge) { keep.add(g.dataset.a); keep.add(g.dataset.b); }
+  else keep.add(g.dataset.id);
+  document.querySelectorAll(".edge").forEach(e => {
+    const touches = !isEdge && (e.dataset.a === g.dataset.id || e.dataset.b === g.dataset.id);
+    if (touches) { keep.add(e.dataset.a); keep.add(e.dataset.b); } else if (e !== g) e.classList.add("dim"); });
+  document.querySelectorAll(".card").forEach(c => { if (!keep.has(c.dataset.id)) c.classList.add("dim"); });
+}
+
+function closePanel() { $("#main").classList.add("nopanel"); $("#side").innerHTML = ""; }
+function openPanel(html) { $("#side").innerHTML = html + `<p><button onclick="closePanel();select(null)">${L.close}</button></p>`;
+  $("#main").classList.remove("nopanel"); $("#side").scrollTop = 0; }
+
+function fmt(v) { return Array.isArray(v) ? "[" + v.map(fmt).join(", ") + "]" : v && typeof v === "object" ? JSON.stringify(v) : String(v); }
+function fields(m) { return Object.entries(m).filter(([k]) => k !== "type").map(([k, v]) => `<span class="f">${esc(k)}:</span> ${esc(fmt(v))}`).join("; "); }
+function msg(m, cls) { if (!m || typeof m !== "object") return `<div class="msg ${cls}">${esc(m)}</div>`;
+  return `<div class="msg ${cls}"><span class="t">${esc(m.type || "")}</span> ${fields(m)}</div>`; }
+function scenario(sc, kind, mark) {
+  const given = (sc.given || []).length ? sc.given.map(e => msg(e, "e")).join("") : `<span class="none">${L.empty}</span>`;
+  let rows = `<div class="k">Given</div><div>${given}</div>`;
+  if (sc.params) rows += `<div class="k">Params</div><div>${msg(sc.params, "c")}</div>`;
+  if (kind === "gwt") {
+    rows += `<div class="k">When</div><div>${msg(sc.when, "c")}</div>`;
+    rows += sc.then_error ? `<div class="k">Then</div><div><div class="msg err"><span class="t">${L.rejected}: ${esc(sc.then_error)}</span></div></div>`
+      : `<div class="k">Then</div><div>${(sc.then || []).length ? sc.then.map(e => msg(e, "e")).join("") : `<span class="none">${L.noEvents}</span>`}</div>`;
+  } else rows += `<div class="k">Then</div><div>${msg(sc.then, "")}</div>`;
+  return `<div class="sc${mark ? " match" : ""}"><div class="name">${esc(sc.name)}</div><div class="gwt">${rows}</div></div>`;
+}
+function sliceLink(id) { const s = D.slices[id];
+  return `<a href="#" data-jump="${esc(s._chapter)}" data-slice="${esc(id)}">${esc(id)}</a>`; }
+document.addEventListener("click", e => { const a = e.target.closest("[data-jump]"); if (!a) return;
+  e.preventDefault(); jump(a.dataset.jump, a.dataset.slice); });
+function jump(ch, id) { const n = chapters[ch].nodes.find(n => n.slice === id && !n.ghost); location.hash = ch + "/" + (n ? n.id : ""); }
+function mentions(sc, ev) { return [...(sc.given || []), ...(Array.isArray(sc.then) ? sc.then : [])].some(e => e && e.type === ev); }
+function taskLink(s) { if (!s._task) return "";
+  return D.taskUrl ? `<a href="${esc(D.taskUrl.replace("{task}", encodeURIComponent(s._task)))}" target="_blank" rel="noopener">${esc(s._task)}</a> · ` : esc(s._task) + " · "; }
+const pills = xs => (xs || []).map(x => `<span class="pill">${esc(x)}</span>`).join("");
+
+function showSlice(id) {
+  const s = D.slices[id];
+  const reqs = s._req.map(c => `<div class="req"><b>${esc(c)}</b> ${esc(D.reqs[c]?.text || "")}</div>`).join("");
+  const scs = [...(s.gwt || []).map(x => scenario(x, "gwt")), ...(s.gt || []).map(x => scenario(x, "gt"))].join("");
+  const cmdH = s.type === "automation" ? L.automationH : s.type === "translation" ? L.externalH : L.commandH;
+  openPanel(`<div class="meta">${esc(D.titles[s._chapter])} · ${esc(L[s.type] || s.type)}${s.phase ? ` · ${L.phase} ${esc(s.phase)}` : ""}</div>
+    <h2>${esc(id)}</h2>
+    <div class="meta">${taskLink(s)}${esc(D.model)}${s._line ? ":L" + s._line : ""}</div>
+    ${s.screen ? `<h3>${L.screenH}</h3>${pills([s.screen])} ${pills(s.channels)}` : ""}
+    ${s.command ? `<h3>${cmdH}</h3>${pills([s.command])}${s.route ? ` <span class="meta">${esc(s.route)}</span>` : ""}` : ""}
+    ${s.read_model ? `<h3>${L.rmH}</h3>${pills([s.read_model])}` : ""}
+    <h3>${s.type === "state-view" ? L.readsH : L.eventsH}</h3>${pills(s.events) || '<span class="none">—</span>'}
+    ${reqs ? `<h3>${L.reqH}</h3>${reqs}` : ""}
+    <h3>${L.scenarios} (${(s.gwt || []).length + (s.gt || []).length})</h3>${scs || `<span class="none">${L.none}</span>`}`);
+}
+
+function showEvent(n) {
+  const ev = n.ref, prod = producers[ev] || [], read = readers[ev] || [];
+  const ex = [];
+  for (const id of prod) for (const sc of D.slices[id].gwt || []) for (const e of sc.then || []) if (e && e.type === ev && ex.length < 2) ex.push(e);
+  const list = ids => ids.map(id => `<div>${sliceLink(id)} <span class="meta">(${esc(D.titles[D.slices[id]._chapter])})</span></div>`).join("") || '<span class="none">—</span>';
+  openPanel(`<div class="meta">${L.event}${n.ghost ? " · " + L.fromOther : ""}</div><h2>${esc(ev)}</h2>
+    <h3>${L.producedBy}</h3>${list(prod)}<h3>${L.readBy}</h3>${list(read)}
+    <h3>${L.example}</h3>${ex.map(e => msg(e, "e")).join("") || '<span class="none">—</span>'}
+    ${n.ghost && prod[0] ? `<p><button data-jump="${esc(D.slices[prod[0]]._chapter)}" data-slice="${esc(prod[0])}">${L.goProducer}</button></p>` : ""}`);
+}
+
+function showEdge(e, a, b) {
+  const s = D.slices[e.slice];
+  let scs = [], note = "";
+  if (e.rel === "emit") { scs = (s.gwt || []).filter(x => (x.then || []).some(t => t && t.type === e.event)).map(x => scenario(x, "gwt"));
+    note = L.noteEmit(esc(s.command), esc(e.event)); }
+  else if (e.rel === "feed") { scs = (s.gt || []).filter(x => mentions(x, e.event)).map(x => scenario(x, "gt"));
+    note = L.noteFeed(esc(e.event), esc(s.read_model)); }
+  else if (e.rel === "trigger") { scs = (s.gwt || []).filter(x => !x.then_error).map(x => scenario(x, "gwt"));
+    note = L.noteTrigger(esc(s.screen), esc(s.command)); }
+  else { scs = [...(s.gt || []).map(x => scenario(x, "gt")), ...(s.gwt || []).map(x => scenario(x, "gwt"))];
+    note = L.noteShow(esc(s.read_model)); }
+  openPanel(`<div class="meta">${L.link} · ${L.rel[e.rel]}</div><h2>${esc(a.label)} → ${esc(b.label)}</h2>
+    <div class="meta">${L.slice} ${sliceLink(e.slice)}${s._task ? " · " + esc(s._task) : ""}</div><p>${note}</p>
+    ${scs.join("") || `<span class="none">${L.noScenarios}</span>`}`);
+}
+
+// search over all chapters
+const IDX = [];
+for (const c of D.chapters) for (const n of c.nodes) if (!n.ghost)
+  IDX.push({c: c.id, id: n.id, text: `${n.label} ${n.slice}`.toLowerCase(), label: n.label, kind: n.kind});
+for (const s of Object.values(D.slices)) for (const r of s._req)
+  IDX.push({c: s._chapter, id: chapters[s._chapter].nodes.find(n => n.slice === s.id && !n.ghost)?.id || "",
+            text: (r + " " + (D.reqs[r]?.text || "")).toLowerCase(), label: `${r} → ${s.id}`, kind: L.requirement});
+$("#q").addEventListener("input", e => {
+  const q = e.target.value.trim().toLowerCase(), box = $("#results");
+  if (q.length < 2) { box.hidden = true; return; }
+  const seen = new Set(), hits = IDX.filter(x => x.text.includes(q) && !seen.has(x.label + x.c) && seen.add(x.label + x.c)).slice(0, 60);
+  box.innerHTML = hits.map(h => `<div data-c="${esc(h.c)}" data-id="${esc(h.id)}"><b>${esc(h.label)}</b> <span class="meta">${esc(h.kind)} · ${esc(D.titles[h.c])}</span></div>`).join("")
+    || `<div class="none">${L.nothing}</div>`;
+  box.hidden = false;
+  box.querySelectorAll("[data-c]").forEach(d => d.onclick = () => { box.hidden = true; location.hash = d.dataset.c + "/" + d.dataset.id; });
+});
+document.addEventListener("click", e => { if (!e.target.closest("#results,#q")) $("#results").hidden = true; });
+setZoom(zoom); route();
+</script>
+</body>
+</html>
