@@ -85,12 +85,17 @@ def load_requirements(cfg, base):
 def layout(chapter, title_of, slices, producer_chapter, S):
     cs = [s for s in slices if s["_chapter"] == chapter]
 
-    def n_events(s):
+    # cards in the events lane per column, counted the way they are drawn below: a state-view gets a dashed card for
+    # every event not produced earlier in this chapter (another chapter, or later in this one)
+    seen, counts = set(), []
+    for s in cs:
         evs = s.get("events") or []
         if s.get("type") == "state-view":
-            return sum(1 for e in evs if producer_chapter.get(e) != chapter)
-        return len(evs)
-    max_ev = max(1, max(n_events(s) for s in cs))
+            counts.append(sum(1 for e in evs if e not in seen))
+        else:
+            counts.append(len(evs))
+            seen.update(evs)
+    max_ev = max([1, *counts])
     lane_h = [CH + 2 * GAP, CH + 2 * GAP, CH + 2 * GAP, max_ev * (CH + GAP) + GAP]
     lane_y = [TOP]
     for h in lane_h[:-1]:
