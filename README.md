@@ -19,15 +19,72 @@ that you regenerate after every model change.
 - **Events read from another chapter** are dashed cards that jump to the producing chapter.
 - **Search** (`/`) over slices, commands, events, read models and requirement codes in all chapters.
 - Zoom, light/dark theme, and a URL per view (`page.html#lending/cmd-borrow-copy`) for bookmarks and links.
+- **Review gate:** optionally inspect an Org review's decisions, slice checklist, open questions, approval marker, and
+  model/reference mismatches without leaving the generated page.
 
 ## Install
 
-Python 3.10+ and PyYAML (Arch: `pacman -S python-yaml`; elsewhere `pip install pyyaml`). No other dependencies; the
-page itself loads nothing from the network.
+### Standalone command with uv
+
+Install [uv](https://docs.astral.sh/uv/) on macOS or Linux:
+
+```sh
+# macOS with Homebrew
+brew install uv
+
+# macOS or Linux without Homebrew
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+Clone the repository and install the command with all reviewer dependencies:
 
 ```sh
 git clone <this repo> ~/dev/em-browser
-ln -s ~/dev/em-browser/em_browser.py ~/bin/em-browser     # any directory on PATH
+cd ~/dev/em-browser
+uv tool install '.[server]'
+uv tool update-shell
+```
+
+Restart the shell, or add uv's tool directory to the current shell:
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+Verify the installation:
+
+```sh
+em-browser --version
+em-browser --help
+```
+
+For local development, use an editable installation so changes in the checkout
+are immediately available:
+
+```sh
+uv tool install --editable '.[server]'
+```
+
+The `[server]` extra installs Starlette, Uvicorn, Datastar, and the form parser.
+No manual symlink or system-wide Python installation is required. Manage the
+standalone command with:
+
+```sh
+uv tool list
+uv tool upgrade em-browser
+uv tool uninstall em-browser
+```
+
+The normal generated browser remains self-contained and network-free. The
+interactive reviewer loads the pinned Datastar browser bundle when started in
+server mode:
+
+```sh
+em-browser review \
+  model/event-model.yaml \
+  --review model/review-2026-11-27.org \
+  --diagram model/model.svg \
+  --open
 ```
 
 ## Use
@@ -36,8 +93,15 @@ ln -s ~/dev/em-browser/em_browser.py ~/bin/em-browser     # any directory on PAT
 em-browser model/event-model.yaml                 # -> model/event-model.html
 em-browser model/event-model.yaml -o docs/em.html --open
 em-browser model/event-model.yaml --lang uk       # page labels: en (default) or uk
+em-browser model/event-model.yaml --review model/review-2026-11-27.org --diagram model/mkdocs-sync.svg
+em-browser review model/event-model.yaml --review model/review-2026-11-27.org --open
 em-browser examples/library/event-model.yaml --open
 ```
+
+Install the optional local reviewer with `uv sync --extra server`. It serves the same model browser and lets a reviewer
+change Org decision states, checklist items, and open-question answers. It binds to `127.0.0.1` by default and uses
+the review file's SHA-256 fingerprint to reject stale saves. Server mode loads the pinned Datastar v1.0.5 browser bundle
+from the CDN; the normal generated browser remains self-contained and network-free.
 
 ## Model format
 
@@ -88,7 +152,18 @@ requirements: [requirements.csv]   # CSV registers with the requirement text, sh
 requirement_columns: {code: code, text: text}
 task_id: "T-{n:04d}"               # a task code per slice; n = slice order in the model (or set `task:` on a slice)
 task_url: "https://tracker.example.com/issue/{task}"   # makes the task code a link
+review: review-2026-11-27.org             # optional Org review, relative to this config file
+diagram: mkdocs-sync.svg                  # optional diagram/source path shown in the review panel
 ```
+
+The review parser understands headings using the standard states `TODO`, `COMMENTED`, `ACCEPTED`, and `REJECTED`,
+checklist entries such as `- [ ] =slice-id= — description`, numbered questions under `* Open questions`, and model
+references such as `[[file:event-model.yaml::id: slice-id][...]]`. Use the **Review gate** button in the generated page.
+It reports `READY`, `NEEDS REVIEW`, or `BLOCKED`; it never changes the YAML model or the Org review.
+
+For the complete AI-agent collaboration loop—from model creation, through
+customer decisions in Org mode, to the reviewed handoff back to the agent—see
+[docs/ai-agent-review-flow.org](docs/ai-agent-review-flow.org).
 
 ## Licence
 

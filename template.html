@@ -79,30 +79,77 @@ svg text { fill: var(--ink); pointer-events: none; }
   background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.2); }
 #results div { padding: 6px 10px; cursor: pointer; border-bottom: 1px solid var(--line); font-size: 12.5px; }
 #results div:hover { background: var(--bg); }
+.review-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 10px 0; }
+.review-stat { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; }
+.review-stat b { display: block; font-size: 16px; }
+.review-status { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 700; }
+.review-status.ready { color: #166534; background: #bbf7d0; }
+.review-status.needs-review { color: #854d0e; background: #fef08a; }
+.review-status.blocked { color: #991b1b; background: #fecaca; }
+.review-warning { border-left: 4px solid var(--hi); padding: 5px 8px; margin: 5px 0; background: var(--bg); }
+.review-decision, .review-slice, .review-question { border: 1px solid var(--line); border-radius: 7px; padding: 7px 9px; margin: 6px 0; }
+.review-decision.todo, .review-decision.commented { border-left: 4px solid #ca8a04; }
+.review-decision.accepted { border-left: 4px solid #16a34a; }
+.review-decision.rejected { border-left: 4px solid var(--hi); }
+.review-slice.unchecked { border-left: 4px solid #ca8a04; }
+.review-slice.checked { border-left: 4px solid #16a34a; }
+.review-editor { background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 8px 9px; margin: 8px 0; }
+.review-editor select, .review-editor textarea { font: inherit; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); color: var(--ink); padding: 4px 6px; }
+.review-editor textarea { display: block; width: 100%; min-height: 44px; margin-top: 5px; resize: vertical; }
+.review-editor label { display: block; margin: 5px 0; }
+.review-editor button { font: inherit; padding: 5px 9px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); color: var(--ink); cursor: pointer; }
+.review-controls { display: grid; gap: 5px; margin-top: 7px; }
+.review-controls select { width: max-content; }
+.review-tabs { display: flex; gap: 4px; flex-wrap: wrap; margin: 10px 0; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+.review-tabs button { font: inherit; padding: 4px 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); color: var(--ink); cursor: pointer; }
+.review-tabs button.active { background: var(--accent); color: var(--panel); border-color: var(--accent); }
+.review-tab-panel[hidden] { display: none; }
+.review-tab-count { opacity: .8; font-size: 11px; }
+.review-dot { stroke: var(--panel); stroke-width: 1.5; pointer-events: none; }
+.review-dot.reviewed { fill: #16a34a; }
+.review-dot.pending { fill: #ca8a04; }
+.review-dot.unreviewed { fill: var(--muted); }
+.review-mark { fill: white; font-size: 9px; font-weight: 700; text-anchor: middle; pointer-events: none; }
+.review-card-status { margin: 5px 0; padding: 5px 7px; border-left: 4px solid var(--line); background: var(--bg); }
+.review-card-status.reviewed { border-left-color: #16a34a; }
+.review-card-status.pending { border-left-color: #ca8a04; }
+.review-state { float: right; font-size: 11px; color: var(--muted); }
+.review-body { white-space: pre-wrap; color: var(--muted); font-size: 12.5px; margin-top: 4px; }
 @media (max-width: 800px) { main, main.nopanel { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
   #side { max-height: 45vh; border-left: 0; border-top: 1px solid var(--line); } header input { width: 100%; } }
 </style>
 </head>
-<body>
+<body data-signals='{"reviewStatuses": /*REVIEW_SIGNALS*/}'>
 <header>
   <h1><a href="#" id="home">Event Model</a></h1>
   <select id="chap"></select>
   <button id="prev">‹</button><button id="next">›</button>
   <input id="q">
   <span style="flex:1"></span>
+  <button id="review"></button>
   <button id="zout">−</button><span id="zv">100%</span><button id="zin">+</button>
   <button id="theme">◐</button>
 </header>
 <main id="main" class="nopanel">
   <div id="canvas"></div>
-  <aside id="side"></aside>
+  <aside id="side" data-signals="{reviewTab: 'overview'}"></aside>
 </main>
 <div id="results" hidden></div>
+/*DATASTAR*/
 <script>
 const D = /*DATA*/null;
 const I18N = {
   en: {prev: "previous chapter", next: "next chapter", search: "Search: slice, event, command, requirement … ( / )",
     theme: "theme", chapters: "— chapters —", index: "Chapters", chapter: "Chapter", slices: "Slices",
+    review: "Review", reviewStatus: "Review status", ready: "READY", needsReview: "NEEDS REVIEW", blocked: "BLOCKED",
+    accepted: "accepted", commented: "commented", todo: "TODO", rejected: "rejected", checked: "checked",
+    questions: "questions decided", approval: "explicit approval", noReview: "No review file is configured.",
+    reviewFile: "Review file", diagramFile: "Diagram", missing: "missing", warnings: "Warnings", decisions: "Decisions",
+    checklist: "Slice checklist", openQuestions: "Open questions", yes: "yes", no: "no", unknown: "unknown slice",
+    saveReview: "Save review", comment: "Add rationale or comment", answer: "Answer",
+    saving: "Saving…", saveError: "Could not save review", saved: "Review saved",
+    overview: "Overview", decisionsTab: "Decisions", slicesTab: "Slices", questionsTab: "Questions",
+    reviewed: "reviewed", pending: "pending", notReviewed: "not reviewed", openReview: "Open review",
     "state-change": "State change", "state-view": "State view", automation: "Automation", translation: "Translation",
     scenarios: "Scenarios", screen: "screen", command: "command", auto: "automation", external: "external (translation)",
     rm: "read model", event: "event",
@@ -122,6 +169,11 @@ const I18N = {
     noteShow: r => `What <b>${r}</b> shows or hands over; the fields are in Then.`},
   uk: {prev: "попередній розділ", next: "наступний розділ", search: "Пошук: слайс, подія, команда, вимога … ( / )",
     theme: "тема", chapters: "— розділи —", index: "Розділи моделі", chapter: "Розділ", slices: "Слайси",
+    review: "Перевірка", reviewStatus: "Стан перевірки", ready: "ГОТОВО", needsReview: "ПОТРІБНА ПЕРЕВІРКА", blocked: "ЗАБЛОКОВАНО",
+    accepted: "прийнято", commented: "коментарі", todo: "TODO", rejected: "відхилено", checked: "перевірено",
+    questions: "питань вирішено", approval: "явне схвалення", noReview: "Файл перевірки не налаштовано.",
+    reviewFile: "Файл перевірки", diagramFile: "Діаграма", warnings: "Попередження", decisions: "Рішення",
+    checklist: "Список слайсів", openQuestions: "Відкриті питання", yes: "так", no: "ні", missing: "відсутня", unknown: "невідомий слайс",
     "state-change": "Зміна стану", "state-view": "Перегляд", automation: "Автоматизація", translation: "Трансляція",
     scenarios: "Сценарії", screen: "екран", command: "команда", auto: "автоматизація", external: "зовнішнє (трансляція)",
     rm: "модель читання", event: "подія",
@@ -133,6 +185,10 @@ const I18N = {
     none: "немає", fromOther: "з іншого розділу", producedBy: "Створюють", readBy: "Читають", example: "Приклад",
     goProducer: "Перейти до розділу, де вона створюється", link: "зв'язок", slice: "слайс",
     noScenarios: "сценаріїв немає", requirement: "вимога", nothing: "нічого",
+    saveReview: "Зберегти перевірку", comment: "Додайте обґрунтування або коментар", answer: "Відповідь",
+    saving: "Збереження…", saveError: "Не вдалося зберегти перевірку", saved: "Перевірку збережено",
+    overview: "Огляд", decisionsTab: "Рішення", slicesTab: "Слайси", questionsTab: "Питання",
+    reviewed: "перевірено", pending: "очікує", notReviewed: "не перевірено", openReview: "Відкрити перевірку",
     rel: {trigger: "екран → команда", emit: "команда → подія", feed: "подія → модель читання",
           show: "модель читання → екран", todo: "модель читання → автоматизація"},
     noteEmit: (c, e) => `Сценарії, у яких <b>${c}</b> створює <b>${e}</b>.`,
@@ -144,13 +200,18 @@ const L = I18N[D.lang] || I18N.en;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const NS = "http://www.w3.org/2000/svg";
-let zoom = 1, cur = null, selected = null;
+let zoom = 1, cur = null, selected = null, panelView = null;
 try { zoom = +localStorage.getItem("em-zoom") || 1; } catch (e) {}
 try { const t = localStorage.getItem("em-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
 document.documentElement.lang = D.lang;
 document.title = `${D.title} — Event Model`;
 $("#home").textContent = D.title;
 $("#prev").title = L.prev; $("#next").title = L.next; $("#theme").title = L.theme; $("#q").placeholder = L.search;
+$("#review").textContent = L.review; $("#review").title = L.reviewStatus;
+$("#review").onclick = () => {
+  if (panelView === "review" && !$("#main").classList.contains("nopanel")) { closePanel(); select(null); }
+  else showReview();
+};
 
 const chapters = Object.fromEntries(D.chapters.map(c => [c.id, c]));
 const producers = {}, readers = {};
@@ -177,7 +238,9 @@ document.addEventListener("keydown", e => {
 });
 
 function route() {
-  const [chap, target] = decodeURIComponent(location.hash.slice(1)).split("/");
+  const routeValue = decodeURIComponent(location.hash.slice(1));
+  if (routeValue === "review") { cur = null; index(); showReview(); return; }
+  const [chap, target] = routeValue.split("/");
   if (!chapters[chap] && D.chapters.length === 1 && !location.hash) return void (location.hash = D.chapters[0].id);
   $("#chap").value = chapters[chap] ? chap : "";
   if (!chapters[chap]) { cur = null; return index(); }
@@ -238,6 +301,17 @@ function draw(c) {
   for (const n of c.nodes) {
     const g = el("g", {class: `card ${n.kind}${n.ghost ? " ghost" : ""}`, "data-id": n.id, transform: `translate(${n.x},${n.y})`}, svg);
     el("rect", {width: n.w, height: n.h, rx: n.kind === "screen" ? 10 : 4}, g);
+    const review = sliceReview(n.slice);
+    if (review) {
+      const reviewDot = el("circle", {cx: n.w - 14, cy: 14, r: 9, class: `review-dot ${review.status}`}, g);
+      if (D.reviewEditable) {
+        reviewDot.setAttribute("data-class:reviewed", `$reviewStatuses['${n.slice}'] == 'reviewed'`);
+        reviewDot.setAttribute("data-class:pending", `$reviewStatuses['${n.slice}'] == 'pending'`);
+        reviewDot.setAttribute("data-class:unreviewed", `$reviewStatuses['${n.slice}'] == 'unreviewed'`);
+      }
+      const mark = el("text", {x: n.w - 14, y: 17, class: "review-mark"}, g); mark.textContent = review.checked ? "✓" : review.known ? "!" : "?";
+      const reviewTip = el("title", {}, g); reviewTip.textContent = review.statusLabel;
+    }
     wrap(n.label, 24).forEach((ln, i) => { const t = el("text", {x: 10, y: 22 + i * 16, class: "label"}, g); t.textContent = ln; });
     const s = el("text", {x: 10, y: n.h - 10, class: "sub"}, g); s.textContent = n.sub.length > 32 ? n.sub.slice(0, 31) + "…" : n.sub;
     const tip = el("title", {}, g); tip.textContent = n.label;
@@ -278,8 +352,8 @@ function select(g) {
   document.querySelectorAll(".card").forEach(c => { if (!keep.has(c.dataset.id)) c.classList.add("dim"); });
 }
 
-function closePanel() { $("#main").classList.add("nopanel"); $("#side").innerHTML = ""; }
-function openPanel(html) { $("#side").innerHTML = html + `<p><button onclick="closePanel();select(null)">${L.close}</button></p>`;
+function closePanel() { $("#main").classList.add("nopanel"); $("#side").innerHTML = ""; panelView = null; }
+function openPanel(html, kind = "detail") { panelView = kind; $("#side").innerHTML = html + `<p><button onclick="closePanel();select(null)">${L.close}</button></p>`;
   $("#main").classList.remove("nopanel"); $("#side").scrollTop = 0; }
 
 function fmt(v) { return Array.isArray(v) ? "[" + v.map(fmt).join(", ") + "]" : v && typeof v === "object" ? JSON.stringify(v) : String(v); }
@@ -306,12 +380,22 @@ function mentions(sc, ev) { return [...(sc.given || []), ...(Array.isArray(sc.th
 function taskLink(s) { if (!s._task) return "";
   return D.taskUrl ? `<a href="${esc(D.taskUrl.replace("{task}", encodeURIComponent(s._task)))}" target="_blank" rel="noopener">${esc(s._task)}</a> · ` : esc(s._task) + " · "; }
 const pills = xs => (xs || []).map(x => `<span class="pill">${esc(x)}</span>`).join("");
+function sliceReview(id) {
+  if (!D.review) return null;
+  const item = (D.review.slice_checks || []).find(x => x.id === id);
+  if (item) return {...item, status: item.checked ? "reviewed" : "pending", statusLabel: item.checked ? L.reviewed : L.pending};
+  return {id, known: false, checked: false, status: "unreviewed", statusLabel: L.notReviewed};
+}
 
 function showSlice(id) {
   const s = D.slices[id];
+  const review = sliceReview(id);
   const reqs = s._req.map(c => `<div class="req"><b>${esc(c)}</b> ${esc(D.reqs[c]?.text || "")}</div>`).join("");
   const scs = [...(s.gwt || []).map(x => scenario(x, "gwt")), ...(s.gt || []).map(x => scenario(x, "gt"))].join("");
   const cmdH = s.type === "automation" ? L.automationH : s.type === "translation" ? L.externalH : L.commandH;
+  const reviewBlock = review ? `<div class="review-card-status ${review.status}"><b>${L.review}:</b> ${review.statusLabel}
+    ${review.text ? `<div class="review-body">${reviewText(review.text)}</div>` : ""}
+    <p><button type="button" onclick="showReview('slices')">${L.openReview}</button></p></div>` : "";
   openPanel(`<div class="meta">${esc(D.titles[s._chapter])} · ${esc(L[s.type] || s.type)}${s.phase ? ` · ${L.phase} ${esc(s.phase)}` : ""}</div>
     <h2>${esc(id)}</h2>
     <div class="meta">${taskLink(s)}${esc(D.model)}${s._line ? ":L" + s._line : ""}</div>
@@ -319,6 +403,7 @@ function showSlice(id) {
     ${s.command ? `<h3>${cmdH}</h3>${pills([s.command])}${s.route ? ` <span class="meta">${esc(s.route)}</span>` : ""}` : ""}
     ${s.read_model ? `<h3>${L.rmH}</h3>${pills([s.read_model])}` : ""}
     <h3>${s.type === "state-view" ? L.readsH : L.eventsH}</h3>${pills(s.events) || '<span class="none">—</span>'}
+    ${reviewBlock}
     ${reqs ? `<h3>${L.reqH}</h3>${reqs}` : ""}
     <h3>${L.scenarios} (${(s.gwt || []).length + (s.gt || []).length})</h3>${scs || `<span class="none">${L.none}</span>`}`);
 }
@@ -348,6 +433,79 @@ function showEdge(e, a, b) {
   openPanel(`<div class="meta">${L.link} · ${L.rel[e.rel]}</div><h2>${esc(a.label)} → ${esc(b.label)}</h2>
     <div class="meta">${L.slice} ${sliceLink(e.slice)}${s._task ? " · " + esc(s._task) : ""}</div><p>${note}</p>
     ${scs.join("") || `<span class="none">${L.noScenarios}</span>`}`);
+}
+
+function reviewStatusLabel(status) {
+  return status === "READY" ? L.ready : status === "BLOCKED" ? L.blocked : L.needsReview;
+}
+function reviewText(text) { return esc(text || "").replace(/\n/g, "<br>"); }
+function showReview(tab = "overview") {
+  const r = D.review;
+  if (!r) { openPanel(`<h2>${L.review}</h2><p class="none">${L.noReview}</p>`); return; }
+  const s = r.summary || {};
+  const statusClass = (r.status || "BLOCKED").toLowerCase().replace(/\s+/g, "-");
+  const stat = (value, label) => `<div class="review-stat"><b>${esc(value)}</b><span class="meta">${esc(label)}</span></div>`;
+  const pendingDecisions = (r.decisions || []).filter(d => d.state === "TODO" || d.state === "COMMENTED").length;
+  const pendingSlices = (r.slice_checks || []).filter(item => !item.checked).length;
+  const pendingQuestions = (r.open_questions || []).filter(q => !q.text.toUpperCase().includes("DECIDED")).length;
+  const decisionOptions = state => ["TODO", "COMMENTED", "ACCEPTED", "REJECTED"].map(option =>
+    `<option value="${option}"${state === option ? " selected" : ""}>${option}</option>`).join("");
+  const decisions = (r.decisions || []).map(d => `<div class="review-decision ${d.state.toLowerCase()}">
+    <span class="review-state">${esc(d.state)}</span><b>${esc(d.id)} ${esc(d.title)}</b>
+    ${d.body ? `<div class="review-body">${reviewText(d.body)}</div>` : ""}
+    ${D.reviewEditable ? `<div class="review-controls"><select name="decision:${esc(d.id)}" form="review-editor" data-review-decision="${esc(d.id)}">${decisionOptions(d.state)}</select>
+      <textarea name="comment:${esc(d.id)}" form="review-editor" data-review-comment="${esc(d.id)}" placeholder="${esc(L.comment)}"></textarea></div>` : ""}</div>`).join("");
+  const slices = (r.slice_checks || []).map(item => {
+    const label = item.known ? sliceLink(item.id) : `<span class="none">${esc(item.id)} (${L.unknown})</span>`;
+    return `<div class="review-slice ${item.checked ? "checked" : "unchecked"}">
+      <span class="review-state">${item.checked ? "✓" : "☐"}</span><b>${label}</b>
+      ${D.reviewEditable && item.known ? `<input type="hidden" name="slice:${esc(item.id)}" value="false" form="review-editor"><input type="checkbox" name="slice:${esc(item.id)}" value="true" form="review-editor" data-review-slice="${esc(item.id)}"${item.checked ? " checked" : ""}>` : ""}
+      ${item.text ? `<div class="review-body">${reviewText(item.text)}</div>` : ""}</div>`;
+  }).join("");
+  const questions = (r.open_questions || []).map(q => `<div class="review-question">
+    <span class="review-state">${q.text.toUpperCase().includes("DECIDED") ? "✓" : "?"}</span>
+    <b>${esc(q.number)}.</b> ${reviewText(q.text)}
+    ${D.reviewEditable && !q.text.toUpperCase().includes("DECIDED") ? `<textarea name="question:${esc(q.number)}" form="review-editor" data-review-question="${esc(q.number)}" placeholder="${esc(L.answer)}"></textarea>` : ""}</div>`).join("");
+  const warnings = (r.warnings || []).map(w => `<div class="review-warning">${reviewText(w)}</div>`).join("");
+  const reviewSource = r.uri ? `<a href="${esc(r.uri)}" target="_blank" rel="noopener">${esc(r.path)}</a>` : esc(r.path);
+  const diagram = D.diagram ? `<div class="meta">${L.diagramFile}: ${D.diagram.uri ? `<a href="${esc(D.diagram.uri)}" target="_blank" rel="noopener">${esc(D.diagram.path)}</a>` : esc(D.diagram.path)}${D.diagram.exists ? "" : ` — ${L.missing}`}</div>` : "";
+  const editor = D.reviewEditable ? `<form id="review-editor" class="review-editor" data-on:submit__prevent="@post('/api/review', {contentType: 'form'})">
+    <input type="hidden" name="expected_sha256" value="${esc(r.sha256 || "")}">
+    <button type="submit" data-indicator:_reviewSaving>${L.saveReview}</button>
+    <span data-show="$_reviewSaving">${L.saving}</span></form>` : "";
+  const tabs = `<div class="review-tabs">
+    <button type="button" data-review-tab="overview" data-on:click="$reviewTab = 'overview'" data-class:active="$reviewTab == 'overview'">${L.overview}</button>
+    <button type="button" data-review-tab="decisions" data-on:click="$reviewTab = 'decisions'" data-class:active="$reviewTab == 'decisions'">${L.decisionsTab} <span class="review-tab-count">${pendingDecisions}</span></button>
+    <button type="button" data-review-tab="slices" data-on:click="$reviewTab = 'slices'" data-class:active="$reviewTab == 'slices'">${L.slicesTab} <span class="review-tab-count">${pendingSlices}</span></button>
+    <button type="button" data-review-tab="questions" data-on:click="$reviewTab = 'questions'" data-class:active="$reviewTab == 'questions'">${L.questionsTab} <span class="review-tab-count">${pendingQuestions}</span></button>
+  </div>`;
+  const overview = `<div class="review-tab-panel" data-review-panel="overview" data-show="$reviewTab == 'overview'">
+    <div class="review-summary">
+      ${stat(s.accepted || 0, L.accepted)}${stat(s.commented || 0, L.commented)}
+      ${stat(s.todo || 0, L.todo)}${stat(s.rejected || 0, L.rejected)}
+      ${stat(`${s.checked || 0}/${s.slices || 0}`, L.checked)}${stat(`${s.decided_questions || 0}/${s.questions || 0}`, L.questions)}
+    </div>
+    <div class="meta">${L.approval}: ${r.approved ? L.yes : L.no}</div>${diagram}
+    ${warnings ? `<h3>${L.warnings}</h3>${warnings}` : ""}
+    ${editor}</div>`;
+  const decisionPanel = `<div class="review-tab-panel" data-review-panel="decisions" data-show="$reviewTab == 'decisions'"><h3>${L.decisions}</h3>${decisions || `<span class="none">${L.none}</span>`}</div>`;
+  const slicePanel = `<div class="review-tab-panel" data-review-panel="slices" data-show="$reviewTab == 'slices'"><h3>${L.checklist}</h3>${slices || `<span class="none">${L.none}</span>`}</div>`;
+  const questionPanel = `<div class="review-tab-panel" data-review-panel="questions" data-show="$reviewTab == 'questions'"><h3>${L.openQuestions}</h3>${questions || `<span class="none">${L.none}</span>`}</div>`;
+  openPanel(`<div class="meta">${L.reviewFile}: ${reviewSource}</div>
+    <h2>${L.review} <span class="review-status ${statusClass}">${reviewStatusLabel(r.status)}</span></h2>
+    ${tabs}${overview}${decisionPanel}${slicePanel}${questionPanel}`, "review");
+  if (!D.reviewEditable) bindReviewTabs(tab);
+}
+
+function bindReviewTabs(active) {
+  const selected = ["overview", "decisions", "slices", "questions"].includes(active) ? active : "overview";
+  document.querySelectorAll("[data-review-tab]").forEach(button => {
+    button.classList.toggle("active", button.dataset.reviewTab === selected);
+    button.onclick = () => bindReviewTabs(button.dataset.reviewTab);
+  });
+  document.querySelectorAll("[data-review-panel]").forEach(panel => {
+    panel.hidden = panel.dataset.reviewPanel !== selected;
+  });
 }
 
 // search over all chapters

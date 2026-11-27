@@ -13,7 +13,14 @@ the scenarios behind that connection. Events read from another chapter appear as
 Options can also live in a config file, `em-browser.yaml` next to the model (or --config PATH); see README.md.
 The YAML stays the source of truth: the page is generated, read-only, and re-generated after every model change.
 """
-import argparse, csv, json, pathlib, re, sys, webbrowser
+import argparse
+import csv
+import hashlib
+import json
+import pathlib
+import re
+import sys
+import webbrowser
 
 try:
     import yaml
@@ -82,6 +89,122 @@ def load_requirements(cfg, base):
     return reqs
 
 
+def resolve_path(value, base):
+    """Resolve a config/CLI path without requiring the target to exist."""
+    path = pathlib.Path(value).expanduser()
+    return path if path.is_absolute() else base / path
+
+
+def load_review(review_path, model_slice_ids):
+    """Parse the small Org review convention used by Event Modeling reviews.
+
+    This intentionally is not an Org-mode parser. It understands TODO-state
+    headings, slice checklist entries, numbered open questions, and model
+    references; unsupported Org markup remains readable as plain text.
+    """
+    result = {
+        "path": str(review_path), "uri": review_path.resolve().as_uri() if review_path.exists() else None,
+        "exists": review_path.exists(), "decisions": [], "slice_checks": [],
+        "open_questions": [], "references": [], "warnings": [], "approved": False,
+    }
+    if not review_path.exists():
+        result["status"] = "BLOCKED"
+        result["error"] = f"Review file not found: {review_path}"
+        result["warnings"].append(result["error"])
+        result["summary"] = {"decisions": 0, "accepted": 0, "commented": 0, "todo": 0, "rejected": 0,
+                              "slices": 0, "checked": 0, "questions": 0, "decided_questions": 0}
+        return result
+
+    text = review_path.read_text()
+    lines = text.splitlines()
+    heading = re.compile(r"^\*+\s+(TODO|COMMENTED|ACCEPTED|REJECTED)\s+(\S+)\s+(.+?)\s*$", re.IGNORECASE | re.MULTILINE)
+    decision_matches = list(heading.finditer(text))
+    all_headings = list(re.finditer(r"^\*+\s+.*$", text, re.MULTILINE))
+    for i, match in enumerate(decision_matches):
+        end = next((heading_match.start() for heading_match in all_headings if heading_match.start() > match.start()), len(text))
+        body = text[match.end():end]
+        body = body.strip()
+        result["decisions"].append({"id": match.group(2), "state": match.group(1).upper(), "title": match.group(3),
+                                    "body": body})
+
+    checklist = re.compile(r"^\s*-\s+\[([ Xx])\]\s+=([^=]+)=\s*(?:—|-)?\s*(.*)$")
+    current = None
+    for line in lines:
+        match = checklist.match(line)
+        if match:
+            current = {"id": match.group(2).strip(), "checked": match.group(1).upper() == "X", "text": match.group(3).strip()}
+            result["slice_checks"].append(current)
+        elif current and line.strip() and line.startswith((" ", "\t")):
+            current["text"] = f"{current['text']} {line.strip()}".strip()
+        elif not line.strip():
+            current = None
+
+    question_heading = re.compile(r"^\*+\s+Open questions\b", re.IGNORECASE)
+    in_questions = False
+    question = None
+    question_item = re.compile(r"^\s*(\d+)[.)]\s+(.*)$")
+    for line in lines:
+        if question_heading.match(line):
+            in_questions = True
+            question = None
+            continue
+        if in_questions and re.match(r"^\*+\s+", line):
+            in_questions = False
+            question = None
+            continue
+        if not in_questions:
+            continue
+        match = question_item.match(line)
+        if match:
+            question = {"number": match.group(1), "text": match.group(2).strip()}
+            result["open_questions"].append(question)
+        elif question and line.strip():
+            question["text"] = f"{question['text']} {line.strip()}".strip()
+
+    result["approved"] = bool(re.search(r"^\s*Approved(?:\s+\d{4}-\d{2}-\d{2})?\s*$", text, re.IGNORECASE | re.MULTILINE))
+    result["sha256"] = hashlib.sha256(review_path.read_bytes()).hexdigest()
+    result["references"] = sorted(set(re.findall(r"::id:\s*([A-Za-z0-9_.:/-]+)", text)))
+    model_slice_ids = set(model_slice_ids)
+    check_ids = {item["id"] for item in result["slice_checks"]}
+    unknown_checks = sorted(check_ids - model_slice_ids)
+    unknown_refs = sorted(set(result["references"]) - model_slice_ids)
+    for item in result["slice_checks"]:
+        item["known"] = item["id"] in model_slice_ids
+    for ref in result["references"]:
+        if ref not in check_ids:
+            result["warnings"].append(f"Review references model slice {ref}, but it is not in the checklist.")
+    if unknown_checks:
+        result["warnings"].append("Checklist slice IDs are missing from the model: " + ", ".join(unknown_checks))
+    if unknown_refs:
+        result["warnings"].append("Referenced slice IDs are missing from the model: " + ", ".join(unknown_refs))
+
+    counts = {state.lower(): sum(d["state"] == state for d in result["decisions"])
+              for state in ("ACCEPTED", "COMMENTED", "TODO", "REJECTED")}
+    checked = sum(item["checked"] for item in result["slice_checks"] if item["known"])
+    undecided_questions = [q for q in result["open_questions"] if "DECIDED" not in q["text"].upper()]
+    result["summary"] = {"decisions": len(result["decisions"]), "accepted": counts["accepted"],
+                          "commented": counts["commented"], "todo": counts["todo"], "rejected": counts["rejected"],
+                          "slices": len(result["slice_checks"]), "checked": checked,
+                          "questions": len(result["open_questions"]),
+                          "decided_questions": len(result["open_questions"]) - len(undecided_questions)}
+    if counts["rejected"] or unknown_checks or unknown_refs:
+        result["status"] = "BLOCKED"
+    elif counts["todo"] or counts["commented"] or any(not item["checked"] for item in result["slice_checks"]) or undecided_questions:
+        result["status"] = "NEEDS REVIEW"
+    else:
+        result["status"] = "READY"
+    if counts["rejected"]:
+        result["warnings"].append(f"{counts['rejected']} decision(s) are rejected.")
+    if counts["todo"] or counts["commented"]:
+        result["warnings"].append(f"{counts['todo'] + counts['commented']} decision(s) still need review.")
+    unchecked = sum(not item["checked"] for item in result["slice_checks"])
+    if unchecked:
+        result["warnings"].append(f"{unchecked} slice checklist item(s) are unchecked.")
+    if undecided_questions:
+        result["warnings"].append(f"{len(undecided_questions)} open question(s) are not marked DECIDED.")
+    return result
+
+
 def layout(chapter, title_of, slices, producer_chapter, S):
     cs = [s for s in slices if s["_chapter"] == chapter]
 
@@ -145,7 +268,7 @@ def layout(chapter, title_of, slices, producer_chapter, S):
             "edges": edges, "lanes": lanes, "width": LEFT + len(cs) * COL + 20, "height": lane_y[-1] + lane_h[-1] + 20}
 
 
-def build(model_path, cfg, base, lang):
+def build(model_path, cfg, base, lang, review_path=None, diagram_path=None, review_editable=False, review_endpoint=None):
     text = model_path.read_text()
     model = yaml.load(text, Loader) or {}
     slices = model.get("slices") or []
@@ -153,7 +276,7 @@ def build(model_path, cfg, base, lang):
         sys.exit(f"{model_path}: no slices")
     S = STRINGS[lang]
     line_of = {m.group(1): text[:m.start()].count("\n") + 1
-               for m in re.finditer(r"^\s*- id:\s*['\"]?([^\s'\"#]+)", text, re.M)}
+               for m in re.finditer(r"^\s*- id:\s*['\"]?([^\s'\"#]+)", text, re.MULTILINE)}
     task_fmt = cfg.get("task_id")
     for n, s in enumerate(slices, 1):
         s["_chapter"] = str(s.get("chapter") or "model")
@@ -169,6 +292,20 @@ def build(model_path, cfg, base, lang):
                 producer_chapter.setdefault(ev, s["_chapter"])
     chapters = list(dict.fromkeys(s["_chapter"] for s in slices))
     reqs = load_requirements(cfg, base)
+    configured_review = review_path if review_path is not None else cfg.get("review")
+    configured_diagram = diagram_path if diagram_path is not None else cfg.get("diagram")
+    review = load_review(resolve_path(configured_review, base), {s["id"] for s in slices}) if configured_review else None
+    review_statuses = {}
+    if review:
+        checks = {item["id"]: item for item in review.get("slice_checks") or []}
+        for slice_item in slices:
+            check = checks.get(slice_item["id"])
+            review_statuses[slice_item["id"]] = "reviewed" if check and check["checked"] else "pending" if check else "unreviewed"
+    diagram = None
+    if configured_diagram:
+        diagram_file = resolve_path(configured_diagram, base)
+        diagram = {"path": str(diagram_file), "uri": diagram_file.resolve().as_uri() if diagram_file.exists() else None,
+                   "exists": diagram_file.exists()}
     data = {
         "title": cfg.get("title") or model.get("model") or model_path.stem,
         "lang": lang,
@@ -179,19 +316,67 @@ def build(model_path, cfg, base, lang):
         "taskUrl": cfg.get("task_url"),
         "model": model_path.name,
         "glossary": model.get("glossary") or {},
+        "review": review,
+        "reviewStatuses": review_statuses,
+        "diagram": diagram,
+        "reviewEditable": review_editable and bool(review and review.get("exists")),
+        "reviewEndpoint": review_endpoint,
         "version": __version__,
     }
     template = (HERE / "template.html").read_text()
     blob = json.dumps(data, ensure_ascii=False, default=str).replace("</", "<\\/")
-    return template.replace("/*DATA*/null", blob), len(chapters), len(slices)
+    datastar = '<script type="module" src="https://cdn.jsdelivr.net/gh/starfederation/datastar@v1.0.5/bundles/datastar.js"></script>' if review_editable else ""
+    review_signals = json.dumps(review_statuses, ensure_ascii=False).replace("</", "<\\/") if review_editable else "{}"
+    return template.replace("/*DATA*/null", blob).replace("/*DATASTAR*/", datastar).replace("/*REVIEW_SIGNALS*/", review_signals), len(chapters), len(slices)
+
+
+def serve_review(argv):
+    ap = argparse.ArgumentParser(prog="em-browser review", description="serve an interactive local Org review")
+    ap.add_argument("model", help="path to event-model.yaml")
+    ap.add_argument("--review", help="Org review file to edit (or `review` in em-browser.yaml)")
+    ap.add_argument("--diagram", help="diagram source or SVG path to show with the review")
+    ap.add_argument("-c", "--config", help="config file (default: em-browser.yaml next to the model, if present)")
+    ap.add_argument("--lang", choices=sorted(STRINGS), help="page language (default: `lang` in the config, else en)")
+    ap.add_argument("--host", default="127.0.0.1", help="bind address (default: 127.0.0.1)")
+    ap.add_argument("--port", type=int, default=8765, help="bind port (default: 8765)")
+    ap.add_argument("--open", action="store_true", help="open the local reviewer in the default browser")
+    a = ap.parse_args(argv)
+    model_path = pathlib.Path(a.model).expanduser().resolve()
+    if not model_path.exists():
+        sys.exit(f"model not found: {model_path}")
+    cfg, base = load_config(model_path, a.config)
+    lang = a.lang or cfg.get("lang") or "en"
+    review_value = a.review or cfg.get("review")
+    if not review_value:
+        sys.exit("review server needs --review or `review` in em-browser.yaml")
+    review_path = resolve_path(review_value, base)
+    diagram_value = a.diagram or cfg.get("diagram")
+    diagram_path = resolve_path(diagram_value, base) if diagram_value else None
+    try:
+        import uvicorn
+
+        from review_server import create_app
+    except ImportError:
+        sys.exit("review server needs Starlette and Uvicorn; install with `uv sync --extra server`")
+    url = f"http://{a.host}:{a.port}/"
+    if a.open:
+        import threading
+
+        threading.Timer(0.8, webbrowser.open, args=(url,)).start()
+    uvicorn.run(create_app(model_path, cfg, base, lang, review_path, diagram_path), host=a.host, port=a.port)
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == "review":
+        return serve_review(argv[1:])
     ap = argparse.ArgumentParser(prog="em-browser", description=__doc__.split("\n\n")[0])
     ap.add_argument("model", nargs="?", default="model/event-model.yaml", help="path to event-model.yaml")
     ap.add_argument("-o", "--output", help="HTML file to write (default: <model>.html next to the model, or `output` in the config)")
     ap.add_argument("-c", "--config", help="config file (default: em-browser.yaml next to the model, if present)")
     ap.add_argument("--lang", choices=sorted(STRINGS), help="page language (default: `lang` in the config, else en)")
+    ap.add_argument("--review", help="Org review file to show in the review gate panel")
+    ap.add_argument("--diagram", help="diagram source or SVG path to show with the review")
     ap.add_argument("--open", action="store_true", help="open the page in the default browser")
     ap.add_argument("--version", action="version", version=f"em-browser {__version__}")
     a = ap.parse_args(argv)
@@ -200,7 +385,7 @@ def main(argv=None):
         sys.exit(f"model not found: {model_path}")
     cfg, base = load_config(model_path, a.config)
     lang = a.lang or cfg.get("lang") or "en"
-    page, n_ch, n_sl = build(model_path, cfg, base, lang)
+    page, n_ch, n_sl = build(model_path, cfg, base, lang, a.review, a.diagram)
     out = pathlib.Path(a.output).expanduser() if a.output else (
         base / cfg["output"] if cfg.get("output") else model_path.with_suffix(".html"))
     out.write_text(page)

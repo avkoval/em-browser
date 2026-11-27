@@ -1,0 +1,333 @@
+#+TITLE: AI-agent Event Modeling review flow
+#+DATE: 2026-11-27
+#+OPTIONS: toc:2 num:nil ^:nil
+
+This is the recommended collaboration loop when an AI agent helps create an
+Event Model. The agent prepares a machine-readable model and a human-readable
+review file. A product owner or customer reviews the decisions in Org mode,
+then gives the reviewed files back to the agent for the next iteration.
+
+The two files are a pair:
+
+#+begin_example
+model/event-model.yaml                 machine-readable model
+model/review-YYYY-MM-DD-topic.org      decisions, questions, and checklist
+#+end_example
+
+The YAML is the source of truth for the model. The Org file is the source of
+truth for the review state. The generated HTML is only a read-only browser.
+
+* 1. Ask the AI agent to model the problem
+
+Give the agent the business context, constraints, examples, existing code or
+documents, and the required outcome. Ask it to create both files before
+implementing production code.
+
+A useful request is:
+
+#+begin_src text
+Create an Event Model for <problem>.
+
+Write:
+- model/event-model.yaml
+- model/review-YYYY-MM-DD-<topic>.org
+
+Keep existing model slices. Put uncertain behavior into review decisions and
+open questions. Do not implement production code yet. Use stable slice IDs and
+include Given/When/Then scenarios for the important paths, including conflicts
+and failure cases.
+#+end_src
+
+The agent should:
+
+1. establish the model boundary and vocabulary;
+2. identify actors, screens, commands, automations, read models, and events;
+3. create slices with stable IDs;
+4. describe normal, failure, conflict, and recovery scenarios;
+5. record unresolved architectural choices as =TODO= decisions;
+6. record missing information as numbered open questions;
+7. add a checklist entry for each slice that must be reviewed;
+8. avoid claiming that anything is implemented.
+
+The review file should use the standard Org states understood by =em-browser=:
+
+#+begin_src org
+#+TODO: TODO COMMENTED | ACCEPTED REJECTED
+
+** TODO D1 Define the consistency boundary
+
+** TODO D2 Decide who may resolve a conflict
+#+end_src
+
+* 2. Generate the review browser
+
+Run =em-browser= with both the model and review file:
+
+#+begin_src sh
+em-browser model/event-model.yaml \
+  --review model/review-2026-11-27-topic.org \
+  --diagram model/topic.svg \
+  -o model/event-model.html
+#+end_src
+
+If the same paths are used repeatedly, put them in =em-browser.yaml=:
+
+#+begin_src yaml
+review: review-2026-11-27-topic.org
+diagram: topic.svg
+output: event-model.html
+#+end_src
+
+Open the generated HTML and select the *Review gate* button. The panel shows:
+
+- decision counts and states;
+- checked and unchecked slices;
+- open questions containing =DECIDED=;
+- the optional explicit =Approved YYYY-MM-DD= marker;
+- warnings for missing files, unknown slice IDs, and review references;
+- links from checklist items to their model slices.
+
+The page is generated and read-only. It does not modify either source file.
+
+* 3. Review with the customer
+
+Review the diagram and scenarios with the customer or domain expert. Make the
+decisions in the Org file, not in the generated HTML.
+
+Use the states as follows:
+
+| State | Meaning |
+|-------+---------|
+| =TODO= | The decision has not been made. |
+| =COMMENTED= | Someone has raised a concern or requested clarification; the decision is not ready to implement. |
+| =ACCEPTED= | The decision is agreed and may guide implementation. |
+| =REJECTED= | The proposed decision is explicitly refused and must not be implemented as written. |
+
+Put the rationale or customer comment below the heading. For example:
+
+#+begin_src org
+** ACCEPTED D1 Use the article mapping as the consistency boundary
+
+Customer decision, 2026-11-27: one source path maps to one Wagtail page.
+
+** COMMENTED D2 Conflict resolution workflow
+
+Customer: show the conflict in the import report first. We still need to
+decide whether resolution is available in Wagtail admin or Git tooling.
+#+end_src
+
+Mark a slice checked only after its behavior and scenarios have been reviewed:
+
+#+begin_src org
+* Slices to review [2/3]
+
+- [X] =observe-source= — source identity and canonical fingerprint
+- [X] =detect-conflict= — never overwrite concurrent CMS edits
+- [ ] =resolve-conflict= — customer workflow still needs agreement
+#+end_src
+
+Answer an open question by keeping the question and adding an explicit
+=DECIDED= marker in its text:
+
+#+begin_src org
+* Open questions
+
+1. [@1] Where is the sync event log stored? DECIDED: in the Wiki database as
+   an append-only table for v1.
+#+end_src
+
+Do not silently delete rejected decisions or customer comments. They explain
+why the model changed and help the next agent iteration avoid repeating the
+same proposal.
+
+* 4. Return the reviewed files to the AI agent
+
+Give the agent:
+
+- the updated =event-model.yaml=;
+- the updated Org review file;
+- the generated review status or a screenshot/export if useful;
+- any additional customer notes;
+- an explicit instruction about whether implementation may begin.
+
+Use a handoff like:
+
+#+begin_src text
+Re-read model/event-model.yaml and
+model/review-2026-11-27-topic.org.
+
+Apply accepted decisions and customer comments to the model. Preserve the
+customer's Org states and rationale. Do not implement REJECTED proposals.
+For every TODO or COMMENTED decision, either ask a focused follow-up question
+or leave it unresolved. Regenerate the review browser and report the remaining
+gate warnings. Do not write production code until the review gate is ready.
+#+end_src
+
+The agent should compare the files rather than regenerate the review from
+scratch. It may:
+
+- refine YAML scenarios to match =ACCEPTED= decisions;
+- split or rename slices when the customer requests it, preserving traceability;
+- add new decisions for newly discovered consequences;
+- mark a question =DECIDED= only when the supplied customer answer is clear;
+- update the checklist only when the corresponding slice has actually been
+  reviewed.
+
+It should not:
+
+- turn =TODO= or =COMMENTED= into =ACCEPTED= by inference;
+- remove a =REJECTED= decision to make the gate pass;
+- treat generated HTML as an editable source;
+- claim implementation from a model scenario;
+- overwrite unrelated existing slices.
+
+* 5. Decide when implementation may start
+
+The review is ready when the Review gate reports =READY= and the customer has
+explicitly agreed that implementation can proceed. Before that point:
+
+- =TODO= and =COMMENTED= decisions remain open;
+- unchecked slices remain unapproved;
+- unanswered open questions remain risks;
+- =REJECTED= proposals and unknown model references block the gate.
+
+An explicit approval marker is optional but useful for an auditable handoff:
+
+#+begin_src org
+Approved 2026-11-27
+#+end_src
+
+After approval, the agent may implement the accepted model in a separate
+change. The implementation review should still link back to the model and
+review files, and the model should be updated if implementation exposes a
+missing behavior.
+
+* 6. Recommended iteration and history
+
+Use a new review file for a materially different review round, for example:
+
+#+begin_example
+review-2026-11-27-mkdocs-sync.org
+review-2026-12-02-mkdocs-sync-follow-up.org
+#+end_example
+
+For a small correction, keep the same file and preserve the earlier customer
+comment in the decision body or in Git history. Commit the model, review, and
+diagram source together. Generated HTML may be committed when it is useful as
+an artifact, but it must never be edited by hand.
+
+The resulting loop is:
+
+#+begin_example
+AI context
+    -> event-model.yaml + review.org
+    -> em-browser Review gate
+    -> customer decisions in Org
+    -> AI applies accepted decisions and reports remaining gaps
+    -> READY + explicit approval
+    -> implementation
+    -> model/review updated when behavior changes
+#+end_example
+
+* 7. Optional browser-based reviewer
+
+Not every customer uses Emacs. A small local web reviewer is therefore a
+useful companion to =em-browser=. It should edit the Org review file while
+keeping the YAML model and Org file as the canonical artifacts.
+
+** Framework decision
+
+Based on the framework research in
+[[file:/Users/ok/SharedWithMac/python-web-frameworks-datastar-2026-11-27.org][python-web-frameworks-datastar-2026-11-27.org]], the default choice for this
+tool should be *Starlette + Uvicorn*:
+
+- Starlette is a small ASGI toolkit with routing, HTML responses, streaming,
+  and middleware;
+- Uvicorn is a mature server for running it locally;
+- the reviewer needs a few HTML actions, not a large documented JSON API;
+- the initial page can be server-rendered and actions can return HTML
+  fragments or redirects;
+- =datastar-py= can be added later if the UI benefits from signal patches or
+  finite progress streams.
+
+The first reviewer does not need SSE, pub/sub, background jobs, or a second
+worker. A normal form submission or Datastar action is enough to change one
+decision and redraw the review status.
+
+Other choices remain valid in specific situations:
+
+- *FastAPI* is appropriate if the reviewer becomes part of an existing
+  FastAPI service or needs a public, typed JSON API;
+- *Litestar* is worth evaluating if dependency injection, typed DTOs, or
+  channels become important;
+- *Stario* is attractive for a Datastar-native application, but it uses its
+  own server and the reviewed 5.8.3 release requires Python 3.12+;
+- *Quart* is reasonable when Flask/Jinja conventions are the primary goal.
+
+The framework is not the main risk. Preserving Org content and detecting
+concurrent edits are more important than framework throughput.
+
+** Suggested local interface
+
+The current local reviewer is started with:
+
+#+begin_src sh
+uv run em-browser review \
+  model/event-model.yaml \
+  --review model/review-2026-11-27-topic.org \
+  --serve
+#+end_src
+
+The current reviewer exposes these local routes:
+
+#+begin_example
+GET  /                         review page and model browser
+GET  /review                   current parsed review and gate status
+POST /decisions/{id}           change state and add rationale
+POST /slices/{id}              check or uncheck a reviewed slice
+POST /questions/{number}       add an answer and mark DECIDED
+POST /review/save              save a validated review update
+#+end_example
+
+The browser should show the timeline beside the review panel and provide the
+same links and warnings as the generated offline page. The review panel is
+organized into Overview, Decisions, Slices, and Questions tabs. Timeline cards
+show a small review marker: green means reviewed, amber means pending, and gray
+means the slice is not included in the review checklist.
+
+** Safe file-editing rules
+
+The web reviewer must not deserialize and rewrite the entire Org document,
+because that could destroy comments, drawers, links, formatting, or Org
+constructs it does not understand. It should apply narrow, line-preserving
+edits to known decision headings and checklist entries.
+
+Every save should:
+
+1. include the SHA-256 fingerprint that was loaded;
+2. refuse to save if the file changed since it was loaded;
+3. show the user the conflicting diff and ask them to reload;
+4. write a timestamped backup;
+5. write a temporary file and atomically replace the Org file;
+6. preserve the original decision body and customer comments.
+
+The first server should bind to =127.0.0.1= and use one worker. It should
+never accept an arbitrary filesystem path from the browser. A future shared
+service needs authentication, authorization, audit records, and a persistent
+review store before it can be exposed beyond the local machine.
+
+** Datastar implementation
+
+The local reviewer uses the Datastar v1.0.5 browser bundle only in
+=em-browser review --serve= mode. The generated offline browser remains
+network-free. Review actions use declarative Datastar form requests, and the
+Starlette backend returns a native =datastar-patch-elements= SSE event that
+morphs the server-rendered review panel. The backend remains the source of
+truth; the browser does not maintain a second copy of the review state.
+
+The reviewer uses signals only for local interaction state such as the active
+review tab and uses a loading indicator while a save is in progress. It does
+not use optimistic updates or a full-page reload after saving. Datastar's
+server-sent events are reserved for the backend patch response; no pub/sub or
+long-lived stream is needed for a single local reviewer.
+
