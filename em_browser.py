@@ -16,6 +16,7 @@ The YAML stays the source of truth: the page is generated, read-only, and re-gen
 import argparse
 import csv
 import hashlib
+import json
 import pathlib
 import re
 import sys
@@ -371,10 +372,77 @@ def serve_review(argv):
         pass
 
 
+def check(argv):
+    """`em-browser check`: validate the model and report the review gate, for agents and CI.
+
+    Exit codes: 0 the model loads and (with a review) the gate is READY and approved; 1 the review still needs work or
+    approval; 2 the gate is BLOCKED, or the model or review cannot be loaded.
+    """
+    ap = argparse.ArgumentParser(prog="em-browser check", description=check.__doc__.split("\n\n")[0])
+    ap.add_argument("model", help="path to event-model.yaml")
+    ap.add_argument("--review", help="Org review file (or `review` in em-browser.yaml)")
+    ap.add_argument("-c", "--config", help="config file (default: em-browser.yaml next to the model, if present)")
+    ap.add_argument("--json", action="store_true", help="print the result as JSON")
+    a = ap.parse_args(argv)
+    model_path = pathlib.Path(a.model).expanduser().resolve()
+    result = {"model": str(model_path), "ok": False}
+    try:
+        if not model_path.exists():
+            raise ValueError(f"model not found: {model_path}")
+        cfg, base = load_config(model_path, a.config)
+        data = build_model_data(model_path, cfg, base, "en")
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, yaml.YAMLError) as exc:
+        result["error"] = f"model cannot be loaded: {exc}"
+        return _report(result, a.json, 2)
+    result.update(chapters=len(data["chapters"]), slices=len(data["slices"]))
+    review_path = cli_or_config_path(a.review, cfg.get("review"), base)
+    if review_path is None:
+        result["ok"] = True
+        return _report(result, a.json, 0)
+    review = load_review(review_path, data["slices"])
+    summary = review["summary"]
+    result.update(review=str(review_path), status=review["status"], approved=review["approved"], summary=summary,
+                  warnings=review["warnings"],
+                  open={"decisions": [d["id"] for d in review["decisions"] if d["state"] in ("TODO", "COMMENTED")],
+                        "slices": [s["id"] for s in review["slice_checks"] if not s["checked"]],
+                        "questions": [q["number"] for q in review["open_questions"] if not q["decided"]]})
+    if not review["exists"] or review["status"] == "BLOCKED":
+        return _report(result, a.json, 2)
+    result["ok"] = review["status"] == "READY" and review["approved"]
+    if review["status"] == "READY" and not review["approved"]:
+        result["warnings"] = [*result["warnings"], "The review is complete but has no `Approved YYYY-MM-DD` line."]
+    return _report(result, a.json, 0 if result["ok"] else 1)
+
+
+def _report(result, as_json, code):
+    if as_json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        if "error" in result:
+            print(result["error"], file=sys.stderr)
+        else:
+            print(f"model: {result['model']}: {result['chapters']} chapters, {result['slices']} slices")
+        if "status" in result:
+            s = result["summary"]
+            print(f"review: {result['review']}: {result['status']}"
+                  f"{', approved' if result['approved'] else ', not approved'}")
+            print(f"  decisions: {s['accepted']} accepted, {s['commented']} commented, {s['todo']} TODO, "
+                  f"{s['rejected']} rejected; slices: {s['checked']}/{s['slices']} checked; "
+                  f"questions: {s['decided_questions']}/{s['questions']} decided")
+            for kind, ids in result["open"].items():
+                if ids:
+                    print(f"  open {kind}: {', '.join(ids)}")
+            for warning in result["warnings"]:
+                print(f"  warning: {warning}")
+    return code
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if argv and argv[0] == "review":
         return serve_review(argv[1:])
+    if argv and argv[0] == "check":
+        sys.exit(check(argv[1:]))
     ap = argparse.ArgumentParser(prog="em-browser", description=__doc__.split("\n\n")[0])
     ap.add_argument("model", nargs="?", default="model/event-model.yaml", help="path to event-model.yaml")
     ap.add_argument("-o", "--output", help="HTML file to write (default: <model>.html next to the model, or `output` in the config)")

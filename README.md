@@ -97,6 +97,7 @@ em-browser model/event-model.yaml -o docs/em.html --open
 em-browser model/event-model.yaml --lang uk       # page labels: en (default) or uk
 em-browser model/event-model.yaml --review model/review-2026-11-27.org --diagram model/mkdocs-sync.svg
 em-browser review model/event-model.yaml --review model/review-2026-11-27.org --open
+em-browser check model/event-model.yaml --review model/review-2026-11-27.org   # gate status; exit 0 = READY + approved
 em-browser examples/library/event-model.yaml --open
 ```
 

@@ -119,6 +119,7 @@ Revisit the full build only if em-browser grows widgets native HTML can't do.
 - [X] =check-review-slice= — from the checklist or the slice detail, same Org line
 - [X] =autosave-review-text= — 3 s debounce, comment and answer
 - [X] =refresh-review-on-file-change= — external Org edits patched in, focused text preserved
+- [ ] =check-review-gate= — =em-browser check=: gate status and exit code for agents and CI
 
 * Open questions
 

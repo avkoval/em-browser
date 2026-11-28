@@ -133,6 +133,34 @@ slices:
              unknown_slices: 0, rejected: 0, approved: false}
         then: {status: READY, approved: false}
 
+  - id: check-review-gate
+    chapter: review
+    type: translation
+    command: review/check-gate
+    events: [review/gate-checked]
+    gwt:
+      - name: an approved, complete review lets implementation start
+        given: []
+        when: {type: review/check-gate, model: event-model.yaml, review: review.org}
+        then: [{type: review/gate-checked, status: READY, approved: true, exit_code: 0}]
+      - name: open decisions, slices or questions are listed and the check fails
+        given: []
+        when: {type: review/check-gate, model: event-model.yaml, review: review.org}
+        then: [{type: review/gate-checked, status: NEEDS REVIEW, todo: 1, unchecked_slices: 2, exit_code: 1}]
+      - name: a complete review without an Approved line is not yet a go
+        given: []
+        when: {type: review/check-gate, model: event-model.yaml, review: review.org}
+        then: [{type: review/gate-checked, status: READY, approved: false, exit_code: 1}]
+      - name: a checklist slice missing from the model blocks
+        given: []
+        when: {type: review/check-gate, model: event-model.yaml, review: review.org}
+        then: [{type: review/gate-checked, status: BLOCKED, warning: checklist slice is missing from the model,
+                exit_code: 2}]
+      - name: a model that cannot be loaded is an error
+        given: []
+        when: {type: review/check-gate, model: broken.yaml}
+        then_error: model cannot be loaded
+
   - id: show-slice-review-status
     chapter: review
     type: state-view

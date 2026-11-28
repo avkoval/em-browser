@@ -55,6 +55,10 @@ This starts a local server (only on `127.0.0.1`) that shows the same page, but t
 When everything is decided, the gate shows **READY**. Add a line `Approved 2026-11-28` to the Org file (or ask the
 agent to) to record that implementation may start.
 
+From a terminal, in CI, or for an agent: `em-browser check model/event-model.yaml --review model/review-….org` prints
+the gate and what is still open, and exits 0 only when the review is READY and approved (1: still open, 2: blocked
+or the model does not load).
+
 ## 3. With an AI agent: the modelling loop
 
 The two files are designed so an AI coding agent and a person can work on them in turns. The agent rules are in

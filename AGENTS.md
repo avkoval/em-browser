@@ -70,8 +70,10 @@ The question, with the options if there are any.
 
 1. Write or update both files. Model first: when the human asks for a change in behaviour, change the YAML
    scenarios (and the review file if a decision is involved) before anything else.
-2. Check that the model loads and see the gate:
-   `em-browser event-model.yaml --review review-….org -o /tmp/check.html` (fails loudly on invalid YAML).
+2. Check the model and the gate: `em-browser check event-model.yaml --review review-….org` (add `--json` for
+   machine-readable output). Exit code 0: the model loads and the review is READY and approved, implementation may
+   start; 1: decisions, slices or questions are still open, or approval is missing (they are listed); 2: BLOCKED
+   (e.g. a checklist slice missing from the model) or the model cannot be loaded.
 3. Hand over: the human reviews in Emacs, in the generated page, or with `em-browser review … --open`.
 4. On the next turn, re-read both files and apply what changed.
 
@@ -84,8 +86,8 @@ The question, with the options if there are any.
 - When you add scenarios to a slice the human already ticked, leave the tick and tell them the slice has new
   scenarios to look at.
 - Add new decisions for consequences you discover; ask a focused question for every `COMMENTED` decision.
-- Implementation starts only when the gate is `READY` **and** the file has an `Approved YYYY-MM-DD` line written or
-  explicitly requested by the human.
+- Implementation starts only when `em-browser check` exits 0: the gate is `READY` **and** the file has an
+  `Approved YYYY-MM-DD` line written or explicitly requested by the human.
 - `review.org.~N~` files next to the review are the reviewer's backups (Emacs numbered backups); leave them alone.
 
 ## B. Developing em-browser

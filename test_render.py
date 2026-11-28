@@ -75,6 +75,44 @@ class EveryViewIsRendered(unittest.TestCase):
         self.assertIn("$route == '!review'", page)
 
 
+class CheckCommand(unittest.TestCase):
+    """`em-browser check`: exit 0 approved and READY, 1 needs work or approval, 2 BLOCKED or unloadable."""
+
+    def run_check(self, review_text=None, model=EXAMPLES[0][0]):
+        import contextlib
+        import io
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        args = [str(model), "--json"]
+        if review_text is not None:
+            review = Path(directory.name) / "review.org"
+            review.write_text(review_text, encoding="utf-8")
+            args += ["--review", str(review)]
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            code = em_browser.check(args)
+        return code, out.getvalue()
+
+    def test_exit_codes(self):
+        done = "* Decisions\n\n** ACCEPTED D1 Fine\n\n* Slices\n\n- [X] =borrow-copy= — ok\n"
+        self.assertEqual(self.run_check()[0], 0)
+        self.assertEqual(self.run_check(done + "\nApproved 2026-11-28\n")[0], 0)
+        code, out = self.run_check(done)
+        self.assertEqual(code, 1)
+        self.assertIn("no `Approved", out)
+        code, out = self.run_check(done.replace("ACCEPTED", "TODO"))
+        self.assertEqual(code, 1)
+        self.assertIn('"D1"', out)
+        self.assertEqual(self.run_check(done.replace("borrow-copy", "no-such-slice"))[0], 2)
+
+    def test_unloadable_model(self):
+        with tempfile.TemporaryDirectory() as directory:
+            broken = Path(directory) / "event-model.yaml"
+            broken.write_text("slices: [x", encoding="utf-8")
+            code, out = self.run_check(model=broken)
+        self.assertEqual(code, 2)
+        self.assertIn("model cannot be loaded", out)
+
+
 try:
     from starlette.testclient import TestClient
 
