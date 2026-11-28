@@ -1,0 +1,101 @@
+"""Browser checks of the generated page: Datastar expressions only fail at runtime, so drive the real thing.
+
+Opt-in: needs Playwright and a Chromium. Run with
+    uv run --with playwright pytest test_browser.py
+and, to use an already downloaded browser, set EM_BROWSER_CHROMIUM to its executable.
+"""
+
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+from test_render import EXAMPLES, generate
+
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:
+    sync_playwright = None
+
+
+@unittest.skipIf(sync_playwright is None, "needs playwright")
+class StaticPageInBrowser(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.TemporaryDirectory()
+        cls.pages = {}
+        for model, review in EXAMPLES:
+            path = Path(cls.dir.name) / f"{model.parent.name}.html"
+            path.write_text(generate(model, review), encoding="utf-8")
+            cls.pages[model.parent.name] = path.as_uri()
+        cls.playwright = sync_playwright().start()
+        executable = os.environ.get("EM_BROWSER_CHROMIUM")
+        cls.browser = cls.playwright.chromium.launch(**({"executable_path": executable} if executable else {}))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.playwright.stop()
+        cls.dir.cleanup()
+
+    def open(self, name, hash_=""):
+        page = self.browser.new_context(viewport={"width": 1400, "height": 900}).new_page()
+        self.errors = []
+        page.on("console", lambda m: m.type == "error" and self.errors.append(m.text))
+        page.on("pageerror", lambda e: self.errors.append(str(e)))
+        page.goto(self.pages[name] + hash_)
+        page.wait_for_timeout(300)
+        return page
+
+    def visible_detail(self, page):
+        page.wait_for_timeout(150)  # let Datastar apply the hash change
+        details = page.locator("#side .detail:visible h2")
+        return [details.nth(i).inner_text() for i in range(details.count())]
+
+    def test_navigation_selection_and_search(self):
+        page = self.open("library")
+        self.assertTrue(page.locator("#index").is_visible())
+        page.locator("#index a", has_text="Lending").click()
+        self.assertEqual(page.evaluate("location.hash"), "#lending")
+        page.locator("a.card[data-id=sc-borrow-copy]").click()
+        self.assertEqual(self.visible_detail(page), ["borrow-copy"])
+        self.assertEqual(page.locator("a.card.sel").count(), 1)
+        self.assertGreater(page.locator("section.timeline:visible a.card.dim").count(), 0)
+        page.keyboard.press("Escape")
+        self.assertEqual(self.visible_detail(page), [])
+        page.keyboard.press("/")
+        page.keyboard.type("loan/start")
+        page.locator("#results a:visible").first.click()
+        page.wait_for_timeout(150)
+        self.assertEqual(page.evaluate("location.hash"), "#lending/cmd-borrow-copy")
+        self.assertEqual(self.errors, [])
+
+    def test_deep_links_theme_and_zoom(self):
+        page = self.open("library", "#lending/s:return-copy")
+        self.assertEqual(self.visible_detail(page), ["return-copy"])
+        page.locator("header button", has_text="+").click()
+        page.locator("header button", has_text="◐").click()
+        page.wait_for_timeout(150)
+        theme = page.evaluate("document.documentElement.dataset.theme")
+        again = page.context.new_page()
+        again.goto(self.pages["library"] + "#lending")
+        again.wait_for_timeout(300)
+        self.assertEqual(again.evaluate("document.documentElement.dataset.theme"), theme)
+        self.assertEqual(again.locator("header .zoom").inner_text(), "120%")
+        self.assertEqual(self.errors, [])
+
+    def test_review_panel_and_chapter_named_review(self):
+        page = self.open("em-browser", "#review")
+        self.assertEqual(page.locator("section.timeline:visible").get_attribute("data-chapter"), "review")
+        self.assertGreater(page.locator("section.timeline:visible circle.review-dot.reviewed").count(), 0)
+        page.goto(self.pages["em-browser"] + "#!review")
+        page.wait_for_timeout(200)
+        self.assertTrue(page.locator("#review-panel").is_visible())
+        page.locator("#review-panel [role=tab]", has_text="Questions").click()
+        page.wait_for_timeout(150)
+        self.assertTrue(page.locator("#review-panel .review-question").first.is_visible())
+        self.assertEqual(self.errors, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

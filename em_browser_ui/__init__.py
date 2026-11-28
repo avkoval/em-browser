@@ -1,0 +1,306 @@
+"""Server-side rendering for em-browser: Python builds every view fragment; Datastar only shows, hides and patches.
+
+The same functions serve the static file (every detail pre-rendered, shown by ``data-show``) and the review server
+(details rendered on request and patched in).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+from jinja2 import Environment, FileSystemLoader
+from markupsafe import Markup, escape
+
+from .labels import LABELS
+
+HERE = Path(__file__).resolve().parent
+WEB_COMMENT = "Web review comment:"
+STATIC = HERE / "static"
+
+
+def js(value) -> Markup:
+    """JSON for a Datastar expression inside a single-quoted HTML attribute."""
+    text = json.dumps(value, ensure_ascii=False, default=str)
+    for char, code in (("&", "\\u0026"), ("<", "\\u003c"), (">", "\\u003e"), ("'", "\\u0027")):
+        text = text.replace(char, code)
+    return Markup(text)
+
+
+def fmt(value) -> str:
+    """Scenario values as the YAML author wrote them (true/false/null, not Python's True/False/None)."""
+    if isinstance(value, bool) or value is None:
+        return json.dumps(value)
+    if isinstance(value, list):
+        return "[" + ", ".join(fmt(v) for v in value) + "]"
+    if isinstance(value, dict):
+        return json.dumps(value, ensure_ascii=False, default=str)
+    return str(value)
+
+
+env = Environment(loader=FileSystemLoader(HERE / "templates"), autoescape=True, trim_blocks=True, lstrip_blocks=True)
+env.filters["js"] = js
+env.filters["fmt"] = fmt
+env.globals["Markup"] = Markup
+
+
+def wrap(text: str, width: int) -> list[str]:
+    """Split a card label into at most three lines, breaking after / - _ space or dot."""
+    lines = [""]
+    for part in re.split(r"(?<=[/\-_ .])", str(text)):
+        if len(lines[-1] + part) > width and lines[-1]:
+            lines.append(part)
+        else:
+            lines[-1] += part
+    return lines[:3]
+
+
+def clip(text: str, width: int) -> str:
+    return text if len(text) <= width else text[:width - 1] + "…"
+
+
+def edge_id(edge: dict) -> str:
+    return f"{edge['a']}~{edge['b']}"
+
+
+class View:
+    """Everything the templates need, derived once from the model data and the parsed review."""
+
+    def __init__(self, data: dict, review: dict | None, *, editable: bool = False, lang: str = "en"):
+        self.data, self.review, self.editable = data, review, editable
+        self.L = LABELS.get(lang, LABELS["en"])
+        self.lang = lang
+        self.slices = data["slices"]
+        self.chapters = data["chapters"]
+        self.chapter_ids = [c["id"] for c in self.chapters]
+        self.default_chapter = self.chapter_ids[0] if len(self.chapter_ids) == 1 else ""
+        self.producers: dict[str, list[str]] = {}
+        self.readers: dict[str, list[str]] = {}
+        for s in self.slices.values():
+            for ev in s.get("events") or []:
+                (self.readers if s.get("type") == "state-view" else self.producers).setdefault(ev, []).append(s["id"])
+        self.statuses = data.get("reviewStatuses") or {}
+        self.checks = {item["id"]: item for item in (review or {}).get("slice_checks") or []}
+        self.nodes = {n["id"]: (c, n) for c in self.chapters for n in c["nodes"]}
+        self.edges = {edge_id(e): (c, e) for c in self.chapters for e in c["edges"]}
+
+    # --- routing ---------------------------------------------------------------------------------------------
+    def slice_target(self, sid: str) -> str:
+        chapter = next(c for c in self.chapters if c["id"] == self.slices[sid]["_chapter"])
+        node = next((n for n in chapter["nodes"] if n["slice"] == sid and not n["ghost"]), None)
+        return node["id"] if node else f"s:{sid}"
+
+    def slice_href(self, sid: str) -> str:
+        return f"#{self.slices[sid]['_chapter']}/{self.slice_target(sid)}"
+
+    def slice_targets(self, sid: str) -> list[str]:
+        """Targets that open the slice detail: its screen, command and read-model cards, and ``s:<slice>``."""
+        chapter = next(c for c in self.chapters if c["id"] == self.slices[sid]["_chapter"])
+        return [n["id"] for n in chapter["nodes"] if n["slice"] == sid and n["kind"] != "event"] + [f"s:{sid}"]
+
+    def details(self) -> list[tuple[list[str], str, dict]]:
+        """Every detail panel of the model: (targets that show it, template kind, context)."""
+        result = [(self.slice_targets(sid), "slice", {"sid": sid}) for sid in self.slices]
+        for chapter in self.chapters:
+            result += [([n["id"]], "event", {"node": n}) for n in chapter["nodes"] if n["kind"] == "event"]
+            result += [([edge_id(e)], "edge", {"edge": e, "chapter": chapter}) for e in chapter["edges"]]
+        return result
+
+    def detail_for(self, target: str):
+        if target.startswith("s:") and target[2:] in self.slices:
+            return "slice", {"sid": target[2:]}
+        if target in self.nodes:
+            chapter, node = self.nodes[target]
+            if node["kind"] == "event":
+                return "event", {"node": node}
+            return "slice", {"sid": node["slice"]}
+        if target in self.edges:
+            chapter, edge = self.edges[target]
+            return "edge", {"edge": edge, "chapter": chapter}
+        return None
+
+    # --- timeline ----------------------------------------------------------------------------------------------
+    def timeline(self, chapter: dict) -> dict:
+        by_id = {n["id"]: n for n in chapter["nodes"]}
+        neighbours = {n["id"]: set() for n in chapter["nodes"]}
+        touching = {n["id"]: set() for n in chapter["nodes"]}
+        edges = []
+        for e in chapter["edges"]:
+            a, b = by_id.get(e["a"]), by_id.get(e["b"])
+            if not a or not b:
+                continue
+            down = b["y"] > a["y"]
+            x1, x2 = a["x"] + a["w"] / 2, b["x"] + b["w"] / 2
+            y1, y2 = (a["y"] + a["h"], b["y"]) if down else (a["y"], b["y"] + b["h"])
+            my = (y1 + y2) / 2
+            # same column: straight; across columns: a curve, so arrows sharing a lane gap stay distinguishable
+            d = f"M{x1:g},{y1:g} V{y2:g}" if x1 == x2 else f"M{x1:g},{y1:g} C{x1:g},{my:g} {x2:g},{my:g} {x2:g},{y2:g}"
+            eid = edge_id(e)
+            neighbours[a["id"]].add(b["id"])
+            neighbours[b["id"]].add(a["id"])
+            touching[a["id"]].add(eid)
+            touching[b["id"]].add(eid)
+            edges.append({"id": eid, "d": d, "a": a["id"], "b": b["id"]})
+        nodes = []
+        for n in chapter["nodes"]:
+            sid = n["slice"]
+            nodes.append({
+                **n, "lines": wrap(n["label"], 24), "sub_text": clip(n["sub"], 32),
+                # a selection keeps this card when it is the card, a neighbour, or an arrow touching it
+                "keep": sorted({n["id"], *neighbours[n["id"]], *touching[n["id"]]}),
+                "near": sorted(neighbours[n["id"]]),
+                "review": sid in self.statuses, "known": sid in self.checks,
+            })
+        lanes = []
+        for lane in chapter["lanes"]:
+            lanes.append({**lane, "parts": re.split(r"(?<=/) ", lane["name"])})
+        bottom = chapter["lanes"][-1]["y"] + chapter["lanes"][-1]["h"] + 22
+        heads = []
+        for i, sid in enumerate(chapter["slices"]):
+            s = self.slices[sid]
+            scenarios = len(s.get("gwt") or []) + len(s.get("gt") or [])
+            rejects = list(dict.fromkeys(x["then_error"] for x in s.get("gwt") or [] if x.get("then_error")))
+            heads.append({"sid": sid, "x": 150 + i * 230, "title": clip(sid, 30),
+                          "meta": (f"{s['_task']} · " if s.get("_task") else "") + f"{scenarios} {self.L['sc']}",
+                          "rejects": ", ".join(rejects)})
+        return {"chapter": chapter, "edges": edges, "nodes": nodes, "lanes": lanes, "heads": heads, "y": bottom,
+                "w": chapter["width"], "h": chapter["height"] + 70}
+
+    # --- details -----------------------------------------------------------------------------------------------
+    def scenarios_for_edge(self, edge: dict) -> tuple[list[tuple[dict, str]], str]:
+        s = self.slices[edge["slice"]]
+        b = lambda text: Markup("<b>{}</b>").format(text)
+        rel, ev = edge["rel"], edge.get("event")
+        if rel == "emit":
+            scs = [(x, "gwt") for x in s.get("gwt") or [] if any(isinstance(t, dict) and t.get("type") == ev
+                                                                  for t in x.get("then") or [])]
+            note = self.L["note_emit"]
+            return scs, Markup(escape(note).replace("{a}", b(s.get("command"))).replace("{b}", b(ev)))
+        if rel == "feed":
+            scs = [(x, "gt") for x in s.get("gt") or [] if mentions(x, ev)]
+            return scs, Markup(escape(self.L["note_feed"]).replace("{a}", b(ev)).replace("{b}", b(s.get("read_model"))))
+        if rel == "trigger":
+            scs = [(x, "gwt") for x in s.get("gwt") or [] if not x.get("then_error")]
+            return scs, Markup(escape(self.L["note_trigger"]).replace("{a}", b(s.get("screen")))
+                               .replace("{b}", b(s.get("command"))))
+        scs = [(x, "gt") for x in s.get("gt") or []] + [(x, "gwt") for x in s.get("gwt") or []]
+        return scs, Markup(escape(self.L["note_show"]).replace("{a}", b(s.get("read_model"))))
+
+    def event_examples(self, ev: str) -> list[dict]:
+        examples = []
+        for sid in self.producers.get(ev, []):
+            for sc in self.slices[sid].get("gwt") or []:
+                for e in sc.get("then") or []:
+                    if isinstance(e, dict) and e.get("type") == ev and len(examples) < 2:
+                        examples.append(e)
+        return examples
+
+    def task_link(self, s: dict):
+        if not s.get("_task"):
+            return ""
+        url = self.data.get("taskUrl")
+        if url:
+            from urllib.parse import quote
+            return Markup('<a href="{}" target="_blank" rel="noopener">{}</a> · ').format(
+                url.replace("{task}", quote(str(s["_task"]))), s["_task"])
+        return f"{s['_task']} · "
+
+    # --- review ------------------------------------------------------------------------------------------------
+    def review_view(self) -> dict | None:
+        """The parsed review plus what the panel shows: each decision's latest web comment and slice links."""
+        if not self.review:
+            return None
+        decisions = []
+        for d in self.review.get("decisions") or []:
+            lines = (d.get("body") or "").split("\n")
+            comment = ""
+            if lines and lines[0].startswith(WEB_COMMENT):
+                comment, lines = lines[0][len(WEB_COMMENT):].strip(), lines[1:]
+            decisions.append({**d, "comment": comment, "text": "\n".join(lines).strip()})
+        checks = [{**item, "href": self.slice_href(item["id"]) if item.get("known") and item["id"] in self.slices else ""}
+                  for item in self.review.get("slice_checks") or []]
+        return {**self.review, "decisions": decisions, "slice_checks": checks}
+
+    def text_flags(self) -> dict:
+        """One false flag per review text field, so dirty/saved states are signals that exist from the start."""
+        if not (self.editable and self.review):
+            return {}
+        keys = [f"comment:{d['id']}" for d in self.review.get("decisions") or []]
+        keys += [f"question:{q['number']}" for q in self.review.get("open_questions") or []]
+        return {key: False for key in keys}
+
+    # --- search ------------------------------------------------------------------------------------------------
+    def search_entries(self) -> list[dict]:
+        entries, seen = [], set()
+        for chapter in self.chapters:
+            for n in chapter["nodes"]:
+                if n["ghost"]:
+                    continue
+                key = (n["label"], chapter["id"])
+                if key not in seen:
+                    seen.add(key)
+                    entries.append({"href": f"#{chapter['id']}/{n['id']}", "label": n["label"], "kind": n["kind"],
+                                    "chapter": chapter["title"], "text": f"{n['label']} {n['slice']}".lower()})
+        for sid, s in self.slices.items():
+            for code in s.get("_req") or []:
+                text = (self.data.get("reqs") or {}).get(code, {}).get("text", "")
+                entries.append({"href": self.slice_href(sid), "label": f"{code} → {sid}", "kind": self.L["requirement"],
+                                "chapter": self.data["titles"][s["_chapter"]], "text": f"{code} {text}".lower()})
+        return entries
+
+    # --- index -------------------------------------------------------------------------------------------------
+    def index_rows(self) -> list[dict]:
+        rows = []
+        for c in self.chapters:
+            ss = [self.slices[sid] for sid in c["slices"]]
+            kinds = ("state-change", "state-view", "automation", "translation")
+            rows.append({"id": c["id"], "title": c["title"], "slices": len(ss),
+                         "counts": [sum(s.get("type") == kind for s in ss) for kind in kinds],
+                         "scenarios": sum(len(s.get("gwt") or []) + len(s.get("gt") or []) for s in ss)})
+        return rows
+
+
+def mentions(scenario: dict, event: str) -> bool:
+    then = scenario.get("then")
+    items = list(scenario.get("given") or []) + (then if isinstance(then, list) else [])
+    return any(isinstance(e, dict) and e.get("type") == event for e in items)
+
+
+def bundle(name: str) -> Markup:
+    """A vendored static file, inlined (``</`` is never present in these files; checked by the tests)."""
+    return Markup((STATIC / name).read_text(encoding="utf-8"))
+
+
+def render_page(data: dict, review: dict | None, *, lang: str, editable: bool = False, stream_url: str = "",
+                review_panel: str = "") -> str:
+    view = View(data, review, editable=editable, lang=lang)
+    return env.get_template("page.html").render(v=view, L=view.L, d=data, review=review, editable=editable,
+                                                stream_url=stream_url, review_panel=Markup(review_panel),
+                                                css=bundle("page.css"), basecoat=bundle("basecoat.css"),
+                                                datastar=bundle("datastar.js"))
+
+
+def render_detail(data: dict, review: dict | None, target: str, *, lang: str, editable: bool = False) -> str:
+    """One detail panel for a route target (``node-id``, ``a~b`` arrow, or ``s:<slice>``); empty when unknown."""
+    view = View(data, review, editable=editable, lang=lang)
+    found = view.detail_for(target)
+    if not found:
+        return ""
+    kind, context = found
+    return env.get_template("details.html").module.detail(view, kind, context)
+
+
+def render_model_fragments(data: dict, review: dict | None, *, lang: str, editable: bool = True) -> list[str]:
+    """Everything that depends on the YAML model, each with its own id, for a morph patch after the model changes."""
+    view = View(data, review, editable=editable, lang=lang)
+    timeline = env.get_template("timeline.html").module
+    return [str(timeline.canvas(view)), str(timeline.index(view)), str(timeline.search(view)),
+            str(timeline.chapter_select(view))]
+
+
+def render_review_body(data: dict, review: dict, *, lang: str, editable: bool = True) -> str:
+    """The review panel's content (``#review-panel-body``), patched after every save and Org file change."""
+    view = View(data, review, editable=editable, lang=lang)
+    body = env.get_template("review.html").module.panel_body(view.L, view.review_view(), editable, data.get("diagram"))
+    return f'<div id="review-panel-body">{body}</div>'

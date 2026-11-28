@@ -8,13 +8,78 @@ import re
 import shutil
 import tempfile
 from contextlib import contextmanager
-from datetime import datetime, timezone
 from pathlib import Path
 
 DECISION_STATES = {"TODO", "COMMENTED", "ACCEPTED", "REJECTED"}
 DECISION_HEADING = re.compile(r"^(\*+\s+)(TODO|COMMENTED|ACCEPTED|REJECTED)(\s+)(\S+)(.*?)(\r?\n)?$", re.IGNORECASE)
 CHECKLIST_LINE = re.compile(r"^(\s*-\s+\[)([ Xx])(\]\s+=)([^=]+)(=.*)$")
+KEPT_BACKUPS = 5  # newest Emacs numbered backups kept next to the review file
 QUESTION_LINE = re.compile(r"^(\s*)(\d+)([.)]\s+)(.*?)(\r?\n)?$")
+
+
+QUESTIONS_SECTION = re.compile(r"^(\*+)\s+Open questions\b", re.IGNORECASE)
+QUESTION_HEADING = re.compile(r"^(\*+\s+)(OPEN|DECIDED)(\s+)(\S+)\s+(.*?)[ \t]*(\r?\n)?$", re.IGNORECASE)
+ANSWER_HEADING = re.compile(r"^(\*+)\s+Answer\s*$", re.IGNORECASE)
+ANY_HEADING = re.compile(r"^(\*+)\s")
+
+
+def parse_questions(lines: list[str]) -> list[dict]:
+    """Open questions in either layout, with the line positions the editor needs.
+
+    Heading layout (preferred, exports cleanly)::
+
+        * Open questions
+        ** OPEN Q1 Theme toggle
+        Question text.
+        *** Answer
+        The answer.
+
+    Legacy layout: a numbered list item whose text contains ``DECIDED: <answer>``.
+    """
+    questions, section_level, question, in_answer = [], None, None, False
+    for index, raw in enumerate(lines):
+        line = raw.rstrip("\r\n")
+        heading = ANY_HEADING.match(line)
+        if heading and QUESTIONS_SECTION.match(line):
+            section_level, question, in_answer = len(heading.group(1)), None, False
+            continue
+        if section_level is None:
+            continue
+        if heading and len(heading.group(1)) <= section_level:
+            break
+        if question and question["layout"] == "heading" and heading and len(heading.group(1)) <= question["level"]:
+            question = None
+        match = QUESTION_HEADING.match(line)
+        if match:
+            question = {"number": match.group(4), "title": match.group(5), "text": match.group(5), "body": "",
+                        "decided": match.group(2).upper() == "DECIDED", "answer": "", "layout": "heading",
+                        "line": index, "answer_line": None, "end": index + 1, "level": len(match.group(1).strip())}
+            questions.append(question)
+            in_answer = False
+            continue
+        if question and question["layout"] == "heading":
+            question["end"] = index + 1
+            if ANSWER_HEADING.match(line):
+                question["answer_line"], in_answer = index, True
+            elif line.strip():
+                key = "answer" if in_answer else "body"
+                question[key] = f"{question[key]} {line.strip()}".strip()
+                if key == "body":
+                    question["text"] = f"{question['title']} {question['body']}"
+            continue
+        match = QUESTION_LINE.match(raw)
+        if match:
+            text = match.group(4).strip()
+            question = {"number": match.group(2), "text": text, "layout": "list", "line": index}
+            questions.append(question)
+        elif question and line.strip() and not heading:
+            question["text"] = f"{question['text']} {line.strip()}".strip()
+    for question in questions:
+        if question["layout"] == "list":
+            decided = re.search(r"\bDECIDED\b:?\s*(.*)$", question["text"], re.IGNORECASE)
+            question["decided"] = bool(decided)
+            question["answer"] = decided.group(1).strip() if decided else ""
+    return questions
 
 
 class ReviewEditError(ValueError):
@@ -55,6 +120,9 @@ class ReviewEditor:
 
     def __init__(self, path: Path):
         self.path = path.expanduser().resolve()
+        # Revisions in a chain of this editor's own writes. A save based on any of them still applies when nothing
+        # else has written the file since: edits only touch their own lines, so quick successive saves don't conflict.
+        self.own_revisions: set[str] = set()
 
     def apply(self, payload: dict) -> dict:
         if not self.path.exists():
@@ -64,7 +132,7 @@ class ReviewEditor:
             raise ReviewEditError("expected_sha256 is required")
         with file_lock(self.path):
             current_hash = file_sha256(self.path)
-            if current_hash != expected:
+            if current_hash != expected and not {expected, current_hash} <= self.own_revisions:
                 raise ReviewConflictError("the review file changed; reload it before saving")
             original = self.path.read_text(encoding="utf-8")
             updated = self.apply_text(original, payload)
@@ -72,13 +140,14 @@ class ReviewEditor:
                 return {"changed": False, "sha256": current_hash, "backup": None}
             backup = self._backup()
             self._atomic_write(updated)
-            return {"changed": True, "sha256": file_sha256(self.path), "backup": str(backup)}
+            revision = file_sha256(self.path)
+            self.own_revisions |= {current_hash, revision}
+            return {"changed": True, "sha256": revision, "backup": str(backup)}
 
     def apply_text(self, text: str, payload: dict) -> str:
         lines = text.splitlines(keepends=True)
         decisions = self._decision_lines(lines)
         checklists = self._checklist_lines(lines)
-        questions = self._question_lines(lines)
 
         for update in payload.get("decisions") or []:
             decision_id = str(update.get("id", ""))
@@ -97,16 +166,21 @@ class ReviewEditor:
             previous = " ".join(str(update.get("previous_comment", "")).split())
             comment_line = f"Web review comment: {comment}\n"
             first_comment = line_number + 2
-            if previous and lines[first_comment:first_comment + 1] == [f"Web review comment: {previous}\n"]:
-                lines[first_comment] = comment_line
-            elif not previous and lines[first_comment:first_comment + 1] == [comment_line]:
+            replaces_previous = previous and lines[first_comment:first_comment + 1] == [f"Web review comment: {previous}\n"]
+            if not previous and lines[first_comment:first_comment + 1] == [comment_line]:
                 continue
+            # Commenting on an undecided item means it is under discussion; the reviewer can still pick any state later.
+            heading = DECISION_HEADING.match(lines[line_number])
+            if "state" not in update and heading.group(2).upper() == "TODO":
+                lines[line_number] = (f"{heading.group(1)}COMMENTED{heading.group(3)}{heading.group(4)}"
+                                      f"{heading.group(5)}{heading.group(6) or ''}")
+            if replaces_previous:
+                lines[first_comment] = comment_line
             else:
                 lines.insert(line_number + 1, f"\n{comment_line}")
                 decisions = self._decision_lines(lines)
                 checklists = self._checklist_lines(lines)
-                questions = self._question_lines(lines)
-
+        
         for update in payload.get("slices") or []:
             slice_id = str(update.get("id", ""))
             if slice_id not in checklists:
@@ -120,18 +194,21 @@ class ReviewEditor:
         for update in payload.get("questions") or []:
             number = str(update.get("number", ""))
             answer = " ".join(str(update.get("answer", "")).split())
-            if number not in questions:
+            question = next((q for q in parse_questions(lines) if q["number"] == number), None)
+            if question is None:
                 raise ReviewEditError(f"unknown open question: {number}")
             if not answer:
                 raise ReviewEditError(f"answer is required for open question: {number}")
-            line_number = questions[number]
-            line = lines[line_number]
+            if question["layout"] == "heading":
+                lines = self._answer_heading_question(lines, question, answer)
+                continue
+            line = lines[question["line"]]
             decided = re.search(r"\bDECIDED\b.*?(?=\r?\n?$)", line, re.IGNORECASE)
             if decided:
                 line = f"{line[:decided.start()]}DECIDED: {answer}{line[decided.end():]}"
             else:
                 line = line.rstrip("\r\n") + f" DECIDED: {answer}" + ("\n" if line.endswith("\n") else "")
-            lines[line_number] = line
+            lines[question["line"]] = line
 
         return "".join(lines)
 
@@ -154,25 +231,37 @@ class ReviewEditor:
         return result
 
     @staticmethod
-    def _question_lines(lines: list[str]) -> dict[str, int]:
-        result = {}
-        in_questions = False
-        for number, line in enumerate(lines):
-            if re.match(r"^\*+\s+Open questions\b", line, re.IGNORECASE):
-                in_questions = True
-                continue
-            if in_questions and re.match(r"^\*+\s+", line):
-                break
-            if in_questions:
-                match = QUESTION_LINE.match(line)
-                if match:
-                    result[match.group(2)] = number
-        return result
+    def _answer_heading_question(lines: list[str], question: dict, answer: str) -> list[str]:
+        """Mark the question DECIDED and put the answer in its ``Answer`` sub-heading (replacing an earlier one)."""
+        heading = QUESTION_HEADING.match(lines[question["line"]])
+        lines[question["line"]] = (f"{heading.group(1)}DECIDED{heading.group(3)}{heading.group(4)} {heading.group(5)}"
+                                   f"{heading.group(6) or ''}")
+        stars = "*" * (question["level"] + 1)
+        if question["answer_line"] is not None:
+            # Replace the answer body up to the end of the question's subtree.
+            end = question["end"]
+            while end > question["answer_line"] + 1 and not lines[end - 1].strip():
+                end -= 1
+            return lines[:question["answer_line"] + 1] + [f"{answer}\n"] + lines[end:]
+        end = question["end"]
+        while end > question["line"] + 1 and not lines[end - 1].strip():
+            end -= 1
+        if end and not lines[end - 1].endswith("\n"):
+            lines[end - 1] += "\n"
+        return lines[:end] + [f"{stars} Answer\n", f"{answer}\n"] + lines[end:]
 
     def _backup(self) -> Path:
-        timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-        backup = self.path.with_name(f"{self.path.name}.bak-{timestamp}")
+        """Copy the current file to an Emacs numbered backup (``review.org.~N~``) and prune old ones.
+
+        Dired recognizes these names: ``~`` flags every backup and ``.`` (dired-clean-directory) flags old versions.
+        The file's own modification time records when it was made, so the name carries no date.
+        """
+        numbered = re.compile(rf"^{re.escape(self.path.name)}\.~(\d+)~$")
+        versions = sorted(int(m.group(1)) for f in self.path.parent.iterdir() if (m := numbered.match(f.name)))
+        backup = self.path.with_name(f"{self.path.name}.~{(versions[-1] if versions else 0) + 1}~")
         shutil.copy2(self.path, backup)
+        for old in versions[:max(0, len(versions) + 1 - KEPT_BACKUPS)]:
+            self.path.with_name(f"{self.path.name}.~{old}~").unlink(missing_ok=True)
         return backup
 
     def _atomic_write(self, text: str) -> None:

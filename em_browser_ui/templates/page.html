@@ -1,0 +1,82 @@
+{%- import 'timeline.html' as tl -%}
+{%- import 'details.html' as dt -%}
+{%- import 'review.html' as rv -%}
+<!doctype html>
+<html lang="{{ v.lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ d.title }} — Event Model</title>
+<style>
+{{ basecoat }}
+{{ css }}
+</style>
+{#- The only script on the page: the vendored Datastar bundle (see em_browser_ui/static/datastar.LICENSE.md). -#}
+<script type="module">
+{{ datastar }}
+</script>
+</head>
+{#- Signals: route = URL hash; chap/target are derived from it. Names starting with "_" stay in the browser. -#}
+<body data-signals='{{ {"route": "", "_hover": "", "_zoom": 1, "_theme": "", "_q": "", "_searchopen": false,
+                        "_reviewopen": false, "_reviewtab": "overview", "_saving": false, "_sha": (review or {}).sha256 or "",
+                        "_status": v.statuses, "_dirty": v.text_flags(), "_saved": v.text_flags(),
+                        "_modelrev": d.modelRevision, "_reviewrev": (review or {}).sha256 or "",
+                        "_chapters": v.chapter_ids}|js }}'
+      data-computed:chap='(c => $_chapters.includes(c) ? c : $_chapters.length == 1 ? $_chapters[0] : "")($route.split("/")[0])'
+      data-computed:target='$chap ? $route.split("/").slice(1).join("/") : ""'
+      data-init="$route = decodeURIComponent(location.hash.slice(1));
+                 $_zoom = +localStorage.getItem('em-zoom') || 1;
+                 $_theme = localStorage.getItem('em-theme') || ''"
+      data-on:hashchange__window="$route = decodeURIComponent(location.hash.slice(1))"
+      data-on:keydown__window="evt.key == 'Escape' && ($_searchopen = false, $_reviewopen = false, location.hash = $chap)"
+      data-effect="$route == '!review' && ($_reviewopen = true)">
+{#- Theme and zoom are per-viewer preferences: remembered in this browser, never sent to a server. -#}
+{#- No stored choice: follow the OS. The .dark class switches the shadcn/Basecoat tokens. -#}
+<span hidden data-effect="(t => (document.documentElement.dataset.theme = t, document.documentElement.classList.toggle('dark', t == 'dark')))($_theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'))"></span>
+<span hidden data-effect="$_theme && localStorage.setItem('em-theme', $_theme)"></span>
+<span hidden data-effect="localStorage.setItem('em-zoom', $_zoom)"></span>
+<header>
+  <h1><a href="#">{{ d.title }}</a></h1>
+  {{ tl.chapter_select(v) }}
+  <button type="button" class="btn" data-variant="outline" data-size="icon-sm" title="{{ L.prev }}"
+    data-on:click="(ids => ids.indexOf($chap) > 0 && (location.hash = ids[ids.indexOf($chap) - 1]))($_chapters)">‹</button>
+  <button type="button" class="btn" data-variant="outline" data-size="icon-sm" title="{{ L.next }}"
+    data-on:click="(ids => ids.indexOf($chap) < ids.length - 1 && (location.hash = ids[ids.indexOf($chap) + 1]))($_chapters)">›</button>
+  <span class="search" data-on:click__outside="$_searchopen = false">
+    <input id="q" placeholder="{{ L.search }}" autocomplete="off" data-bind:_q
+      data-on:focus="$_searchopen = true" data-on:input="$_searchopen = true"
+      data-on:keydown__window="evt.key == '/' && document.activeElement != el && (evt.preventDefault(), el.focus())">
+    {{ tl.search(v) }}
+  </span>
+  <span style="flex:1"></span>
+  {% if review %}
+  <button type="button" class="btn" data-size="sm" title="{{ L.review_status }}"
+    data-attr:data-variant="$_reviewopen && !$target ? 'primary' : 'outline'"
+    data-on:click="$_reviewopen = !$_reviewopen || !!$target; $target && (location.hash = $chap)">{{ L.review }}</button>
+  {% endif %}
+  <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" data-on:click="$_zoom = Math.max(0.3, $_zoom / 1.2)">−</button>
+  <span class="zoom" data-text="Math.round($_zoom * 100) + '%'">100%</span>
+  <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" data-on:click="$_zoom = Math.min(2.5, $_zoom * 1.2)">+</button>
+  <button type="button" class="btn" data-variant="outline" data-size="icon-sm" title="{{ L.theme }}"
+    data-on:click="$_theme = ($_theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) == 'dark' ? 'light' : 'dark'">◐</button>
+</header>
+<main id="main" data-class:nopanel="!$target && !$_reviewopen">
+  <div id="canvas">
+    {{ tl.index(v) }}
+    {{ tl.canvas(v) }}
+  </div>
+  <aside id="side">
+    {% if editable %}
+    {#- The review server renders the open detail on request (and again after a model change). -#}
+    <div id="detail" data-effect="$route; $_modelrev; $_reviewrev; @get('/fragments/detail')"></div>
+    {% else %}
+    {% for targets, kind, context in v.details() %}
+    <div class="detail" data-show='{{ targets|js }}.includes($target)'>{{ dt.detail(v, kind, context) }}</div>
+    {% endfor %}
+    {% endif %}
+    {% if review %}{{ rv.panel(L, v.review_view(), editable, d.diagram) }}{% endif %}
+  </aside>
+</main>
+{% if stream_url %}<div hidden data-init="@get('{{ stream_url }}')"></div>{% endif %}
+</body>
+</html>

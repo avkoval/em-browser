@@ -1,0 +1,112 @@
+{#- Review panel. Editable in the review server (each item is a small form posted by Datastar), read-only offline. -#}
+{% macro sha() %}<input type="hidden" name="expected_sha256" data-attr:value="$_sha">{% endmacro %}
+
+{% macro stat(value, label) %}<div class="review-stat"><b>{{ value }}</b><span class="meta">{{ label }}</span></div>{% endmacro %}
+
+{% macro text_field(L, key, value, placeholder) %}
+{# The browser never re-renders a field the reviewer is typing in: data-ignore-morph keeps it out of patches. #}
+<textarea id="review-{{ key }}" class="textarea review-comment" name="{{ key }}" placeholder="{{ placeholder }}" data-ignore-morph
+  data-class:review-comment-dirty='$_dirty[{{ key|js }}]' data-class:review-comment-saved='$_saved[{{ key|js }}]'
+  data-on:input='$_dirty[{{ key|js }}] = true; $_saved[{{ key|js }}] = false'
+  data-on:input__debounce.3000ms="el.value.trim() && @post('/api/review', {contentType: 'form'})">{{ value or '' }}</textarea>
+{% endmacro %}
+
+{% macro panel_body(L, review, editable, diagram) %}
+{% set s = review.summary or {} %}
+{% set status = review.status or 'BLOCKED' %}
+<div class="meta">{{ L.review_file }}: {% if review.uri %}<a href="{{ review.uri }}" target="_blank" rel="noopener">{{ review.path }}</a>{% else %}{{ review.path }}{% endif %}</div>
+<h2>{{ L.review }} <span class="badge {{ status|lower|replace(' ', '-') }}"{{ ' data-variant=destructive' if status == 'BLOCKED' }}>{{ L.ready if status == 'READY' else L.blocked if status == 'BLOCKED' else L.needs_review }}</span></h2>
+<div id="review-save-error" role="alert"></div>
+<div class="tabs review-panel-tabs"><nav role="tablist" aria-orientation="horizontal">
+  {% for tab, label, count in [('overview', L.overview, None),
+                               ('decisions', L.decisions_tab, (s.todo or 0) + (s.commented or 0)),
+                               ('slices', L.slices_tab, (s.slices or 0) - (s.checked or 0)),
+                               ('questions', L.questions_tab, (s.questions or 0) - (s.decided_questions or 0))] %}
+  <button type="button" role="tab" data-on:click="$_reviewtab = '{{ tab }}'"
+    data-attr:aria-selected="$_reviewtab == '{{ tab }}' ? 'true' : 'false'">{{ label }}
+    {%- if count is not none %}<span class="review-tab-count">{{ count }}</span>{% endif %}</button>
+  {% endfor %}
+</nav></div>
+
+<div class="review-tab-panel" data-show="$_reviewtab == 'overview'">
+  <div class="review-summary">{{ stat(s.accepted or 0, L.accepted) }}{{ stat(s.commented or 0, L.commented) }}
+    {{ stat(s.todo or 0, L.todo) }}{{ stat(s.rejected or 0, L.rejected_count) }}
+    {{ stat((s.checked or 0)|string ~ '/' ~ (s.slices or 0)|string, L.checked) }}
+    {{ stat((s.decided_questions or 0)|string ~ '/' ~ (s.questions or 0)|string, L.questions_decided) }}</div>
+  <div class="meta">{{ L.approval }}: {{ L.yes if review.approved else L.no }}</div>
+  {% if diagram %}<div class="meta">{{ L.diagram_file }}: {% if diagram.uri %}<a href="{{ diagram.uri }}" target="_blank" rel="noopener">{{ diagram.path }}</a>{% else %}{{ diagram.path }}{% endif %}{% if not diagram.exists %} — {{ L.missing }}{% endif %}</div>{% endif %}
+  {% if review.warnings %}<h3>{{ L.warnings }}</h3>{% for w in review.warnings %}<div class="alert"><section>{{ w }}</section></div>{% endfor %}{% endif %}
+  {% if editable %}<div class="meta" data-show="$_saving">{{ L.saving }}</div>{% endif %}
+</div>
+
+<div class="review-tab-panel" data-show="$_reviewtab == 'decisions'"><h3>{{ L.decisions }}</h3>
+{% for d in review.decisions %}
+<div class="review-decision {{ d.state|lower }}" id="decision-{{ d.id }}">
+  {% if not editable %}<span class="review-state">{{ d.state }}</span>{% endif %}
+  <b>{{ d.id }} {{ d.title }}</b>
+  {% if d.text %}<div class="review-body">{{ d.text }}</div>{% endif %}
+  {% if editable %}
+  <div class="review-controls">
+    <form data-indicator:_saving>{{ sha() }}
+      <fieldset class="review-state-switch"><legend class="visually-hidden">{{ d.id }} {{ L.state }}</legend>
+      <div class="button-group">
+      {% for option in ['TODO', 'COMMENTED', 'ACCEPTED', 'REJECTED'] %}
+        <label class="btn {{ option|lower }}" data-variant="outline" data-size="xs"><input type="radio" name="decision:{{ d.id }}" value="{{ option }}"{{ ' checked' if option == d.state }}
+          data-on:change="@post('/api/review', {contentType: 'form'})">{{ option }}</label>
+      {% endfor %}
+      </div></fieldset>
+    </form>
+    <form data-indicator:_saving>{{ sha() }}
+      <input type="hidden" name="previous_comment:{{ d.id }}" value="{{ d.comment or '' }}">
+      {{ text_field(L, 'comment:' ~ d.id, d.comment, L.comment) }}
+    </form>
+  </div>
+  {% elif d.comment %}<div class="review-answer">{{ d.comment }}</div>
+  {% endif %}
+</div>
+{% else %}<span class="none">—</span>
+{% endfor %}
+</div>
+
+<div class="review-tab-panel" data-show="$_reviewtab == 'slices'"><h3>{{ L.checklist }}</h3>
+{% for item in review.slice_checks %}
+<div class="review-slice {{ 'checked' if item.checked else 'unchecked' }}">
+  {% if editable and item.known %}
+  <form data-indicator:_saving>{{ sha() }}
+    <input type="hidden" name="slice:{{ item.id }}" value="false">
+    <label><input type="checkbox" class="input" name="slice:{{ item.id }}" value="true"{{ ' checked' if item.checked }}
+      data-on:change="@post('/api/review', {contentType: 'form'})">
+      <b>{% if item.href %}<a href="{{ item.href }}">{{ item.id }}</a>{% else %}{{ item.id }}{% endif %}</b></label>
+  </form>
+  {% else %}
+  <span class="review-state">{{ '✓' if item.checked else '☐' }}</span>
+  <b>{% if item.href %}<a href="{{ item.href }}">{{ item.id }}</a>{% elif not item.known %}<span class="none">{{ item.id }} ({{ L.unknown }})</span>{% else %}{{ item.id }}{% endif %}</b>
+  {% endif %}
+  {% if item.text %}<div class="review-body">{{ item.text }}</div>{% endif %}
+</div>
+{% else %}<span class="none">—</span>
+{% endfor %}
+</div>
+
+<div class="review-tab-panel" data-show="$_reviewtab == 'questions'"><h3>{{ L.open_questions }}</h3>
+{% for q in review.open_questions %}
+<div class="review-question">
+  <span class="review-state">{{ '✓' if q.decided else '?' }}</span>
+  {% if q.layout == 'heading' %}<b>{{ q.number }}. {{ q.title }}</b>{% if q.body %}<div class="review-body">{{ q.body }}</div>{% endif %}
+  {% else %}<b>{{ q.number }}.</b> {{ q.text }}{% endif %}
+  {% if editable %}
+  <form data-indicator:_saving>{{ sha() }}{{ text_field(L, 'question:' ~ q.number, q.answer if q.layout == 'heading' else '', L.answer) }}</form>
+  {% elif q.layout == 'heading' and q.answer %}<div class="review-answer"><b>{{ L.answer }}:</b> {{ q.answer }}</div>
+  {% endif %}
+</div>
+{% else %}<span class="none">—</span>
+{% endfor %}
+</div>
+{% endmacro %}
+
+{% macro panel(L, review, editable, diagram) %}
+<div id="review-panel" data-show="$_reviewopen && !$target">
+  <div id="review-panel-body">{{ panel_body(L, review, editable, diagram) }}</div>
+  <div class="actions"><button type="button" class="btn" data-variant="outline" data-size="sm" data-on:click="$_reviewopen = false">{{ L.close }}</button></div>
+</div>
+{% endmacro %}

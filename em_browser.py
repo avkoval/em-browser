@@ -16,11 +16,13 @@ The YAML stays the source of truth: the page is generated, read-only, and re-gen
 import argparse
 import csv
 import hashlib
-import json
 import pathlib
 import re
 import sys
 import webbrowser
+
+from em_browser_ui import render_page
+from review_editor import parse_questions
 
 try:
     import yaml
@@ -38,11 +40,10 @@ Loader.yaml_implicit_resolvers = {k: [(tag, rx) for tag, rx in v if tag != "tag:
                                   for k, v in yaml.SafeLoader.yaml_implicit_resolvers.items()}
 Loader.add_implicit_resolver("tag:yaml.org,2002:bool", re.compile(r"^(?:true|True|TRUE|false|False|FALSE)$"),
                              list("tTfF"))
-HERE = pathlib.Path(__file__).resolve().parent
 COL, CW, CH, GAP = 230, 190, 92, 14            # column pitch, card width and height, gap
 LEFT, TOP = 150, 20                            # lane-label column, top margin
 
-STRINGS = {   # labels used by the generator; the page's own labels are in template.html
+STRINGS = {   # labels used by the generator; the page's own labels are in em_browser_ui/labels.py
     "en": {"lanes": ["Screens", "Commands / automations", "Read models", "Events"],
            "state-change": "command", "automation": "automation", "translation": "external",
            "read-model": "read model", "event": "event", "from": "from {chapter}", "later": "event (later in chapter)",
@@ -95,6 +96,13 @@ def resolve_path(value, base):
     return path if path.is_absolute() else base / path
 
 
+def cli_or_config_path(cli_value, config_value, base):
+    """A CLI path is relative to the current directory; a config path is relative to the config's base."""
+    if cli_value:
+        return resolve_path(cli_value, pathlib.Path.cwd())
+    return resolve_path(config_value, base) if config_value else None
+
+
 def load_review(review_path, model_slice_ids):
     """Parse the small Org review convention used by Event Modeling reviews.
 
@@ -139,27 +147,10 @@ def load_review(review_path, model_slice_ids):
         elif not line.strip():
             current = None
 
-    question_heading = re.compile(r"^\*+\s+Open questions\b", re.IGNORECASE)
-    in_questions = False
-    question = None
-    question_item = re.compile(r"^\s*(\d+)[.)]\s+(.*)$")
-    for line in lines:
-        if question_heading.match(line):
-            in_questions = True
-            question = None
-            continue
-        if in_questions and re.match(r"^\*+\s+", line):
-            in_questions = False
-            question = None
-            continue
-        if not in_questions:
-            continue
-        match = question_item.match(line)
-        if match:
-            question = {"number": match.group(1), "text": match.group(2).strip()}
-            result["open_questions"].append(question)
-        elif question and line.strip():
-            question["text"] = f"{question['text']} {line.strip()}".strip()
+    result["open_questions"] = [
+        {key: q.get(key, "") for key in ("number", "title", "body", "text", "decided", "answer", "layout")}
+        for q in parse_questions(lines)
+    ]
 
     result["approved"] = bool(re.search(r"^\s*Approved(?:\s+\d{4}-\d{2}-\d{2})?\s*$", text, re.IGNORECASE | re.MULTILINE))
     result["sha256"] = hashlib.sha256(review_path.read_bytes()).hexdigest()
@@ -181,7 +172,7 @@ def load_review(review_path, model_slice_ids):
     counts = {state.lower(): sum(d["state"] == state for d in result["decisions"])
               for state in ("ACCEPTED", "COMMENTED", "TODO", "REJECTED")}
     checked = sum(item["checked"] for item in result["slice_checks"] if item["known"])
-    undecided_questions = [q for q in result["open_questions"] if "DECIDED" not in q["text"].upper()]
+    undecided_questions = [q for q in result["open_questions"] if not q["decided"]]
     result["summary"] = {"decisions": len(result["decisions"]), "accepted": counts["accepted"],
                           "commented": counts["commented"], "todo": counts["todo"], "rejected": counts["rejected"],
                           "slices": len(result["slice_checks"]), "checked": checked,
@@ -314,41 +305,31 @@ def slice_review_statuses(slice_ids, review):
     return {sid: "reviewed" if checks.get(sid) else "pending" if sid in checks else "unreviewed" for sid in slice_ids}
 
 
-def build(model_path, cfg, base, lang, review_path=None, diagram_path=None, review_editable=False, review_endpoint=None,
-          *, model_data=None):
+def diagram_info(diagram_file):
+    if diagram_file is None:
+        return None
+    return {"path": str(diagram_file), "uri": diagram_file.resolve().as_uri() if diagram_file.exists() else None,
+            "exists": diagram_file.exists()}
+
+
+def page_data(model_data, review, diagram):
+    """Model data plus what the page shows next to it: review statuses per slice, the diagram, the version."""
+    return {**model_data, "reviewStatuses": slice_review_statuses(model_data["slices"], review), "diagram": diagram,
+            "version": __version__}
+
+
+def build(model_path, cfg, base, lang, review_path=None, diagram_path=None, review_editable=False, *, model_data=None):
     if model_data is None:
         model_data = build_model_data(model_path, cfg, base, lang)
     configured_review = review_path if review_path is not None else cfg.get("review")
     configured_diagram = diagram_path if diagram_path is not None else cfg.get("diagram")
-    slice_ids = model_data["slices"]
-    review = load_review(resolve_path(configured_review, base), slice_ids) if configured_review else None
-    review_statuses = slice_review_statuses(slice_ids, review)
-    diagram = None
-    if configured_diagram:
-        diagram_file = resolve_path(configured_diagram, base)
-        diagram = {"path": str(diagram_file), "uri": diagram_file.resolve().as_uri() if diagram_file.exists() else None,
-                   "exists": diagram_file.exists()}
-    data = {
-        **model_data,
-        "lang": lang,
-        "review": review,
-        "reviewStatuses": review_statuses,
-        "diagram": diagram,
-        "reviewEditable": review_editable and bool(review and review.get("exists")),
-        "reviewEndpoint": review_endpoint,
-        "version": __version__,
-    }
-    template = (HERE / "template.html").read_text()
-    blob = json.dumps(data, ensure_ascii=False, default=str).replace("</", "<\\/")
-    datastar = '<script type="module" src="https://cdn.jsdelivr.net/gh/starfederation/datastar@v1.0.5/bundles/datastar.js"></script>' if review_editable else ""
-    review_signals = json.dumps(review_statuses, ensure_ascii=False).replace("</", "<\\/") if review_editable else "{}"
-    review_stream = ""
-    if data["reviewEditable"]:
-        revision = data["modelRevision"]
-        review_stream = f'data-init="@get(\'/api/review/stream?model_revision={revision}\')"'
-    page = (template.replace("/*DATA*/null", blob).replace("/*DATASTAR*/", datastar)
-            .replace("/*REVIEW_SIGNALS*/", review_signals).replace("/*REVIEW_STREAM*/", review_stream))
-    return page, len(data["chapters"]), len(slice_ids)
+    review = load_review(resolve_path(configured_review, base), model_data["slices"]) if configured_review else None
+    diagram = diagram_info(resolve_path(configured_diagram, base)) if configured_diagram else None
+    data = page_data(model_data, review, diagram)
+    editable = review_editable and bool(review and review.get("exists"))
+    page = render_page(data, review, lang=lang, editable=editable,
+                       stream_url=f"/api/review/stream?model_revision={data['modelRevision']}" if editable else "")
+    return page, len(data["chapters"]), len(model_data["slices"])
 
 
 def serve_review(argv):
@@ -367,12 +348,11 @@ def serve_review(argv):
         sys.exit(f"model not found: {model_path}")
     cfg, base = load_config(model_path, a.config)
     lang = a.lang or cfg.get("lang") or "en"
-    review_value = a.review or cfg.get("review")
-    if not review_value:
+    # CLI paths are relative to the current directory; em-browser.yaml paths to the model's directory.
+    review_path = cli_or_config_path(a.review, cfg.get("review"), base)
+    if review_path is None:
         sys.exit("review server needs --review or `review` in em-browser.yaml")
-    review_path = resolve_path(review_value, base)
-    diagram_value = a.diagram or cfg.get("diagram")
-    diagram_path = resolve_path(diagram_value, base) if diagram_value else None
+    diagram_path = cli_or_config_path(a.diagram, cfg.get("diagram"), base)
     try:
         from review_server import ReviewServer, create_app
     except ImportError:
@@ -411,7 +391,8 @@ def main(argv=None):
     cfg, base = load_config(model_path, a.config)
     lang = a.lang or cfg.get("lang") or "en"
     try:
-        page, n_ch, n_sl = build(model_path, cfg, base, lang, a.review, a.diagram)
+        page, n_ch, n_sl = build(model_path, cfg, base, lang, cli_or_config_path(a.review, None, base),
+                                 cli_or_config_path(a.diagram, None, base))
     except (ValueError, yaml.YAMLError) as exc:
         sys.exit(str(exc))
     out = pathlib.Path(a.output).expanduser() if a.output else (

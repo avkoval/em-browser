@@ -45,7 +45,7 @@ The agent should:
 3. create slices with stable IDs;
 4. describe normal, failure, conflict, and recovery scenarios;
 5. record unresolved architectural choices as =TODO= decisions;
-6. record missing information as numbered open questions;
+6. record missing information as =OPEN= question sub-headings (=** OPEN Q1 …=);
 7. add a checklist entry for each slice that must be reviewed;
 8. avoid claiming that anything is implemented.
 
@@ -53,6 +53,7 @@ The review file should use the standard Org states understood by =em-browser=:
 
 #+begin_src org
 #+TODO: TODO COMMENTED | ACCEPTED REJECTED
+#+TODO: OPEN | DECIDED
 
 ** TODO D1 Define the consistency boundary
 
@@ -78,11 +79,11 @@ diagram: topic.svg
 output: event-model.html
 #+end_src
 
-Open the generated HTML and select the *Review gate* button. The panel shows:
+Open the generated HTML and select the *Review* button. The panel shows:
 
 - decision counts and states;
 - checked and unchecked slices;
-- open questions containing =DECIDED=;
+- open questions and whether each one is =DECIDED=;
 - the optional explicit =Approved YYYY-MM-DD= marker;
 - warnings for missing files, unknown slice IDs, and review references;
 - links from checklist items to their model slices.
@@ -126,15 +127,26 @@ Mark a slice checked only after its behavior and scenarios have been reviewed:
 - [ ] =resolve-conflict= — customer workflow still needs agreement
 #+end_src
 
-Answer an open question by keeping the question and adding an explicit
-=DECIDED= marker in its text:
+Write each open question as an =OPEN= sub-heading. Answer it by switching it to
+=DECIDED= and putting the answer in an =Answer= sub-heading, so the answer
+exports as its own section:
 
 #+begin_src org
+#+TODO: OPEN | DECIDED
+
 * Open questions
 
-1. [@1] Where is the sync event log stored? DECIDED: in the Wiki database as
-   an append-only table for v1.
+** DECIDED Q1 Event log storage
+Where is the sync event log stored?
+*** Answer
+In the Wiki database, as an append-only table for v1.
+
+** OPEN Q2 Conflict owner
+Who resolves a conflict?
 #+end_src
+
+The older layout, a numbered list item with =DECIDED: <answer>= in its text, is
+still read.
 
 Do not silently delete rejected decisions or customer comments. They explain
 why the model changed and help the next agent iteration avoid repeating the
@@ -307,7 +319,8 @@ Every save should:
 1. include the SHA-256 fingerprint that was loaded;
 2. refuse to save if the file changed since it was loaded;
 3. show the user the conflicting diff and ask them to reload;
-4. write a timestamped backup;
+4. write an Emacs numbered backup (=review.org.~N~=) next to the file and keep
+   the 5 newest; in Dired, =~= or =.= flags them for deletion;
 5. write a temporary file and atomically replace the Org file;
 6. preserve the original decision body and customer comments.
 
@@ -318,25 +331,43 @@ review store before it can be exposed beyond the local machine.
 
 ** Datastar implementation
 
-The local reviewer uses the Datastar v1.0.5 browser bundle only in
-=em-browser review --serve= mode. The generated offline browser remains
-network-free. Review actions use declarative Datastar form requests, and the
-Starlette backend returns a native =datastar-patch-elements= SSE event that
-morphs the server-rendered review panel. The backend remains the source of
-truth; the browser does not maintain a second copy of the review state.
+The page follows [[https://data-star.dev/guide/the_tao_of_datastar][the Tao of Datastar]]: Python renders all HTML
+(=em_browser_ui=, Jinja2 templates) and the browser only shows, hides and patches
+it with Datastar attributes. The page's only script is the vendored Datastar
+v1.0.5 bundle (=em_browser_ui/static/datastar.js=, checksum in its licence file),
+inlined so the generated file stays offline. =test_render.py= fails if any
+other script or an inline =on*== handler appears.
 
-The reviewer uses signals only for local interaction state such as the active
-review tab and uses a loading indicator while a save is in progress. It does
-not use optimistic updates or a full-page reload after saving. In server mode,
-the side panel initializes =data-init="@get('/api/review/stream')"=. The
-backend keeps this SSE connection open and watches the Org file with
-=watchfiles=. When Emacs or another editor changes the file, the backend
-re-parses it and sends a Datastar patch for =#review-panel= plus updated review
-status signals. The static generated browser has no Datastar script or stream
-attribute and remains network-free.
-
-Decision-state and checklist controls submit immediately on change. Rationale
-and open-question text uses =data-on:change__delay.800ms=, so the changed
-field is saved after an 800ms delay. The panel has no separate Save button; the
-backend still applies the same hash check and atomic line-preserving update.
+- *Routing.* The URL hash is the =route= signal; =chap= and =target= are
+  computed from it. Cards, arrows and column heads are plain links
+  (=#chapter/node=, =#chapter/a~b=, =#chapter/s:slice=), so deep links keep
+  working. Built-in views use a =!= prefix (=#!review=), so they never hide a
+  chapter with the same id.
+- *Static file.* Every timeline and every slice, event and arrow detail is
+  pre-rendered and shown with =data-show=; selection, dimming and hover use
+  =data-class= with neighbour lists computed in Python. Search filters
+  pre-rendered entries by a bound =$_q= signal.
+- *Review server.* The timeline is the same; a detail is rendered when it is
+  opened (=@get('/fragments/detail')= sends the =route= signal). Each review
+  item is a small form: state radios and checkboxes post on change, text
+  fields 3 s after the last keystroke
+  (=data-on:input__debounce.3000ms=), all with =@post(…, {contentType: 'form'})=.
+  The server applies the edit and answers with =datastar-patch-elements= for
+  the review panel and =datastar-patch-signals= for the revision, card
+  statuses and saved-field flags. Text fields carry =data-ignore-morph=, so no
+  patch replaces what the reviewer is typing.
+- *Live refresh.* The page keeps =@get('/api/review/stream')= open. When the
+  Org file changes, the server patches the review panel; when the YAML model
+  changes, it patches the timelines, index, search and chapter list, and the
+  open detail re-fetches. A model that fails to load keeps the previous view.
+- *Quick saves.* A save based on a revision this server wrote itself still
+  applies if nothing else has written the file since (each edit only touches
+  its own lines); an external edit makes it stale.
+- *Per-viewer preferences.* Theme and zoom are signals stored in the browser's
+  =localStorage= (no server, works offline); with no stored theme the page
+  follows the OS.
+- *Styling.* Colours are shadcn tokens from a vendored Basecoat 1.3.0 subset
+  (=tools/vendor_basecoat.py=: buttons, button group, badge, tabs, textarea,
+  checkbox, alert, ~46 KB, no global reset). A shadcn theme drops in as one
+  block of CSS variables; the Event Modeling card colours stay our own.
 

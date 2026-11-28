@@ -1,0 +1,154 @@
+#+title: em-browser — Datastar-native rewrite: model review
+#+date: 2026-11-28
+#+TODO: TODO COMMENTED | ACCEPTED REJECTED
+#+TODO: OPEN | DECIDED
+
+Model: [[file:event-model.yaml][event-model.yaml]]
+
+Goal: follow The Tao of Datastar (https://data-star.dev/guide/the_tao_of_datastar).
+Python renders all HTML; the browser only shows, hides and patches it using
+Datastar attributes and server-sent fragments. No hand-written JavaScript.
+
+Behavior stays as it is today. The model adds two slices
+(=refresh-model-on-file-change=, =show-slice-review-status=) and scenarios that
+make the rendering contract explicit. Review the decisions, check the slices,
+answer the questions, then add an =Approved= line. Implementation starts only
+after that.
+
+Approved 2026-11-28
+
+* Decisions
+
+** ACCEPTED D1 One server-side renderer for the static file and the review server
+
+Python (=em_browser.py=) renders every view fragment: chapter timeline SVGs,
+slice and event details, search entries and the review panel. The static
+=model.html= and the server's =/= page use the same renderer. The ~560 lines of
+inline JS in =template.html= (SVG drawing, detail HTML, review dispatch) are
+removed, not ported.
+
+** ACCEPTED D2 Static file inlines a pinned, vendored Datastar bundle
+
+The offline file includes Datastar v1.0.5 (MIT) inline, vendored in the repo
+with its checksum. That is the only =<script>= on the page. The file stays
+network-free. Server mode uses the same inline bundle, so the CDN is no longer
+used.
+
+** ACCEPTED D3 Navigation is Datastar signals, deep links still work
+
+Selecting a card, an event or an arrow sets =$view= (all details are
+pre-rendered and shown with =data-show=). =$view= is kept in sync with
+=location.hash= through =data-on:hashchange__window= and =data-effect=
+expressions, so =page.html#review/check-review-slice= links keep working. Built-in views use a
+=!= prefix (=#!review= for the review panel), so they never shadow a chapter id.
+Zoom is a =$zoom= signal applied with =data-style=.
+
+** ACCEPTED D4 Search is a bound signal over pre-rendered entries
+
+=data-bind:q= plus one pre-rendered entry per slice, command, event, read model
+and requirement code, filtered by =data-show= on a lower-cased search key. The
+=/= shortcut is a =data-on:keydown__window= expression. In server mode it is
+not a server query: results must work offline.
+
+** ACCEPTED D5 Review saves are Datastar actions answered by fragment patches
+
+Decision state, slice checks and question answers use =@post('/api/review')=
+with signals. The server applies the edit, then replies with SSE
+=patch_elements= for the review panel, the affected card status and the open
+slice-detail review block. The client-side JSON model snapshot
+(=_modelSnapshot=) and the custom events (=review-save=,
+=datastar-signal-patch= listeners) go away.
+
+** ACCEPTED D6 Autosave and typing protection are attributes
+
+Text fields use =data-on:input__debounce.3000ms= to post. A field that has
+focus is wrapped in =data-ignore-morph= while it is being edited, so file-change
+patches don't replace what the reviewer is still typing (see
+=refresh-review-on-file-change=).
+
+** ACCEPTED D7 Model YAML changes re-render the page from the server
+
+On a YAML change, the existing watcher re-renders the timelines and details in
+Python and patches =#main=. A YAML file that fails to load keeps the previous
+render and logs a warning (see =refresh-model-on-file-change=).
+
+** ACCEPTED D8 Tests enforce "no hand-written JS"
+
+A test asserts that the generated page (static and served) has exactly one
+=<script>= (the vendored bundle) and no =on*== inline handlers. It also asserts
+that fragments are present for every slice and event in the example models.
+
+** ACCEPTED D9 shadcn theme tokens + Basecoat component rules, not the full Basecoat build
+
+Source: web-components-design-systems-2026-11-25.org. Web Awesome, UI5 and
+Fluent are JS component libraries that would be inlined into every offline file.
+Rocket (free since Datastar 1.0.4, beta) defines components with a JS
+=rocket(tag, {…})= call whose markup is Datastar attributes. The Tao allows this
+for encapsulated widgets, but em-browser needs none: every review control is a
+native element. Keep Rocket in reserve for a future widget native HTML can't do.
+Stellar CSS is Datastar Pro and alpha. CSS-first libraries had zero friction
+with Datastar (finding #8).
+
+Measured 2026-11-28: the Basecoat 1.3.0 CDN build is a compiled Tailwind v4
+stylesheet (theme, preflight reset, all components): 295 KB raw, 31 KB gzipped.
+Our current CSS is 11 KB. A generated file opened from disk is not compressed,
+so the full build adds ~295 KB to every offline file. Its global reset would
+also restyle the timeline SVG, and slimming it needs a Node/Tailwind build step
+this Python tool doesn't have.
+
+Proposal:
+- rename our CSS variables to the shadcn names (=--background=, =--foreground=,
+  =--primary=, =--muted=, =--border=, =--ring=…), so any shadcn theme (and the
+  bigger project's theme) drops in as one block of variables;
+- vendor only the Basecoat 1.3.0 rules for the controls we use (button, badge,
+  card, tabs, checkbox, textarea, alert), with Basecoat's MIT notice, pinned;
+- the timeline SVG keeps its own rules, using the same variables;
+- themes switch with =data-theme= on =<html>= (see question 1).
+
+Revisit the full build only if em-browser grows widgets native HTML can't do.
+
+* Slices to review [0/10]
+
+- [X] =generate-model-view= — renders all views and inlines Datastar; fails on an invalid model
+- [X] =browse-model= — details, event usages, deep links and search work without a server
+- [X] =refresh-model-on-file-change= — YAML edits are re-rendered and patched; a broken file keeps the old view
+- [X] =read-review= — Org file and its revision are read
+- [X] =show-review-gate= — NEEDS REVIEW / BLOCKED / READY derived from the Org file
+- [X] =show-slice-review-status= — per-card reviewed / pending / unreviewed, updated by patches
+- [X] =change-review-decision= — immediate save, stale revision rejected
+- [X] =check-review-slice= — from the checklist or the slice detail, same Org line
+- [X] =autosave-review-text= — 3 s debounce, comment and answer
+- [X] =refresh-review-on-file-change= — external Org edits patched in, focused text preserved
+
+* Open questions
+
+** DECIDED Q1 Theme toggle
+=data-persist= is a Datastar Pro attribute. Should the light/dark toggle (a)
+follow the OS only, (b) toggle without remembering the choice, or (c) remember
+it with a one-line =localStorage= expression in =data-init=?
+
+Agent recommendation: (c). Default to the OS; =data-signals= reads the stored
+choice and =data-effect= sets =data-theme= on =<html>= and stores it. A theme is
+a per-viewer preference and must work offline, so it doesn't belong on the
+server. With D9 the same mechanism switches themes, not only light and dark.
+*** Answer
+c
+
+** DECIDED Q2 Templating
+Keep stdlib string rendering (=html.escape= + f-strings, no new dependency), or
+add Jinja2 to the base install for readability?
+*** Answer
+Jinja2
+
+** DECIDED Q3 Page size
+Pre-rendering every slice and event detail makes large models bigger (roughly
+2–4× the current JSON blob). Acceptable, or should server mode render details on
+demand with =@get= while the static file pre-renders?
+*** Answer
+server
+
+** DECIDED Q4 Arrow-click view
+Should the arrow-click view (scenarios behind one connection) stay, as a
+pre-rendered fragment per edge?
+*** Answer
+yes

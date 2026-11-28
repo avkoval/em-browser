@@ -46,6 +46,71 @@ class ReviewEditorTests(unittest.TestCase):
         self.assertIn("DECIDED: The repository is authoritative.", content)
         self.assertTrue(Path(result["backup"]).exists())
 
+    def test_comment_moves_todo_to_commented_only(self):
+        path = self.make_review()
+        editor = ReviewEditor(path)
+        saved = editor.apply({"expected_sha256": file_sha256(path),
+                              "decisions": [{"id": "D1", "comment": "Which boundary?"}]})
+        content = path.read_text(encoding="utf-8")
+        self.assertIn("** COMMENTED D1 Choose the source boundary", content)
+        self.assertEqual(content.count("Web review comment:"), 1)
+
+        # The reviewer can still decide afterwards; later comments do not undo that decision.
+        accepted = editor.apply({"expected_sha256": saved["sha256"], "decisions": [{"id": "D1", "state": "ACCEPTED"}]})
+        editor.apply({"expected_sha256": accepted["sha256"],
+                      "decisions": [{"id": "D1", "comment": "Agreed.", "previous_comment": "Which boundary?"}]})
+        content = path.read_text(encoding="utf-8")
+        self.assertIn("** ACCEPTED D1 Choose the source boundary", content)
+        self.assertIn("Web review comment: Agreed.\n", content)
+        self.assertNotIn("Which boundary?", content)
+
+    def test_backups_are_emacs_numbered_and_pruned(self):
+        path = self.make_review()
+        editor = ReviewEditor(path)
+        sha = file_sha256(path)
+        for i in range(7):
+            sha = editor.apply({"expected_sha256": sha,
+                                "decisions": [{"id": "D1", "state": "ACCEPTED" if i % 2 == 0 else "TODO"}]})["sha256"]
+        backups = sorted(p.name for p in path.parent.iterdir() if p.name.startswith("review.org.~"))
+        self.assertEqual(backups, [f"review.org.~{n}~" for n in range(3, 8)])
+
+    def test_heading_question_gets_answer_subheading(self):
+        path = self.make_review()
+        path.write_text(REVIEW.replace("1. [@1] Which repository is authoritative?\n",
+                                       "** OPEN Q1 Source of truth\nWhich repository is authoritative?\n\n"
+                                       "** OPEN Q2 Owner\nWho owns it?\n"), encoding="utf-8")
+        editor = ReviewEditor(path)
+        first = editor.apply({"expected_sha256": file_sha256(path),
+                              "questions": [{"number": "Q1", "answer": "The wiki repository."}]})
+        content = path.read_text(encoding="utf-8")
+        self.assertIn("** DECIDED Q1 Source of truth\nWhich repository is authoritative?\n*** Answer\n"
+                      "The wiki repository.\n\n** OPEN Q2 Owner", content)
+
+        editor.apply({"expected_sha256": first["sha256"], "questions": [{"number": "Q1", "answer": "Git."}]})
+        content = path.read_text(encoding="utf-8")
+        self.assertIn("*** Answer\nGit.\n\n** OPEN Q2", content)
+        self.assertNotIn("wiki repository", content)
+
+        from em_browser import load_review
+        questions = load_review(path, ["source-scan"])["open_questions"]
+        self.assertEqual([(q["number"], q["decided"], q["answer"]) for q in questions],
+                         [("Q1", True, "Git."), ("Q2", False, "")])
+
+    def test_quick_saves_from_a_stale_revision_apply_until_someone_else_writes(self):
+        path = self.make_review()
+        path.write_text(REVIEW.replace("* Slices", "** TODO D2 Second\n\n* Slices"), encoding="utf-8")
+        editor = ReviewEditor(path)
+        loaded = file_sha256(path)
+        editor.apply({"expected_sha256": loaded, "decisions": [{"id": "D1", "state": "ACCEPTED"}]})
+        editor.apply({"expected_sha256": loaded, "decisions": [{"id": "D2", "state": "REJECTED"}]})
+        content = path.read_text(encoding="utf-8")
+        self.assertIn("** ACCEPTED D1", content)
+        self.assertIn("** REJECTED D2", content)
+
+        path.write_text(content + "\nExternal edit.\n", encoding="utf-8")
+        with self.assertRaises(ReviewConflictError):
+            editor.apply({"expected_sha256": loaded, "decisions": [{"id": "D1", "state": "TODO"}]})
+
     def test_rejects_stale_save(self):
         path = self.make_review()
         expected = file_sha256(path)

@@ -1,0 +1,281 @@
+/*! Basecoat 1.3.0 (MIT, https://basecoatui.com) — subset vendored by tools/vendor_basecoat.py:
+    components btn, button-group, badge, tabs, textarea, input, alert; shadcn tokens; the theme variables they use. No global reset. */
+@layer theme,base,components;
+@layer theme{:root,:host{--color-background:var(--background);--color-border:var(--border);--color-card:var(--card);--color-card-foreground:var(--card-foreground);--color-destructive:var(--destructive);--color-foreground:var(--foreground);--color-input:var(--input);--color-muted:var(--muted);--color-muted-foreground:var(--muted-foreground);--color-primary:var(--primary);--color-primary-foreground:var(--primary-foreground);--color-ring:var(--ring);--color-secondary:var(--secondary);--color-secondary-foreground:var(--secondary-foreground);--default-transition-duration:.15s;--default-transition-timing-function:cubic-bezier(.4, 0, .2, 1);--font-weight-medium:500;--radius-4xl:2rem;--radius-lg:var(--radius);--radius-md:calc(var(--radius) - 2px);--spacing:.25rem;--text-base:1rem;--text-base--line-height:1.5;--text-sm:.875rem;--text-sm--line-height:calc(1.25 / .875);--text-xs:.75rem;--text-xs--line-height:calc(1 / .75)}}
+:root{--radius: .625rem;--background: oklch(1 0 0);--foreground: oklch(.145 0 0);--card: oklch(1 0 0);--card-foreground: oklch(.145 0 0);--popover: oklch(1 0 0);--popover-foreground: oklch(.145 0 0);--primary: oklch(.205 0 0);--primary-foreground: oklch(.985 0 0);--secondary: oklch(.97 0 0);--secondary-foreground: oklch(.205 0 0);--muted: oklch(.97 0 0);--muted-foreground: oklch(.556 0 0);--accent: oklch(.97 0 0);--accent-foreground: oklch(.205 0 0);--destructive: oklch(.577 .245 27.325);--border: oklch(.922 0 0);--input: oklch(.922 0 0);--ring: oklch(.708 0 0);--chart-1: #93c5fd;--chart-2: #3b82f6;--chart-3: #2563eb;--chart-4: #1d4ed8;--chart-5: #1e40af;--sidebar: oklch(.985 0 0);--sidebar-foreground: oklch(.145 0 0);--sidebar-primary: oklch(.205 0 0);--sidebar-primary-foreground: oklch(.985 0 0);--sidebar-accent: oklch(.97 0 0);--sidebar-accent-foreground: oklch(.205 0 0);--sidebar-border: oklch(.922 0 0);--sidebar-ring: oklch(.708 0 0);--sidebar-width: 16rem;--sidebar-mobile-width: 18rem;--scrollbar-track: transparent;--scrollbar-thumb: var(--border);--scrollbar-width: .625rem;--scrollbar-sm-width: .375rem;--scrollbar-radius: 9999px;--chevron-down-icon: url("data:image/svg+xml;utf8,<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"oklch(0.556 0 0)\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-chevron-down-icon lucide-chevron-down\"><path d=\"m6 9 6 6 6-6\"/></svg>");--chevron-down-icon-50: url("data:image/svg+xml;utf8,<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"oklch(0.556 0 0 / 0.5)\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-chevron-down-icon lucide-chevron-down\"><path d=\"m6 9 6 6 6-6\"/></svg>");--check-icon: url("data:image/svg+xml;utf8,<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"oklch(0.556 0 0)\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-check-icon lucide-check\"><path d=\"M20 6 9 17l-5-5\"/></svg>")}
+.dark{--background: oklch(.145 0 0);--foreground: oklch(.985 0 0);--card: oklch(.205 0 0);--card-foreground: oklch(.985 0 0);--popover: oklch(.205 0 0);--popover-foreground: oklch(.985 0 0);--primary: oklch(.922 0 0);--primary-foreground: oklch(.205 0 0);--secondary: oklch(.269 0 0);--secondary-foreground: oklch(.985 0 0);--muted: oklch(.269 0 0);--muted-foreground: oklch(.708 0 0);--accent: oklch(.371 0 0);--accent-foreground: oklch(.985 0 0);--destructive: oklch(.704 .191 22.216);--border: oklch(1 0 0 / 10%);--input: oklch(1 0 0 / 15%);--ring: oklch(.556 0 0);--chart-1: #93c5fd;--chart-2: #3b82f6;--chart-3: #2563eb;--chart-4: #1d4ed8;--chart-5: #1e40af;--sidebar: oklch(.205 0 0);--sidebar-foreground: oklch(.985 0 0);--sidebar-primary: oklch(.488 .243 264.376);--sidebar-primary-foreground: oklch(.985 0 0);--sidebar-accent: oklch(.269 0 0);--sidebar-accent-foreground: oklch(.985 0 0);--sidebar-border: oklch(1 0 0 / 10%);--sidebar-ring: oklch(.439 0 0);--chevron-down-icon: url("data:image/svg+xml;utf8,<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"oklch(0.708 0 0)\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-chevron-down-icon lucide-chevron-down\"><path d=\"m6 9 6 6 6-6\"/></svg>");--chevron-down-icon-50: url("data:image/svg+xml;utf8,<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"oklch(0.708 0 0 / 0.5)\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-chevron-down-icon lucide-chevron-down\"><path d=\"m6 9 6 6 6-6\"/></svg>");--check-icon: url("data:image/svg+xml;utf8,<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"oklch(0.708 0 0)\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-check-icon lucide-check\"><path d=\"M20 6 9 17l-5-5\"/></svg>");color-scheme:dark}
+@layer components{.alert{position:relative;width:100%}}
+@layer components{.alert:has(>footer){padding-inline-end:4.5rem}}
+@layer components{.alert>:is(h2,h3,h4,h5,h6,strong,[data-title]){min-height:calc(var(--spacing) * 4)}}
+@layer components{.alert>:is(h2,h3,h4,h5,h6,strong,[data-title],section) :where(a[href]:not(.btn)){text-decoration-line:underline;text-underline-offset:3px}}
+@layer components{@media (hover:hover){.alert>:is(h2,h3,h4,h5,h6,strong,[data-title],section) :where(a[href]:not(.btn)):hover{color:var(--color-foreground)}}}
+@layer components{.alert>section{display:grid;justify-items:start;gap:var(--spacing)}}
+@layer components{.alert>section :where(p,ul,ol){margin:0}}
+@layer components{.alert>section :where(p,ul,ol):not(:last-child){margin-bottom:calc(var(--spacing) * 4)}}
+@layer components{.alert>section ul{list-style-position:inside;list-style-type:disc}}
+@layer components{.alert>section ol{list-style-position:inside;list-style-type:decimal}}
+@layer components{.alert>footer{position:absolute}}
+@layer components{.badge{display:inline-flex;width:fit-content;flex-shrink:0;align-items:center;justify-content:center;overflow:hidden;white-space:nowrap}}
+@layer components{.badge:focus-visible{border-color:var(--color-ring)}}
+@layer components{.badge:focus-visible{--tw-ring-shadow: var(--tw-ring-inset, ) 0 0 0 calc(3px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);box-shadow:var(--tw-inset-shadow),var(--tw-inset-ring-shadow),var(--tw-ring-offset-shadow),var(--tw-ring-shadow),var(--tw-shadow)}}
+@layer components{.badge:focus-visible{--tw-ring-color: var(--color-ring)}}
+@layer components{@supports (color: color-mix(in lab,red,red)){.badge:focus-visible{--tw-ring-color: color-mix(in oklab, var(--color-ring) 50%, transparent)}}}
+@layer components{.badge[aria-invalid=true]{border-color:var(--color-destructive)}}
+@layer components{.badge[aria-invalid=true]{--tw-ring-color: var(--color-destructive)}}
+@layer components{@supports (color: color-mix(in lab,red,red)){.badge[aria-invalid=true]{--tw-ring-color: color-mix(in oklab, var(--color-destructive) 20%, transparent)}}}
+@layer components{.badge:is(html.dark *)[aria-invalid=true]{--tw-ring-color: var(--color-destructive)}}
+@layer components{@supports (color: color-mix(in lab,red,red)){.badge:is(html.dark *)[aria-invalid=true]{--tw-ring-color: color-mix(in oklab, var(--color-destructive) 40%, transparent)}}}
+@layer components{.badge>svg{pointer-events:none}}
+@layer components{.btn{display:inline-flex;flex-shrink:0;align-items:center;justify-content:center;white-space:nowrap;transition-property:all;transition-timing-function:var(--tw-ease, var(--default-transition-timing-function));transition-duration:var(--tw-duration, var(--default-transition-duration));--tw-outline-style: none;outline-style:none;-webkit-user-select:none;user-select:none}}
+@layer components{.btn:disabled{pointer-events:none}}
+@layer components{.btn:disabled{opacity:50%}}
+@layer components{.btn svg{pointer-events:none}}
+@layer components{.btn svg{flex-shrink:0}}
+@layer components{.btn:has(>input:is([type=checkbox],[type=radio])){position:relative}}
+@layer components{.btn>input:is([type=checkbox],[type=radio]){position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border-width:0}}
+@layer components{@media (forced-colors:active){.btn:has(>input:checked):after{content:"";position:absolute;inset:4px;border:2px solid Highlight;pointer-events:none}}}
+@layer components{@media (forced-colors:active){.btn:focus-visible,.btn:has(>input:focus-visible){outline:2px solid Highlight;outline-offset:2px}}}
+@layer components{.btn:has(>input:disabled){pointer-events:none;opacity:50%}}
+@layer components{.button-group{isolation:isolate;display:inline-flex;width:fit-content;align-items:stretch}}
+@layer components{.button-group:has(>:is(.dropdown-menu,.popover,.select)>[data-popover][aria-hidden=false]){position:relative;z-index:50}}
+@layer components{.button-group>.input{flex:1}}
+@layer components{.button-group>*:focus-visible,.button-group>.btn:has(>input:focus-visible),.button-group>:is(.dropdown-menu,.popover,.select)>button:focus-visible{position:relative;z-index:10}}
+@layer components{.button-group>hr[role=separator]{position:relative;margin-inline:0px;margin-block:1px;height:auto;width:1px;flex-shrink:0;align-self:stretch;border-style:var(--tw-border-style);border-width:0px}}
+@layer components{.button-group:not([data-orientation=vertical])>*:not(:first-child),.button-group:not([data-orientation=vertical])>:is(.dropdown-menu,.popover,.select):not(:first-child)>button{border-start-start-radius:0;border-end-start-radius:0;border-inline-start-style:var(--tw-border-style);border-inline-start-width:0px}}
+@layer components{.button-group:not([data-orientation=vertical])>*:not(:last-child),.button-group:not([data-orientation=vertical])>:is(.dropdown-menu,.popover,.select):not(:last-child)>button{border-start-end-radius:0;border-end-end-radius:0}}
+@layer components{.button-group[data-orientation=vertical]{flex-direction:column}}
+@layer components{.button-group[data-orientation=vertical]>hr[role=separator]{margin-inline:1px;margin-block:0px;height:1px;width:auto}}
+@layer components{.button-group[data-orientation=vertical]>*:not(:first-child),.button-group[data-orientation=vertical]>:is(.dropdown-menu,.popover,.select):not(:first-child)>button{border-top-left-radius:0;border-top-right-radius:0;border-top-style:var(--tw-border-style);border-top-width:0px}}
+@layer components{.button-group[data-orientation=vertical]>*:not(:last-child),.button-group[data-orientation=vertical]>:is(.dropdown-menu,.popover,.select):not(:last-child)>button{border-bottom-right-radius:0;border-bottom-left-radius:0}}
+@layer components{.button-group>:is(span,label,output):not(.btn){display:flex;align-items:center}}
+@layer components{.button-group>:is(span,label,output):not(.btn) svg{pointer-events:none}}
+@layer components{.tabs{display:flex}}
+@layer components{.tabs:has(>[role=tablist][aria-orientation=horizontal]),.tabs:not(:has(>[role=tablist][aria-orientation=vertical])){flex-direction:column}}
+@layer components{.tabs:has(>[role=tablist][aria-orientation=vertical]){flex-direction:row}}
+@layer components{.tabs>[role=tablist]{display:inline-flex;width:fit-content;align-items:center;justify-content:center;color:var(--color-muted-foreground)}}
+@layer components{.tabs>[role=tablist][aria-orientation=vertical]{height:fit-content;flex-direction:column}}
+@layer components{.tabs>[role=tablist]>[role=tab]{position:relative;display:inline-flex;flex:1;align-items:center;justify-content:center;white-space:nowrap;transition-property:all;transition-timing-function:var(--tw-ease, var(--default-transition-timing-function));transition-duration:var(--tw-duration, var(--default-transition-duration));--tw-outline-style: none;outline-style:none}}
+@layer components{.tabs>[role=tablist]>[role=tab]:disabled{pointer-events:none}}
+@layer components{.tabs>[role=tablist]>[role=tab]:disabled{opacity:50%}}
+@layer components{.tabs>[role=tablist]>[role=tab][aria-disabled=true]{pointer-events:none}}
+@layer components{.tabs>[role=tablist]>[role=tab][aria-disabled=true]{opacity:50%}}
+@layer components{.tabs>[role=tablist]>[role=tab] svg{pointer-events:none}}
+@layer components{.tabs>[role=tablist]>[role=tab] svg{flex-shrink:0}}
+@layer components{.tabs>[role=tabpanel]{flex:1;--tw-outline-style: none;outline-style:none}}
+@layer components{.field>textarea,.textarea{display:flex;field-sizing:content;min-height:calc(var(--spacing) * 16);width:100%;--tw-outline-style: none;outline-style:none}}
+@layer components{:is(.field>textarea,.textarea)::placeholder{color:var(--color-muted-foreground)}}
+@layer components{:is(.field>textarea,.textarea):disabled{cursor:not-allowed}}
+@layer components{:is(.field>textarea,.textarea):disabled{opacity:50%}}
+@layer components{.toaster .toast>.toast-content>footer>.btn[data-size=icon-sm]{position:relative}}
+@layer components{.toaster .toast>.toast-content>footer>.btn[data-size=icon-sm]:after{content:var(--tw-content);position:absolute}}
+@layer components{.toaster .toast>.toast-content>footer>.btn[data-size=icon-sm]:after{content:var(--tw-content);inset:calc(var(--spacing) * -2)}}
+@layer components{.toaster .toast>.toast-content>footer>.btn[data-size=icon-sm]:after{--tw-content: "";content:var(--tw-content)}}
+@layer components{.btn{border-radius:var(--radius-md);border-style:var(--tw-border-style);border-width:1px;border-color:transparent;background-clip:padding-box;font-size:var(--text-sm);line-height:var(--tw-leading, var(--text-sm--line-height));--tw-font-weight: var(--font-weight-medium);font-weight:var(--font-weight-medium)}}
+@layer components{.btn:focus-visible{border-color:var(--color-ring)}}
+@layer components{.btn:focus-visible{--tw-ring-shadow: var(--tw-ring-inset, ) 0 0 0 calc(3px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);box-shadow:var(--tw-inset-shadow),var(--tw-inset-ring-shadow),var(--tw-ring-offset-shadow),var(--tw-ring-shadow),var(--tw-shadow)}}
+@layer components{.btn:focus-visible{--tw-ring-color: var(--color-ring)}}
+@layer components{@supports (color: color-mix(in lab,red,red)){.btn:focus-visible{--tw-ring-color: color-mix(in oklab, var(--color-ring) 50%, transparent)}}}
+@layer components{.btn:active:not(*[aria-haspopup]){--tw-translate-y: 1px;translate:var(--tw-translate-x) var(--tw-translate-y)}}
+@layer components{.btn[aria-invalid=true]{border-color:var(--color-destructive)}}
+@layer components{.btn[aria-invalid=true]{--tw-ring-shadow: var(--tw-ring-inset, ) 0 0 0 calc(3px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);box-shadow:var(--tw-inset-shadow),var(--tw-inset-ring-shadow),var(--tw-ring-offset-shadow),var(--tw-ring-shadow),var(--tw-shadow)}}
+@layer components{.btn[aria-invalid=true]{--tw-ring-color: var(--color-destructive)}}
+@layer components{@supports (color: color-mix(in lab,red,red)){.btn[aria-invalid=true]{--tw-ring-color: color-mix(in oklab, var(--color-destructive) 20%, transparent)}}}
+@layer components{.btn:is(html.dark *)[aria-invalid=true]{border-color:var(--color-destructive)}}
+@layer components{@supports (color: color-mix(in lab,red,red)){.btn:is(html.dark *)[aria-invalid=true]{border-color:color-mix(in oklab,var(--color-destructive) 50%,transparent)}}}
+@layer components{.btn:is(html.dark *)[aria-invalid=true]{--tw-ring-color: var(--color-destructive)}}
+@layer components{@supports (color: color-mix(in lab,red,red)){.btn:is(html.dark *)[aria-invalid=true]{--tw-ring-color: color-mix(in oklab, var(--color-destructive) 40%, transparent)}}}
+@layer components{.btn svg:not([class*=size-]){width:calc(var(--spacing) * 4);height:calc(var(--spacing) * 4)}}
+@layer components{.btn:not([data-size]),.btn[data-size=default]{height:calc(var(--spacing) * 9);gap:calc(var(--spacing) * 1.5);padding-inline:calc(var(--spacing) * 2.5)}}
+@layer components{:is(.btn:not([data-size]),.btn[data-size=default]):has(*:is([data-icon=inline-end])){padding-inline-end:calc(var(--spacing) * 2)}}
+@layer components{:is(.btn:not([data-size]),.btn[data-size=default]):has(*:is([data-icon=inline-start])){padding-inline-start:calc(var(--spacing) * 2)}}
+@layer components{.btn[data-size=xs]{height:calc(var(--spacing) * 6);gap:var(--spacing);border-radius:min(var(--radius-md),8px);padding-inline:calc(var(--spacing) * 2);font-size:var(--text-xs);line-height:var(--tw-leading, var(--text-xs--line-height))}}
+@layer components{.btn[data-size=xs]:has(*:is([data-icon=inline-end])){padding-inline-end:calc(var(--spacing) * 1.5)}}
+@layer components{.btn[data-size=xs]:has(*:is([data-icon=inline-start])){padding-inline-start:calc(var(--spacing) * 1.5)}}
+@layer components{.btn[data-size=xs] svg:not([class*=size-]){width:calc(var(--spacing) * 3);height:calc(var(--spacing) * 3)}}
+@layer components{.btn[data-size=sm]{height:calc(var(--spacing) * 8);gap:var(--spacing);border-radius:min(var(--radius-md),10px);padding-inline:calc(var(--spacing) * 2.5)}}
+@layer components{.btn[data-size=sm]:has(*:is([data-icon=inline-end])){padding-inline-end:calc(var(--spacing) * 1.5)}}
+@layer components{.btn[data-size=sm]:has(*:is([data-icon=inline-start])){padding-inline-start:calc(var(--spacing) * 1.5)}}
+@layer components{.btn[data-size=lg]{height:calc(var(--spacing) * 10);gap:calc(var(--spacing) * 1.5);padding-inline:calc(var(--spacing) * 2.5)}}
+@layer components{.btn[data-size=lg]:has(*:is([data-icon=inline-end])){padding-inline-end:calc(var(--spacing) * 2)}}
+@layer components{.btn[data-size=lg]:has(*:is([data-icon=inline-start])){padding-inline-start:calc(var(--spacing) * 2)}}
+@layer components{.btn[data-size=icon]{width:calc(var(--spacing) * 9);height:calc(var(--spacing) * 9)}}
+@layer components{.btn[data-size=icon-xs]{width:calc(var(--spacing) * 6);height:calc(var(--spacing) * 6);border-radius:min(var(--radius-md),8px)}}
+@layer components{.btn[data-size=icon-xs] svg:not([class*=size-]){width:calc(var(--spacing) * 3);height:calc(var(--spacing) * 3)}}
+@layer components{.btn[data-size=icon-sm]{width:calc(var(--spacing) * 8);height:calc(var(--spacing) * 8);border-radius:min(var(--radius-md),10px)}}
+@layer components{.btn[data-size=icon-lg]{width:calc(var(--spacing) * 10);height:calc(var(--spacing) * 10)}}
+@layer components{.btn:not([data-variant]),.btn[data-variant=primary]{background-color:var(--color-primary);color:var(--color-primary-foreground)}}
+@layer components{@media (hover:hover){:is(.btn:not([data-variant]),.btn[data-variant=primary]):hover{background-color:var(--color-primary)}}}
+@layer components{@media (hover:hover){@supports (color: color-mix(in lab,red,red)){:is(.btn:not([data-variant]),.btn[data-variant=primary]):hover{background-color:color-mix(in oklab,var(--color-primary) 80%,transparent)}}}}
+@layer components{.btn[data-variant=secondary]{background-color:var(--color-secondary);color:var(--color-secondary-foreground)}}
+@layer components{@media (hover:hover){.btn[data-variant=secondary]:hover{background-color:var(--secondary)}}}
+@layer components{@media (hover:hover){@supports (color: color-mix(in lab,red,red)){.btn[data-variant=secondary]:hover{background-color:color-mix(in oklch,var(--secondary),var(--foreground) 5%)}}}}
+@layer components{.btn[data-variant=secondary][aria-expanded=true]{background-color:var(--color-secondary)}}
+@layer components{.btn[data-variant=secondary][aria-expanded=true]{color:var(--color-secondary-foreground)}}
+@layer components{.btn[data-variant=outline]{border-color:var(--color-border);background-color:var(--color-background);--tw-shadow: 0 1px 2px 0 var(--tw-shadow-color, rgb(0 0 0 / .05));box-shadow:var(--tw-inset-shadow),var(--tw-inset-ring-shadow),var(--tw-ring-offset-shadow),var(--tw-ring-shadow),var(--tw-shadow)}}
+@layer components{@media (hover:hover){.btn[data-variant=outline]:hover{background-color:var(--color-muted)}}}
+@layer components{@media (hover:hover){.btn[data-variant=outline]:hover{color:var(--color-foreground)}}}
+@layer components{.btn[data-variant=outline][aria-expanded=true]{background-color:var(--color-muted)}}
+@layer components{.btn[data-variant=outline][aria-expanded=true]{color:var(--color-foreground)}}
+@layer components{.btn[data-variant=outline]:is(html.dark *){border-color:var(--color-input)}}
+@layer components{.btn[data-variant=outline]:is(html.dark *){background-color:var(--color-input)}}
+@layer components{@supports (color: color-mix(in lab,red,red)){.btn[data-variant=outline]:is(html.dark *){background-color:color-mix(in oklab,var(--color-input) 30%,transparent)}}}
+@layer components{@media (hover:hover){.btn[data-variant=outline]:is(html.dark *):hover{background-color:var(--color-input)}}}
+@layer components{@media (hover:hover){@supports (color: color-mix(in lab,red,red)){.btn[data-variant=outline]:is(html.dark *):hover{background-color:color-mix(in oklab,var(--color-input) 50%,transparent)}}}}
+@layer components{@media (hover:hover){.btn[data-variant=ghost]:hover{background-color:var(--color-muted);color:var(--color-foreground)}}}
+@layer components{.btn[data-variant=ghost][aria-expanded=true]{background-color:var(--color-muted);color:var(--color-foreground)}}
+@layer components{@media (hover:hover){.btn[data-variant=ghost]:is(html.dark *):hover{background-color:var(--color-muted)}}}
+@layer components{@media (hover:hover){@supports (color: color-mix(in lab,red,red)){.btn[data-variant=ghost]:is(html.dark *):hover{background-color:color-mix(in oklab,var(--color-muted) 50%,transparent)}}}}
+@layer components{.btn[data-variant=link]{color:var(--color-primary);text-underline-offset:4px}}
+@layer components{@media (hover:hover){.btn[data-variant=link]:hover{text-decoration-line:underline}}}
+@layer components{.btn[data-variant=destructive]{background-color:var(--color-destructive);color:var(--color-destructive)}}
+@layer components{@supports (color: color-mix(in lab,red,red)){.btn[data-variant=destructive]{background-color:color-mix(in oklab,var(--color-destructive) 10%,transparent)}}}
+@layer components{@media (hover:hover){.btn[data-variant=destructive]:hover{background-color:var(--color-destructive)}}}
+@layer components{@media (hover:hover){@supports (color: color-mix(in lab,red,red)){.btn[data-variant=destructive]:hover{background-color:color-mix(in oklab,var(--color-destructive) 20%,transparent)}}}}
+@layer components{.btn[data-variant=destructive]:focus-visible{border-color:var(--color-destructive)}}
+@layer components{@supports (color: color-mix(in lab,red,red)){.btn[data-variant=destructive]:focus-visible{border-color:color-mix(in oklab,var(--color-destructive) 40%,transparent)}}}
+@layer components{.btn[data-variant=destructive]:focus-visible{--tw-ring-color: var(--color-destructive)}}
+@layer components{@supports (color: color-mix(in lab,red,red)){.btn[data-variant=destructive]:focus-visible{--tw-ring-color: color-mix(in oklab, var(--color-destructive) 20%, transparent)}}}
+@layer components{.btn[data-variant=destructive]:is(html.dark *){background-color:var(--color-destructive)}}
+@layer components{@supports (color: color-mix(in lab,red,red)){.btn[data-variant=destructive]:is(html.dark *){background-color:color-mix(in oklab,var(--color-destructive) 20%,transparent)}}}
+@layer components{@media (hover:hover){.btn[data-variant=destructive]:is(html.dark *):hover{background-color:var(--color-destructive)}}}
+@layer components{@media (hover:hover){@supports (color: color-mix(in lab,red,red)){.btn[data-variant=destructive]:is(html.dark *):hover{background-color:color-mix(in oklab,var(--color-destructive) 30%,transparent)}}}}
+@layer components{.btn[data-variant=destructive]:is(html.dark *):focus-visible{--tw-ring-color: var(--color-destructive)}}
+@layer components{@supports (color: color-mix(in lab,red,red)){.btn[data-variant=destructive]:is(html.dark *):focus-visible{--tw-ring-color: color-mix(in oklab, var(--color-destructive) 40%, transparent)}}}
+@layer components{.btn:has(>input:checked){background-color:var(--color-muted);color:var(--color-foreground)}}
+@layer components{@media (hover:hover){.btn:has(>input:checked):hover{background-color:var(--color-muted)}}}
+@layer components{.btn:has(>input:checked):is(html.dark *){background-color:var(--color-muted)}}
+@layer components{@media (hover:hover){.btn:has(>input:checked):is(html.dark *):hover{background-color:var(--color-muted)}}}
+@layer components{.btn:has(>input:focus-visible){border-color:var(--color-ring);--tw-ring-shadow: var(--tw-ring-inset, ) 0 0 0 calc(3px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);box-shadow:var(--tw-inset-shadow),var(--tw-inset-ring-shadow),var(--tw-ring-offset-shadow),var(--tw-ring-shadow),var(--tw-shadow);--tw-ring-color: var(--color-ring)}}
+@layer components{@supports (color: color-mix(in lab,red,red)){.btn:has(>input:focus-visible){--tw-ring-color: color-mix(in oklab, var(--color-ring) 50%, transparent)}}}
+@layer components{.btn:has(>input:focus-visible):is(html.dark *){border-color:var(--color-ring)}}
+@layer components{.button-group:has(>.button-group){gap:calc(var(--spacing) * 2)}}
+@layer components{.button-group:not([data-orientation=vertical])>:last-child,.button-group:not([data-orientation=vertical])>:is(.dropdown-menu,.popover,.select):last-child>button{border-start-end-radius:var(--radius-md)!important;border-end-end-radius:var(--radius-md)!important}}
+@layer components{.button-group[data-orientation=vertical]>:last-child,.button-group[data-orientation=vertical]>:is(.dropdown-menu,.popover,.select):last-child>button{border-bottom-right-radius:var(--radius-md)!important;border-bottom-left-radius:var(--radius-md)!important}}
+@layer components{.button-group>:is(span,label,output):not(.btn){gap:calc(var(--spacing) * 2);border-radius:var(--radius-md);border-style:var(--tw-border-style);border-width:1px;background-color:var(--color-muted);padding-inline:calc(var(--spacing) * 2.5);font-size:var(--text-sm);line-height:var(--tw-leading, var(--text-sm--line-height));--tw-font-weight: var(--font-weight-medium);font-weight:var(--font-weight-medium);--tw-shadow: 0 1px 2px 0 var(--tw-shadow-color, rgb(0 0 0 / .05));box-shadow:var(--tw-inset-shadow),var(--tw-inset-ring-shadow),var(--tw-ring-offset-shadow),var(--tw-ring-shadow),var(--tw-shadow)}}
+@layer components{.button-group>:is(span,label,output):not(.btn) svg:not([class*=size-]){width:calc(var(--spacing) * 4);height:calc(var(--spacing) * 4)}}
+@layer components{.button-group>hr[role=separator]{background-color:var(--color-input)}}
+@layer components{.tabs{gap:calc(var(--spacing) * 2)}}
+@layer components{.tabs>[role=tablist]{height:calc(var(--spacing) * 9);border-radius:var(--radius-lg);padding:3px}}
+@layer components{.tabs>[role=tablist]:not([data-variant=line]){background-color:var(--color-muted)}}
+@layer components{.tabs>[role=tablist][data-variant=line]{gap:var(--spacing);border-radius:0;background-color:transparent}}
+@layer components{.tabs>[role=tablist][aria-orientation=vertical]{height:fit-content}}
+@layer components{.tabs>[role=tablist]>[role=tab]{gap:calc(var(--spacing) * 1.5);border-radius:var(--radius-md);border-style:var(--tw-border-style);border-width:1px;border-color:transparent;padding-inline:calc(var(--spacing) * 2);padding-block:var(--spacing);font-size:var(--text-sm);line-height:var(--tw-leading, var(--text-sm--line-height));--tw-font-weight: var(--font-weight-medium);font-weight:var(--font-weight-medium);color:var(--color-foreground)}}
+@layer components{@supports (color: color-mix(in lab,red,red)){.tabs>[role=tablist]>[role=tab]{color:color-mix(in oklab,var(--color-foreground) 60%,transparent)}}}
+@layer components{@media (hover:hover){.tabs>[role=tablist]>[role=tab]:hover{color:var(--color-foreground)}}}
+@layer components{.tabs>[role=tablist]>[role=tab]:focus-visible{border-color:var(--color-ring)}}
+@layer components{.tabs>[role=tablist]>[role=tab]:focus-visible{--tw-ring-shadow: var(--tw-ring-inset, ) 0 0 0 calc(3px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);box-shadow:var(--tw-inset-shadow),var(--tw-inset-ring-shadow),var(--tw-ring-offset-shadow),var(--tw-ring-shadow),var(--tw-shadow)}}
+@layer components{.tabs>[role=tablist]>[role=tab]:focus-visible{--tw-ring-color: var(--color-ring)}}
+@layer components{@supports (color: color-mix(in lab,red,red)){.tabs>[role=tablist]>[role=tab]:focus-visible{--tw-ring-color: color-mix(in oklab, var(--color-ring) 50%, transparent)}}}
+@layer components{.tabs>[role=tablist]>[role=tab]:focus-visible{outline-style:var(--tw-outline-style);outline-width:1px}}
+@layer components{.tabs>[role=tablist]>[role=tab]:focus-visible{outline-color:var(--color-ring)}}
+@layer components{.tabs>[role=tablist]>[role=tab]:is(html.dark *){color:var(--color-muted-foreground)}}
+@layer components{@media (hover:hover){.tabs>[role=tablist]>[role=tab]:is(html.dark *):hover{color:var(--color-foreground)}}}
+@layer components{.tabs>[role=tablist]>[role=tab] svg:not([class*=size-]){width:calc(var(--spacing) * 4);height:calc(var(--spacing) * 4)}}
+@layer components{.tabs>[role=tablist]>[role=tab]:after{content:var(--tw-content);position:absolute}}
+@layer components{.tabs>[role=tablist]>[role=tab]:after{content:var(--tw-content);background-color:var(--color-foreground)}}
+@layer components{.tabs>[role=tablist]>[role=tab]:after{content:var(--tw-content);opacity:0%}}
+@layer components{.tabs>[role=tablist]>[role=tab]:after{content:var(--tw-content);transition-property:opacity;transition-timing-function:var(--tw-ease, var(--default-transition-timing-function));transition-duration:var(--tw-duration, var(--default-transition-duration))}}
+@layer components{.tabs>[role=tablist][aria-orientation=vertical]>[role=tab]{width:100%;justify-content:flex-start}}
+@layer components{.tabs>[role=tablist][data-variant=line][aria-orientation=horizontal]>[role=tab]{background-color:transparent;--tw-shadow: 0 0 #0000;box-shadow:var(--tw-inset-shadow),var(--tw-inset-ring-shadow),var(--tw-ring-offset-shadow),var(--tw-ring-shadow),var(--tw-shadow)}}
+@layer components{.tabs>[role=tablist][data-variant=line][aria-orientation=horizontal]>[role=tab]:after{content:var(--tw-content);inset-inline:0px}}
+@layer components{.tabs>[role=tablist][data-variant=line][aria-orientation=horizontal]>[role=tab]:after{content:var(--tw-content);bottom:-5px}}
+@layer components{.tabs>[role=tablist][data-variant=line][aria-orientation=horizontal]>[role=tab]:after{content:var(--tw-content);height:calc(var(--spacing) * .5)}}
+@layer components{.tabs>[role=tablist][data-variant=line][aria-orientation=vertical]>[role=tab]{background-color:transparent;--tw-shadow: 0 0 #0000;box-shadow:var(--tw-inset-shadow),var(--tw-inset-ring-shadow),var(--tw-ring-offset-shadow),var(--tw-ring-shadow),var(--tw-shadow)}}
+@layer components{.tabs>[role=tablist][data-variant=line][aria-orientation=vertical]>[role=tab]:after{content:var(--tw-content);inset-block:0px}}
+@layer components{.tabs>[role=tablist][data-variant=line][aria-orientation=vertical]>[role=tab]:after{content:var(--tw-content);inset-inline-end:-4px}}
+@layer components{.tabs>[role=tablist][data-variant=line][aria-orientation=vertical]>[role=tab]:after{content:var(--tw-content);width:calc(var(--spacing) * .5)}}
+@layer components{.tabs>[role=tablist]:not([data-variant=line])>[role=tab][aria-selected=true]{background-color:var(--color-background);color:var(--color-foreground);--tw-shadow: 0 1px 3px 0 var(--tw-shadow-color, rgb(0 0 0 / .1)), 0 1px 2px -1px var(--tw-shadow-color, rgb(0 0 0 / .1));box-shadow:var(--tw-inset-shadow),var(--tw-inset-ring-shadow),var(--tw-ring-offset-shadow),var(--tw-ring-shadow),var(--tw-shadow)}}
+@layer components{.tabs>[role=tablist]:not([data-variant=line])>[role=tab][aria-selected=true]:is(html.dark *){border-color:var(--color-input)}}
+@layer components{.tabs>[role=tablist]:not([data-variant=line])>[role=tab][aria-selected=true]:is(html.dark *){background-color:var(--color-input)}}
+@layer components{@supports (color: color-mix(in lab,red,red)){.tabs>[role=tablist]:not([data-variant=line])>[role=tab][aria-selected=true]:is(html.dark *){background-color:color-mix(in oklab,var(--color-input) 30%,transparent)}}}
+@layer components{.tabs>[role=tablist]:not([data-variant=line])>[role=tab][aria-selected=true]:is(html.dark *){color:var(--color-foreground)}}
+@layer components{.tabs>[role=tablist][data-variant=line]>[role=tab][aria-selected=true]{background-color:transparent;color:var(--color-foreground);--tw-shadow: 0 0 #0000;box-shadow:var(--tw-inset-shadow),var(--tw-inset-ring-shadow),var(--tw-ring-offset-shadow),var(--tw-ring-shadow),var(--tw-shadow)}}
+@layer components{.tabs>[role=tablist][data-variant=line]>[role=tab][aria-selected=true]:after{content:var(--tw-content);opacity:100%}}
+@layer components{.tabs>[role=tablist][data-variant=line]>[role=tab][aria-selected=true]:is(html.dark *){border-color:transparent}}
+@layer components{.tabs>[role=tablist][data-variant=line]>[role=tab][aria-selected=true]:is(html.dark *){background-color:transparent}}
+@layer components{.tabs>[role=tablist][data-variant=line]>[role=tab][aria-selected=true]:is(html.dark *){color:var(--color-foreground)}}
+@layer components{.tabs>[role=tablist]>[role=tab]:has(>svg:first-child){padding-inline-start:calc(var(--spacing) * 1.5)}}
+@layer components{.tabs>[role=tablist]>[role=tab]:has(>svg:last-child){padding-inline-end:calc(var(--spacing) * 1.5)}}
+@layer components{.tabs>[role=tabpanel]{font-size:var(--text-sm);line-height:var(--tw-leading, var(--text-sm--line-height))}}
+@layer components{.field>textarea,.textarea{border-radius:var(--radius-md);border-style:var(--tw-border-style);border-width:1px;border-color:var(--color-input);background-color:transparent;padding-inline:calc(var(--spacing) * 2.5);padding-block:calc(var(--spacing) * 2);font-size:var(--text-base);line-height:var(--tw-leading, var(--text-base--line-height));--tw-shadow: 0 1px 2px 0 var(--tw-shadow-color, rgb(0 0 0 / .05));box-shadow:var(--tw-inset-shadow),var(--tw-inset-ring-shadow),var(--tw-ring-offset-shadow),var(--tw-ring-shadow),var(--tw-shadow);transition-property:color,box-shadow;transition-timing-function:var(--tw-ease, var(--default-transition-timing-function));transition-duration:var(--tw-duration, var(--default-transition-duration))}}
+@layer components{:is(.field>textarea,.textarea):focus-visible{border-color:var(--color-ring)}}
+@layer components{:is(.field>textarea,.textarea):focus-visible{--tw-ring-shadow: var(--tw-ring-inset, ) 0 0 0 calc(3px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);box-shadow:var(--tw-inset-shadow),var(--tw-inset-ring-shadow),var(--tw-ring-offset-shadow),var(--tw-ring-shadow),var(--tw-shadow)}}
+@layer components{:is(.field>textarea,.textarea):focus-visible{--tw-ring-color: var(--color-ring)}}
+@layer components{@supports (color: color-mix(in lab,red,red)){:is(.field>textarea,.textarea):focus-visible{--tw-ring-color: color-mix(in oklab, var(--color-ring) 50%, transparent)}}}
+@layer components{:is(.field>textarea,.textarea)[aria-invalid=true]{border-color:var(--color-destructive)}}
+@layer components{:is(.field>textarea,.textarea)[aria-invalid=true]{--tw-ring-shadow: var(--tw-ring-inset, ) 0 0 0 calc(3px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);box-shadow:var(--tw-inset-shadow),var(--tw-inset-ring-shadow),var(--tw-ring-offset-shadow),var(--tw-ring-shadow),var(--tw-shadow)}}
+@layer components{:is(.field>textarea,.textarea)[aria-invalid=true]{--tw-ring-color: var(--color-destructive)}}
+@layer components{@supports (color: color-mix(in lab,red,red)){:is(.field>textarea,.textarea)[aria-invalid=true]{--tw-ring-color: color-mix(in oklab, var(--color-destructive) 20%, transparent)}}}
+@layer components{@media (width>=48rem){.field>textarea,.textarea{font-size:var(--text-sm);line-height:var(--tw-leading, var(--text-sm--line-height))}}}
+@layer components{:is(.field>textarea,.textarea):is(html.dark *){background-color:var(--color-input)}}
+@layer components{@supports (color: color-mix(in lab,red,red)){:is(.field>textarea,.textarea):is(html.dark *){background-color:color-mix(in oklab,var(--color-input) 30%,transparent)}}}
+@layer components{:is(.field>textarea,.textarea):is(html.dark *)[aria-invalid=true]{border-color:var(--color-destructive)}}
+@layer components{@supports (color: color-mix(in lab,red,red)){:is(.field>textarea,.textarea):is(html.dark *)[aria-invalid=true]{border-color:color-mix(in oklab,var(--color-destructive) 50%,transparent)}}}
+@layer components{:is(.field>textarea,.textarea):is(html.dark *)[aria-invalid=true]{--tw-ring-color: var(--color-destructive)}}
+@layer components{@supports (color: color-mix(in lab,red,red)){:is(.field>textarea,.textarea):is(html.dark *)[aria-invalid=true]{--tw-ring-color: color-mix(in oklab, var(--color-destructive) 40%, transparent)}}}
+@layer components{.alert{display:grid;gap:calc(var(--spacing) * .5);border-radius:var(--radius-lg);border-style:var(--tw-border-style);border-width:1px;padding-inline:calc(var(--spacing) * 4);padding-block:calc(var(--spacing) * 3);text-align:start;font-size:var(--text-sm);line-height:var(--tw-leading, var(--text-sm--line-height));background-color:var(--color-card);color:var(--color-card-foreground)}}
+@layer components{.alert:has(>svg){grid-template-columns:auto 1fr}}
+@layer components{.alert:has(>svg){column-gap:calc(var(--spacing) * 2.5)}}
+@layer components{.alert>svg{grid-row:span 2 / span 2}}
+@layer components{.alert>svg{--tw-translate-y: calc(var(--spacing) * .5);translate:var(--tw-translate-x) var(--tw-translate-y)}}
+@layer components{.alert>svg{color:currentcolor}}
+@layer components{.alert>svg:not([class*=size-]){width:calc(var(--spacing) * 4);height:calc(var(--spacing) * 4)}}
+@layer components{.alert[data-variant=destructive]{background-color:var(--color-card);color:var(--color-destructive)}}
+@layer components{.alert[data-variant=destructive]>svg{color:currentcolor}}
+@layer components{.alert>:is(h2,h3,h4,h5,h6,strong,[data-title]),.alert[data-variant=destructive]>:is(h2,h3,h4,h5,h6,strong,[data-title]){--tw-font-weight: var(--font-weight-medium);font-weight:var(--font-weight-medium)}}
+@layer components{.alert:has(>svg)>:is(h2,h3,h4,h5,h6,strong,[data-title]){grid-column-start:2}}
+@layer components{.alert>section{font-size:var(--text-sm);line-height:var(--tw-leading, var(--text-sm--line-height));text-wrap:balance;color:var(--color-muted-foreground)}}
+@layer components{@media (width>=48rem){.alert>section{text-wrap:pretty}}}
+@layer components{.alert>section p:not(:last-child){margin-bottom:calc(var(--spacing) * 4)}}
+@layer components{.alert[data-variant=destructive]>section{font-size:var(--text-sm);line-height:var(--tw-leading, var(--text-sm--line-height));text-wrap:balance;color:var(--color-destructive)}}
+@layer components{@supports (color: color-mix(in lab,red,red)){.alert[data-variant=destructive]>section{color:color-mix(in oklab,var(--color-destructive) 90%,transparent)}}}
+@layer components{@media (width>=48rem){.alert[data-variant=destructive]>section{text-wrap:pretty}}}
+@layer components{.alert[data-variant=destructive]>section p:not(:last-child){margin-bottom:calc(var(--spacing) * 4)}}
+@layer components{.alert>footer,.alert[data-variant=destructive]>footer{inset-inline-end:calc(var(--spacing) * 3);top:calc(var(--spacing) * 2.5)}}
+@layer components{.badge{height:calc(var(--spacing) * 5);gap:var(--spacing);border-radius:var(--radius-4xl);border-style:var(--tw-border-style);border-width:1px;border-color:transparent;padding-inline:calc(var(--spacing) * 2);padding-block:calc(var(--spacing) * .5);font-size:var(--text-xs);line-height:var(--tw-leading, var(--text-xs--line-height));--tw-font-weight: var(--font-weight-medium);font-weight:var(--font-weight-medium);transition-property:all;transition-timing-function:var(--tw-ease, var(--default-transition-timing-function));transition-duration:var(--tw-duration, var(--default-transition-duration))}}
+@layer components{.badge:has(*:is([data-icon=inline-end])){padding-inline-end:calc(var(--spacing) * 1.5)}}
+@layer components{.badge:has(*:is([data-icon=inline-start])){padding-inline-start:calc(var(--spacing) * 1.5)}}
+@layer components{.badge>svg{width:calc(var(--spacing) * 3)!important;height:calc(var(--spacing) * 3)!important}}
+@layer components{.badge:not([data-variant]),.badge[data-variant=primary]{background-color:var(--color-primary);color:var(--color-primary-foreground)}}
+@layer components{@media (hover:hover){:is(.badge:not([data-variant]),.badge[data-variant=primary]):is(a):hover{background-color:var(--color-primary)}}}
+@layer components{@media (hover:hover){@supports (color: color-mix(in lab,red,red)){:is(.badge:not([data-variant]),.badge[data-variant=primary]):is(a):hover{background-color:color-mix(in oklab,var(--color-primary) 80%,transparent)}}}}
+@layer components{.badge[data-variant=secondary]{background-color:var(--color-secondary);color:var(--color-secondary-foreground)}}
+@layer components{@media (hover:hover){.badge[data-variant=secondary]:is(a):hover{background-color:var(--color-secondary)}}}
+@layer components{@media (hover:hover){@supports (color: color-mix(in lab,red,red)){.badge[data-variant=secondary]:is(a):hover{background-color:color-mix(in oklab,var(--color-secondary) 80%,transparent)}}}}
+@layer components{.badge[data-variant=outline]{border-color:var(--color-border);color:var(--color-foreground)}}
+@layer components{@media (hover:hover){.badge[data-variant=outline]:is(a):hover{background-color:var(--color-muted)}}}
+@layer components{@media (hover:hover){.badge[data-variant=outline]:is(a):hover{color:var(--color-muted-foreground)}}}
+@layer components{.badge[data-variant=destructive]{background-color:var(--color-destructive);color:var(--color-destructive)}}
+@layer components{@supports (color: color-mix(in lab,red,red)){.badge[data-variant=destructive]{background-color:color-mix(in oklab,var(--color-destructive) 10%,transparent)}}}
+@layer components{.badge[data-variant=destructive]:focus-visible{--tw-ring-color: var(--color-destructive)}}
+@layer components{@supports (color: color-mix(in lab,red,red)){.badge[data-variant=destructive]:focus-visible{--tw-ring-color: color-mix(in oklab, var(--color-destructive) 20%, transparent)}}}
+@layer components{.badge[data-variant=destructive]:is(html.dark *){background-color:var(--color-destructive)}}
+@layer components{@supports (color: color-mix(in lab,red,red)){.badge[data-variant=destructive]:is(html.dark *){background-color:color-mix(in oklab,var(--color-destructive) 20%,transparent)}}}
+@layer components{.badge[data-variant=destructive]:is(html.dark *):focus-visible{--tw-ring-color: var(--color-destructive)}}
+@layer components{@supports (color: color-mix(in lab,red,red)){.badge[data-variant=destructive]:is(html.dark *):focus-visible{--tw-ring-color: color-mix(in oklab, var(--color-destructive) 40%, transparent)}}}
+@layer components{@media (hover:hover){.badge[data-variant=destructive]:is(a):hover{background-color:var(--color-destructive)}}}
+@layer components{@media (hover:hover){@supports (color: color-mix(in lab,red,red)){.badge[data-variant=destructive]:is(a):hover{background-color:color-mix(in oklab,var(--color-destructive) 20%,transparent)}}}}
+@layer components{@media (hover:hover){.badge[data-variant=ghost]:hover{background-color:var(--color-muted);color:var(--color-muted-foreground)}}}
+@layer components{@media (hover:hover){.badge[data-variant=ghost]:is(html.dark *):hover{background-color:var(--color-muted)}}}
+@layer components{@media (hover:hover){@supports (color: color-mix(in lab,red,red)){.badge[data-variant=ghost]:is(html.dark *):hover{background-color:color-mix(in oklab,var(--color-muted) 50%,transparent)}}}}
+@layer components{.badge[data-variant=link]{color:var(--color-primary);text-underline-offset:4px}}
+@layer components{@media (hover:hover){.badge[data-variant=link]:hover{text-decoration-line:underline}}}
+@layer components{.toast>.toast-content>footer>.btn[data-size=icon-sm]{color:var(--color-muted-foreground)}}
+@layer components{@media (hover:hover){.toast>.toast-content>footer>.btn[data-size=icon-sm]:hover{color:var(--color-foreground)}}}
+@property --tw-border-style{syntax: "*"; inherits: false; initial-value: solid;}
+@property --tw-content{syntax: "*"; initial-value: ""; inherits: false;}
+@property --tw-duration{syntax: "*"; inherits: false;}
+@property --tw-ease{syntax: "*"; inherits: false;}
+@property --tw-inset-ring-shadow{syntax: "*"; inherits: false; initial-value: 0 0 #0000;}
+@property --tw-inset-shadow{syntax: "*"; inherits: false; initial-value: 0 0 #0000;}
+@property --tw-leading{syntax: "*"; inherits: false;}
+@property --tw-outline-style{syntax: "*"; inherits: false; initial-value: solid;}
+@property --tw-ring-color{syntax: "*"; inherits: false;}
+@property --tw-ring-inset{syntax: "*"; inherits: false;}
+@property --tw-ring-offset-shadow{syntax: "*"; inherits: false; initial-value: 0 0 #0000;}
+@property --tw-ring-offset-width{syntax: "<length>"; inherits: false; initial-value: 0px;}
+@property --tw-ring-shadow{syntax: "*"; inherits: false; initial-value: 0 0 #0000;}
+@property --tw-shadow{syntax: "*"; inherits: false; initial-value: 0 0 #0000;}
+@property --tw-shadow-color{syntax: "*"; inherits: false;}
+@property --tw-translate-x{syntax: "*"; inherits: false; initial-value: 0;}
+@property --tw-translate-y{syntax: "*"; inherits: false; initial-value: 0;}

@@ -1,0 +1,105 @@
+# AGENTS.md — working with em-browser
+
+Two kinds of work happen here. Read the part that applies.
+
+- **A. Modelling with em-browser**: you write an Event Model (`event-model.yaml`) and its review file
+  (`review-YYYY-MM-DD-topic.org`) for some project, a human reviews them, and you iterate. Copy this part into the
+  modelled project's own `AGENTS.md` if the model lives there.
+- **B. Developing em-browser itself**: changes to this repository.
+
+The human-facing overview is [docs/user-guide.md](docs/user-guide.md); the full review loop with examples is
+[docs/ai-agent-review-flow.org](docs/ai-agent-review-flow.org).
+
+## A. Modelling with em-browser
+
+### The two files
+
+| File | Source of truth for | Who edits it |
+|---|---|---|
+| `event-model.yaml` | the model: slices, commands, events, read models, scenarios | the agent |
+| `review-YYYY-MM-DD-topic.org` | the review: decisions, slice checklist, open questions, approval | the human (states, checks, answers); the agent (new items) |
+
+The generated HTML is a view. Never edit it, and never treat it as a source.
+
+### Writing `event-model.yaml`
+
+The format is in [README.md → Model format](README.md#model-format); `examples/library/event-model.yaml` is a small
+complete example, and `examples/em-browser/event-model.yaml` models this tool itself.
+
+- One slice per behaviour, with a stable `id` (kebab-case). Never rename an id silently: the review file and links
+  refer to it.
+- `type`: `state-change` (screen → command → events), `state-view` (events → read model → screen), `automation`
+  (read model → command), `translation` (external input → command).
+- Events are past-tense facts named `<context>/<name>` (`loan/started`); commands are imperative (`loan/start`).
+- Scenarios: `gwt` (Given/When/Then) for commands, `gt` (Given/Then) for read models. Cover the normal path,
+  failures (`then_error`), conflicts and recovery. Use concrete values, not placeholders.
+- Put a requirement code in `req:` when the behaviour comes from a written requirement.
+- Quote YAML values that contain `:`, `?`, `#`, or start with a symbol (`text: 'Which boundary?'`).
+
+### Writing the review file
+
+```org
+#+TODO: TODO COMMENTED | ACCEPTED REJECTED
+#+TODO: OPEN | DECIDED
+
+* Decisions
+
+** TODO D1 Short statement of the proposed decision
+Why it is proposed, the alternatives, and what it affects.
+
+* Slices to review [0/2]
+
+- [ ] =borrow-copy= — what the reviewer should look at
+- [ ] =return-copy= — …
+
+* Open questions
+
+** OPEN Q1 Short topic
+The question, with the options if there are any.
+```
+
+- **Decisions** (`D1`, `D2` …) are choices the human must make. Write each as a proposal they can accept or reject.
+- **Checklist**: one line per slice that needs review; the `=id=` must exist in the YAML (otherwise the gate is
+  BLOCKED).
+- **Open questions** (`Q1` …) are missing information. The reviewer answers by setting `DECIDED` and adding an
+  `*** Answer` sub-heading (the web reviewer does this). Older files may use a numbered list with `DECIDED: <answer>`
+  in the text; both are read.
+- Put your own recommendation in the body text ("Agent recommendation: …"), never in the state.
+
+### The loop
+
+1. Write or update both files. Model first: when the human asks for a change in behaviour, change the YAML
+   scenarios (and the review file if a decision is involved) before anything else.
+2. Check that the model loads and see the gate:
+   `em-browser event-model.yaml --review review-….org -o /tmp/check.html` (fails loudly on invalid YAML).
+3. Hand over: the human reviews in Emacs, in the generated page, or with `em-browser review … --open`.
+4. On the next turn, re-read both files and apply what changed.
+
+### Rules for the review file
+
+- Never change a decision's state, tick a checklist item, or mark a question `DECIDED` yourself. Those are the
+  human's answers. Moving `TODO` → `COMMENTED` happens automatically when they comment in the web reviewer.
+- Never delete a `REJECTED` decision or a reviewer's comment to make the gate pass; they explain why the model
+  changed.
+- When you add scenarios to a slice the human already ticked, leave the tick and tell them the slice has new
+  scenarios to look at.
+- Add new decisions for consequences you discover; ask a focused question for every `COMMENTED` decision.
+- Implementation starts only when the gate is `READY` **and** the file has an `Approved YYYY-MM-DD` line written or
+  explicitly requested by the human.
+- `review.org.~N~` files next to the review are the reviewer's backups (Emacs numbered backups); leave them alone.
+
+## B. Developing em-browser
+
+- **Model first.** Behaviour changes go into `examples/em-browser/event-model.yaml` (this tool's own model) in the
+  same change as the code. Architecture decisions are recorded in `examples/em-browser/review-*.org`.
+- **No hand-written JavaScript** (see the Tao of Datastar, https://data-star.dev/guide/the_tao_of_datastar). Python
+  renders all HTML (`em_browser_ui/`, Jinja2); the browser only uses Datastar attributes. The page's only script is
+  the vendored bundle `em_browser_ui/static/datastar.js`. `test_render.py` enforces this.
+- Datastar expressions in attributes that embed a value use single-quoted attributes and the `js` filter:
+  `data-show='{{ ids|js }}.includes($target)'`. Signals starting with `_` stay in the browser; `route` is sent to
+  the server.
+- Styling: shadcn tokens + the vendored Basecoat subset (`tools/vendor_basecoat.py` re-creates it). Our own CSS is in
+  `em_browser_ui/static/page.css`; the SVG timeline does not use Basecoat classes.
+- Tests: `uv run pytest`. Datastar expressions only fail at runtime, so after UI changes also run
+  `uv run --with playwright pytest test_browser.py` (set `EM_BROWSER_CHROMIUM` to use an existing Chromium).
+- Keep the wheel complete: new runtime files go under `em_browser_ui/` or into `only-include` in `pyproject.toml`.

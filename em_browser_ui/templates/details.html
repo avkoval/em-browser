@@ -1,0 +1,95 @@
+{#- Detail panels. The static page pre-renders all of them; the review server renders one per request. -#}
+{% macro msg(m, cls) -%}
+{% if m is mapping %}<div class="msg {{ cls }}"><span class="t">{{ m.type or '' }}</span>
+  {% for k, val in m.items() if k != 'type' %}<span class="f">{{ k }}:</span> {{ val|fmt }}{{ '; ' if not loop.last }}{% endfor %}</div>
+{%- else %}<div class="msg {{ cls }}">{{ m }}</div>{% endif %}
+{%- endmacro %}
+
+{% macro scenario(v, sc, kind) %}
+<div class="sc"><div class="name">{{ sc.name }}</div><div class="gwt">
+  <div class="k">Given</div><div>{% for e in sc.given or [] %}{{ msg(e, 'e') }}{% else %}<span class="none">{{ v.L.empty }}</span>{% endfor %}</div>
+  {% if sc.params %}<div class="k">Params</div><div>{{ msg(sc.params, 'c') }}</div>{% endif %}
+  {% if kind == 'gwt' %}
+  <div class="k">When</div><div>{{ msg(sc.when, 'c') }}</div>
+  <div class="k">Then</div><div>
+  {% if sc.then_error %}<div class="msg err"><span class="t">{{ v.L.rejected }}: {{ sc.then_error }}</span></div>
+  {% else %}{% for e in sc.then or [] %}{{ msg(e, 'e') }}{% else %}<span class="none">{{ v.L.no_events }}</span>{% endfor %}{% endif %}
+  </div>
+  {% else %}
+  <div class="k">Then</div><div>{{ msg(sc.then, '') }}</div>
+  {% endif %}
+</div></div>
+{% endmacro %}
+
+{% macro pills(xs) %}{% for x in xs or [] %}<span class="pill">{{ x }}</span>{% endfor %}{% endmacro %}
+
+{% macro slice_link(v, sid) %}<a href="{{ v.slice_href(sid) }}">{{ sid }}</a>{% endmacro %}
+
+{% macro close(v) %}
+<div class="actions"><button type="button" class="btn" data-variant="outline" data-size="sm"
+  data-on:click="$_reviewopen = false; location.hash = $chap">{{ v.L.close }}</button></div>
+{% endmacro %}
+
+{% macro slice_review(v, sid) %}
+{% if v.review %}
+{% set check = v.checks.get(sid) %}
+{% set status = v.statuses.get(sid, 'unreviewed') %}
+<div class="review-card-status {{ status }}">
+  {% if v.editable and check %}
+  <form data-indicator:_saving>
+    <input type="hidden" name="expected_sha256" data-attr:value="$_sha">
+    <input type="hidden" name="slice:{{ sid }}" value="false">
+    <label><input type="checkbox" class="input" name="slice:{{ sid }}" value="true"{{ ' checked' if check.checked }}
+      data-on:change="@post('/api/review', {contentType: 'form'})"> {{ v.L.slice_reviewed }}</label>
+  </form>
+  {% else %}
+  <b>{{ v.L.review }}:</b> {{ v.L.not_reviewed if status == 'unreviewed' else v.L[status] }}
+  {% endif %}
+  {% if check and check.text %}<div class="review-body">{{ check.text }}</div>{% endif %}
+  <div class="actions"><button type="button" class="btn" data-variant="outline" data-size="sm"
+    data-on:click="$_reviewtab = 'slices'; $_reviewopen = true; location.hash = $chap">{{ v.L.open_review }}</button></div>
+</div>
+{% endif %}
+{% endmacro %}
+
+{% macro detail(v, kind, c) %}
+{% if kind == 'slice' %}
+{% set sid = c.sid %}{% set s = v.slices[sid] %}
+{% set n = (s.gwt or [])|length + (s.gt or [])|length %}
+<div class="meta">{{ v.data.titles[s._chapter] }} · {{ v.L[s.type] or s.type }}{% if s.phase %} · {{ v.L.phase }} {{ s.phase }}{% endif %}</div>
+<h2>{{ sid }}</h2>
+<div class="meta">{{ v.task_link(s) }}{{ v.data.model }}{% if s._line %}:L{{ s._line }}{% endif %}</div>
+{% if s.screen %}<h3>{{ v.L.screen_h }}</h3>{{ pills([s.screen]) }} {{ pills(s.channels) }}{% endif %}
+{% if s.command %}<h3>{{ v.L.automation_h if s.type == 'automation' else v.L.external_h if s.type == 'translation' else v.L.command_h }}</h3>
+  {{ pills([s.command]) }}{% if s.route %} <span class="meta">{{ s.route }}</span>{% endif %}{% endif %}
+{% if s.read_model %}<h3>{{ v.L.rm_h }}</h3>{{ pills([s.read_model]) }}{% endif %}
+<h3>{{ v.L.reads_h if s.type == 'state-view' else v.L.events_h }}</h3>{{ pills(s.events) or Markup('<span class="none">—</span>') }}
+{{ slice_review(v, sid) }}
+{% if s._req %}<h3>{{ v.L.req_h }}</h3>
+  {% for code in s._req %}<div class="req"><b>{{ code }}</b> {{ (v.data.reqs.get(code) or {}).get('text', '') }}</div>{% endfor %}{% endif %}
+<h3>{{ v.L.scenarios }} ({{ n }})</h3>
+{% for sc in s.gwt or [] %}{{ scenario(v, sc, 'gwt') }}{% endfor %}
+{% for sc in s.gt or [] %}{{ scenario(v, sc, 'gt') }}{% endfor %}
+{% if not n %}<span class="none">{{ v.L.none }}</span>{% endif %}
+{% elif kind == 'event' %}
+{% set node = c.node %}{% set ev = node.ref %}
+{% set prod = v.producers.get(ev, []) %}{% set read = v.readers.get(ev, []) %}
+<div class="meta">{{ v.L.event }}{% if node.ghost %} · {{ v.L.from_other }}{% endif %}</div><h2>{{ ev }}</h2>
+<h3>{{ v.L.produced_by }}</h3>
+{% for sid in prod %}<div>{{ slice_link(v, sid) }} <span class="meta">({{ v.data.titles[v.slices[sid]._chapter] }})</span></div>{% else %}<span class="none">—</span>{% endfor %}
+<h3>{{ v.L.read_by }}</h3>
+{% for sid in read %}<div>{{ slice_link(v, sid) }} <span class="meta">({{ v.data.titles[v.slices[sid]._chapter] }})</span></div>{% else %}<span class="none">—</span>{% endfor %}
+<h3>{{ v.L.example }}</h3>
+{% for e in v.event_examples(ev) %}{{ msg(e, 'e') }}{% else %}<span class="none">—</span>{% endfor %}
+{% if node.ghost and prod %}<div class="actions"><a class="btn" data-variant="outline" data-size="sm" href="{{ v.slice_href(prod[0]) }}">{{ v.L.go_producer }}</a></div>{% endif %}
+{% elif kind == 'edge' %}
+{% set e = c.edge %}{% set s = v.slices[e.slice] %}
+{% set by_id = {} %}{% for nd in c.chapter.nodes %}{% set _ = by_id.update({nd.id: nd}) %}{% endfor %}
+{% set result = v.scenarios_for_edge(e) %}
+<div class="meta">{{ v.L.link }} · {{ v.L.rel[e.rel] }}</div><h2>{{ by_id[e.a].label }} → {{ by_id[e.b].label }}</h2>
+<div class="meta">{{ v.L.slice }} {{ slice_link(v, e.slice) }}{% if s._task %} · {{ s._task }}{% endif %}</div>
+<p>{{ result[1] }}</p>
+{% for sc, k in result[0] %}{{ scenario(v, sc, k) }}{% else %}<span class="none">{{ v.L.no_scenarios }}</span>{% endfor %}
+{% endif %}
+{{ close(v) }}
+{% endmacro %}

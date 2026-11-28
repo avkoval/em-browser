@@ -3,7 +3,14 @@ model: em-browser
 glossary:
   review gate: readiness derived from the Org review and the YAML model's slice IDs
   review revision: SHA-256 fingerprint of the current Org file contents
-  review backup: copy of the previous Org file made before a successful change
+  review backup: Emacs numbered backup (review.org.~N~) of the previous Org file, made next to it before a successful
+    change; the 5 newest are kept, and Dired flags them for deletion with ~ or .
+  open question: an OPEN or DECIDED sub-heading under "Open questions"; its answer is an "Answer" sub-heading
+  model revision: SHA-256 fingerprint of the current YAML model file
+  view fragment: HTML rendered by Python (timeline, slice/event detail, review panel) that the browser shows or the
+    server patches in; the browser never builds HTML itself
+  decision state switch: the four Org states (TODO, COMMENTED, ACCEPTED, REJECTED) shown as one row of buttons;
+    the current state is highlighted, and one click changes it
 chapters:
   - {id: model-browsing, title: Model browsing}
   - {id: review, title: Review workflow}
@@ -19,19 +26,78 @@ slices:
         given: []
         when: {type: model/generate-viewer, source: event-model.yaml, output: viewer.html}
         then:
-          - {type: model/viewer-generated, output: viewer.html, editing_enabled: false, network_required: false}
+          - {type: model/viewer-generated, output: viewer.html, editing_enabled: false, network_required: false,
+             rendered_views: [timelines, slice-details, event-usages, search-index], hand_written_scripts: 0,
+             datastar_bundle: inlined}
+      - name: an invalid model fails generation instead of producing a partial page
+        given: []
+        when: {type: model/generate-viewer, source: broken.yaml, output: viewer.html}
+        then_error: model cannot be loaded
 
   - id: browse-model
     chapter: model-browsing
     type: state-view
     screen: model-timeline
     read_model: model-slices
-    events: [model/viewer-generated]
+    events: [model/viewer-generated, model/snapshot-read]
     gt:
       - name: slice details show the model's scenario and linked requirements
         given: [{type: model/viewer-generated, output: viewer.html}]
         params: {chapter: review, selected_slice: check-review-slice}
-        then: {screen: slice-detail, show_scenarios: true, show_linked_requirements: true}
+        then: {screen: slice-detail, show_scenarios: true, show_linked_requirements: true, server_required: false}
+      - name: an event detail lists its producers and readers across chapters
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {selected_event: review/snapshot-read}
+        then: {screen: event-detail, producers: [read-review, refresh-review-on-file-change],
+               readers: [show-review-gate, show-slice-review-status]}
+      - name: a URL with a chapter and slice opens that view directly
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {url: 'viewer.html#review/check-review-slice'}
+        then: {screen: slice-detail, chapter: review, selected_slice: check-review-slice}
+      - name: a chapter whose id matches a built-in view still opens its timeline
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {url: 'viewer.html#review'}
+        then: {screen: chapter-timeline, chapter: review}
+      - name: search finds slices, events and requirement codes in every chapter
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {query: decision}
+        then: {screen: search-results, hits: [change-review-decision, review/decision-changed]}
+      # Review question 3: the static file pre-renders details; the review server renders them on request.
+      - name: in the review server a slice detail is rendered when it is opened
+        given: [{type: model/snapshot-read, revision: model-a}]
+        params: {mode: review-server, selected_slice: check-review-slice}
+        then: {screen: slice-detail, rendered_on_request: true, pre_rendered_in_page: false}
+      # Review question 4.
+      - name: an arrow shows only the scenarios behind that connection
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {selected_arrow: {from: review/change-decision, to: review/decision-changed}}
+        then: {screen: connection-detail, scenarios: [a decision change is saved immediately,
+               an automatic COMMENTED can be changed by the reviewer]}
+      # Review question 1.
+      - name: the theme follows the OS until the viewer picks one
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {os_theme: dark, stored_theme: null}
+        then: {theme: dark}
+      - name: a picked theme is remembered in this browser, also offline
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {os_theme: dark, picked_theme: light, reopened: true, network: false}
+        then: {theme: light}
+
+  - id: refresh-model-on-file-change
+    chapter: model-browsing
+    type: automation
+    screen: model-timeline
+    command: model/refresh
+    events: [model/snapshot-read]
+    gwt:
+      - name: an edited YAML model is re-rendered in the connected browser
+        given: [{type: model/snapshot-read, revision: model-a, slices: 12}]
+        when: {type: model/refresh, path: event-model.yaml, observed_revision: model-b}
+        then: [{type: model/snapshot-read, revision: model-b, slices: 13, patched: [timelines, slice-details]}]
+      - name: a YAML file that cannot be loaded keeps the previous model on screen
+        given: [{type: model/snapshot-read, revision: model-a}]
+        when: {type: model/refresh, path: event-model.yaml, observed_revision: model-broken}
+        then: []
 
   - id: read-review
     chapter: review
@@ -67,6 +133,25 @@ slices:
              unknown_slices: 0, rejected: 0, approved: false}
         then: {status: READY, approved: false}
 
+  - id: show-slice-review-status
+    chapter: review
+    type: state-view
+    screen: model-timeline
+    read_model: slice-review-status
+    events: [review/snapshot-read, review/slice-check-changed]
+    gt:
+      - name: each timeline card shows whether its slice is reviewed
+        given:
+          - {type: review/snapshot-read, checked: [read-review], unchecked: [check-review-slice]}
+        then:
+          cards: {read-review: reviewed, check-review-slice: pending, browse-model: unreviewed}
+      - name: checking a slice updates its card without reloading the page
+        given:
+          - {type: review/snapshot-read, unchecked: [check-review-slice]}
+          - {type: review/slice-check-changed, slice_id: check-review-slice, checked: true}
+        then:
+          cards: {check-review-slice: reviewed}
+
   - id: change-review-decision
     chapter: review
     type: state-change
@@ -78,6 +163,23 @@ slices:
         given: [{type: review/snapshot-read, revision: hash-a}]
         when: {type: review/change-decision, decision: D1, state: ACCEPTED, expected_revision: hash-a}
         then: [{type: review/decision-changed, decision: D1, state: ACCEPTED, revision: hash-b, backup_created: true}]
+      - name: each save keeps a numbered backup and prunes the oldest beyond five
+        given: [{type: review/snapshot-read, revision: hash-a, backups: [review.org.~3~, review.org.~4~, review.org.~5~,
+                                                                          review.org.~6~, review.org.~7~]}]
+        when: {type: review/change-decision, decision: D1, state: ACCEPTED, expected_revision: hash-a}
+        then:
+          - {type: review/decision-changed, decision: D1, state: ACCEPTED, revision: hash-b,
+             backup_created: review.org.~8~, backup_removed: review.org.~3~}
+      - name: an automatic COMMENTED can be changed by the reviewer
+        given: [{type: review/decision-changed, decision: D1, state: COMMENTED, revision: hash-b, origin: comment}]
+        when: {type: review/change-decision, decision: D1, state: REJECTED, expected_revision: hash-b}
+        then: [{type: review/decision-changed, decision: D1, state: REJECTED, revision: hash-c, backup_created: true}]
+      - name: two quick saves from the same reviewer both apply
+        given:
+          - {type: review/snapshot-read, revision: hash-a}
+          - {type: review/decision-changed, decision: D1, state: ACCEPTED, revision: hash-b}
+        when: {type: review/change-decision, decision: D2, state: ACCEPTED, expected_revision: hash-a}
+        then: [{type: review/decision-changed, decision: D2, state: ACCEPTED, revision: hash-c}]
       - name: an intervening file edit makes the save stale
         given: [{type: review/snapshot-read, revision: hash-b}]
         when: {type: review/change-decision, decision: D1, state: ACCEPTED, expected_revision: hash-a}
@@ -109,18 +211,45 @@ slices:
     type: automation
     screen: review-textarea
     command: review/save-text
-    events: [review/comment-saved, review/answer-saved]
+    events: [review/comment-saved, review/answer-saved, review/decision-changed]
     gwt:
       - name: a decision comment saves after three seconds of inactivity
         given: [{type: review/snapshot-read, revision: hash-a}]
         when: {type: review/save-text, field: 'comment:D1', text: Approved as written,
                idle_ms: 3000, focused: true, expected_revision: hash-a}
         then: [{type: review/comment-saved, decision: D1, revision: hash-b, confirmed_field: 'comment:D1'}]
+      - name: a saved comment is shown in its field when the review is opened again
+        given:
+          - {type: review/comment-saved, decision: D1, text: Approved as written, revision: hash-b}
+        when: {type: review/save-text, field: 'comment:D1', text: Approved as written; see D2,
+               idle_ms: 3000, expected_revision: hash-b, field_initial_text: Approved as written}
+        then: [{type: review/comment-saved, decision: D1, replaces_previous: true, revision: hash-c}]
+      - name: commenting on an undecided item moves it to COMMENTED
+        given: [{type: review/snapshot-read, revision: hash-a, decision_states: {D1: TODO}}]
+        when: {type: review/save-text, field: 'comment:D1', text: 'Which boundary do we use?',
+               idle_ms: 3000, expected_revision: hash-a}
+        then:
+          - {type: review/comment-saved, decision: D1, revision: hash-b, confirmed_field: 'comment:D1'}
+          - {type: review/decision-changed, decision: D1, state: COMMENTED, revision: hash-b, origin: comment}
+      - name: commenting on a decided item keeps the reviewer's state
+        given:
+          - {type: review/snapshot-read, revision: hash-a, decision_states: {D1: TODO}}
+          - {type: review/decision-changed, decision: D1, state: ACCEPTED, revision: hash-b}
+        when: {type: review/save-text, field: 'comment:D1', text: Agreed, idle_ms: 3000, expected_revision: hash-b}
+        then: [{type: review/comment-saved, decision: D1, revision: hash-c, confirmed_field: 'comment:D1'}]
       - name: saving an answer marks the Org question decided and confirms that field
         given: [{type: review/snapshot-read, revision: hash-a}]
         when: {type: review/save-text, field: 'question:1', text: Use the existing repository,
                idle_ms: 3000, expected_revision: hash-a}
         then: [{type: review/answer-saved, question: 1, decided: true, revision: hash-b, confirmed_field: 'question:1'}]
+      - name: an answer goes into the question's Answer sub-heading, which a new answer replaces
+        given:
+          - {type: review/snapshot-read, revision: hash-a, questions: {Q1: OPEN}}
+          - {type: review/answer-saved, question: Q1, answer: wiki, decided: true, revision: hash-b}
+        when: {type: review/save-text, field: 'question:Q1', text: git, idle_ms: 3000, expected_revision: hash-b}
+        then:
+          - {type: review/answer-saved, question: Q1, answer: git, decided: true, revision: hash-c,
+             org_layout: '** DECIDED Q1 … / *** Answer / git', confirmed_field: 'question:Q1'}
 
   - id: refresh-review-on-file-change
     chapter: review
@@ -133,3 +262,7 @@ slices:
         given: [{type: review/snapshot-read, revision: hash-a, approved: false}]
         when: {type: review/refresh, path: review.org, observed_revision: hash-b}
         then: [{type: review/snapshot-read, revision: hash-b, approved: true, confirmed_field: null}]
+      - name: text the reviewer is still typing is not replaced by the refresh
+        given: [{type: review/snapshot-read, revision: hash-a}]
+        when: {type: review/refresh, path: review.org, observed_revision: hash-b, focused_field: 'comment:D1'}
+        then: [{type: review/snapshot-read, revision: hash-b, preserved_field: 'comment:D1'}]

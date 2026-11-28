@@ -6,6 +6,9 @@ that you regenerate after every model change.
 
 ![chapter view](docs/screenshot.png)
 
+**How to use it** — static browser, live reviewer, and the loop with an AI agent: [docs/user-guide.md](docs/user-guide.md).
+Instructions for AI agents writing models and review files: [AGENTS.md](AGENTS.md).
+
 ## What the page shows
 
 - **Index:** chapters with counts of slices by type and scenarios; the model's glossary.
@@ -75,9 +78,8 @@ uv tool upgrade em-browser
 uv tool uninstall em-browser
 ```
 
-The normal generated browser remains self-contained and network-free. The
-interactive reviewer loads the pinned Datastar browser bundle when started in
-server mode:
+The generated browser is one self-contained, network-free HTML file. The
+interactive reviewer serves the same page and saves your review changes:
 
 ```sh
 em-browser review \
@@ -100,8 +102,13 @@ em-browser examples/library/event-model.yaml --open
 
 Install the optional local reviewer with `uv sync --extra server`. It serves the same model browser and lets a reviewer
 change Org decision states, checklist items, and open-question answers. It binds to `127.0.0.1` by default and uses
-the review file's SHA-256 fingerprint to reject stale saves. Server mode loads the pinned Datastar v1.0.5 browser bundle
-from the CDN; the normal generated browser remains self-contained and network-free.
+the review file's SHA-256 fingerprint to reject stale saves. Each save keeps an Emacs numbered backup
+(`review.org.~N~`, 5 newest) next to the file; in Emacs Dired, `~` or `.` flags them for deletion.
+
+The page is rendered entirely in Python (Jinja2 templates in `em_browser_ui/`); its only script is the vendored
+[Datastar](https://data-star.dev) bundle, inlined so the file works offline. Styling uses shadcn theme tokens and a
+small vendored [Basecoat](https://basecoatui.com) subset. See "Datastar implementation" in
+`docs/ai-agent-review-flow.org`.
 
 ## Model format
 
@@ -157,8 +164,9 @@ diagram: mkdocs-sync.svg                  # optional diagram/source path shown i
 ```
 
 The review parser understands headings using the standard states `TODO`, `COMMENTED`, `ACCEPTED`, and `REJECTED`,
-checklist entries such as `- [ ] =slice-id= — description`, numbered questions under `* Open questions`, and model
-references such as `[[file:event-model.yaml::id: slice-id][...]]`. Use the **Review gate** button in the generated page.
+checklist entries such as `- [ ] =slice-id= — description`, `OPEN`/`DECIDED` question sub-headings under
+`* Open questions` (answer in an `*** Answer` sub-heading; numbered list items still work), and model
+references such as `[[file:event-model.yaml::id: slice-id][...]]`. Use the **Review** button in the generated page.
 It reports `READY`, `NEEDS REVIEW`, or `BLOCKED`; it never changes the YAML model or the Org review.
 
 In server mode, the browser watches both the model YAML and the Org review file
@@ -181,6 +189,15 @@ seconds. Failed or stale saves remain visibly unsynchronized.
 For the complete AI-agent collaboration loop—from model creation, through
 customer decisions in Org mode, to the reviewed handoff back to the agent—see
 [docs/ai-agent-review-flow.org](docs/ai-agent-review-flow.org).
+
+## Development
+
+```sh
+uv sync --extra server
+uv run pytest                                        # rendering contract, review editor, server fragments
+uv run --with playwright pytest test_browser.py      # drives the generated page in Chromium (opt-in)
+uv run --no-project --with tinycss2 python tools/vendor_basecoat.py 1.3.0   # re-vendor the Basecoat subset
+```
 
 ## Licence
 

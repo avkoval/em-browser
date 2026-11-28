@@ -1,0 +1,101 @@
+{#- Chapter timelines, index and search: rendered in Python, shown by signals ($chap, $target, $_hover, $_zoom). -#}
+{% macro canvas(v) %}
+<div id="timelines">
+{% for chapter in v.chapters %}
+{% set t = v.timeline(chapter) %}
+<section class="timeline" data-chapter="{{ chapter.id }}" data-show='$chap == {{ chapter.id|js }}'>
+<svg viewBox="0 0 {{ t.w }} {{ t.h }}" width="{{ t.w }}" height="{{ t.h }}"
+     data-attr:width='{{ t.w }} * $_zoom' data-attr:height='{{ t.h }} * $_zoom'
+     data-on:click="!evt.target.closest('a') && (location.hash = $chap)">
+  <defs><marker id="arr-{{ loop.index }}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7"
+    orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--edge)"/></marker></defs>
+  {% for lane in t.lanes %}
+  <g class="lane"><rect x="8" y="{{ lane.y }}" width="{{ t.w - 16 }}" height="{{ lane.h }}" rx="6"/>
+    {% for part in lane.parts %}<text x="18" y="{{ lane.y + 20 + loop.index0 * 15 }}">{{ part }}</text>{% endfor %}</g>
+  {% endfor %}
+  <g>
+  {% set marker = loop.index %}
+  {% for e in t.edges %}
+  <a href="#{{ chapter.id }}/{{ e.id }}" class="edge" data-a="{{ e.a }}" data-b="{{ e.b }}"
+     data-class:sel='$target == {{ e.id|js }}'
+     data-class:dim='$target && $target != {{ e.id|js }} && ![{{ e.a|js }}, {{ e.b|js }}].includes($target)'
+     data-class:hi='!$target && [{{ e.a|js }}, {{ e.b|js }}].includes($_hover)'>
+    <path class="vis" d="{{ e.d }}" marker-end="url(#arr-{{ marker }})"/><path class="hit" d="{{ e.d }}"/></a>
+  {% endfor %}
+  </g>
+  {% for n in t.nodes %}
+  <a href="#{{ chapter.id }}/{{ n.id }}" class="card {{ n.kind }}{{ ' ghost' if n.ghost }}" data-id="{{ n.id }}"
+     transform="translate({{ n.x }},{{ n.y }})"
+     data-class:sel='$target == {{ n.id|js }}'
+     data-class:dim='$target && !{{ n.keep|js }}.includes($target)'
+     data-class:hi='!$target && {{ n.near|js }}.includes($_hover)'
+     data-on:mouseenter='$_hover = {{ n.id|js }}' data-on:mouseleave="$_hover = ''"
+     data-effect='$target == {{ n.id|js }} && el.scrollIntoView({block: "center", inline: "center"})'>
+    <rect width="{{ n.w }}" height="{{ n.h }}" rx="{{ 10 if n.kind == 'screen' else 4 }}"/>
+    {% if n.review %}
+    {% set s = '$_status[' ~ (n.slice|js) ~ ']' %}
+    <circle cx="{{ n.w - 14 }}" cy="14" r="9" class="review-dot"
+      data-class:reviewed='{{ s }} == "reviewed"' data-class:pending='{{ s }} == "pending"'
+      data-class:unreviewed='{{ s }} == "unreviewed"'/>
+    <text x="{{ n.w - 14 }}" y="17" class="review-mark"
+      data-text='{{ s }} == "reviewed" ? "✓" : {{ s }} == "pending" ? "!" : "?"'></text>
+    {% endif %}
+    {% for line in n.lines %}<text x="10" y="{{ 22 + loop.index0 * 16 }}" class="label">{{ line }}</text>{% endfor %}
+    <text x="10" y="{{ n.h - 10 }}" class="sub">{{ n.sub_text }}</text>
+    <title>{{ n.label }}</title>
+  </a>
+  {% endfor %}
+  {% for h in t.heads %}
+  <a href="{{ '#' ~ chapter.id ~ '/s:' ~ h.sid }}" class="colhead">
+    <rect class="hitbox" x="{{ h.x - 6 }}" y="{{ t.y - 15 }}" width="{{ 200 }}" height="{{ 54 if h.rejects else 38 }}"/>
+    <text x="{{ h.x }}" y="{{ t.y }}" class="colnote" font-weight="700">{{ h.title }}</text>
+    <text x="{{ h.x }}" y="{{ t.y + 16 }}" class="colnote">{{ h.meta }}</text>
+    {% if h.rejects %}<text x="{{ h.x }}" y="{{ t.y + 32 }}" class="colnote">{{ v.L.rejects }}: {{ h.rejects }}</text>{% endif %}
+  </a>
+  {% endfor %}
+</svg>
+</section>
+{% endfor %}
+</div>
+{% endmacro %}
+
+{% macro index(v) %}
+<div id="index" class="index" data-show='!$chap'>
+  <h2>{{ v.L.index }}</h2>
+  <table>
+    <tr><th>{{ v.L.chapter }}</th><th>{{ v.L.slices }}</th><th>{{ v.L['state-change'] }}</th>
+      <th>{{ v.L['state-view'] }}</th><th>{{ v.L.automation }}</th><th>{{ v.L.translation }}</th>
+      <th>{{ v.L.scenarios }}</th></tr>
+    {% for r in v.index_rows() %}
+    <tr><td><a href="#{{ r.id }}">{{ r.title }}</a></td><td class="n">{{ r.slices }}</td>
+      {% for c in r.counts %}<td class="n">{{ c }}</td>{% endfor %}<td class="n">{{ r.scenarios }}</td></tr>
+    {% endfor %}
+  </table>
+  <div class="legend"><span style="--c:var(--screen)">{{ v.L.screen }}</span><span style="--c:var(--cmd)">{{ v.L.command }}</span>
+    <span style="--c:var(--auto)">{{ v.L.auto }}</span><span style="--c:var(--ext)">{{ v.L.external }}</span>
+    <span style="--c:var(--rm)">{{ v.L.rm }}</span><span style="--c:var(--ev)">{{ v.L.event }}</span></div>
+  <p class="meta">{{ v.L.help }} {{ v.L.source }}: {{ v.data.model }}; {{ v.L.generated }}. em-browser {{ v.data.version }}.</p>
+  {% if v.data.glossary %}
+  <h2>{{ v.L.glossary }}</h2>
+  <dl>{% for k, text in v.data.glossary.items() %}<dt><b>{{ k }}</b></dt><dd>{{ text }}</dd>{% endfor %}</dl>
+  {% endif %}
+</div>
+{% endmacro %}
+
+{% macro search(v) %}
+<div id="results" data-show="$_searchopen && $_q.trim().length >= 2">
+  {% for e in v.search_entries() %}
+  <a href="{{ e.href }}" data-search="{{ e.text }}" data-on:click="$_searchopen = false"
+     data-show="el.dataset.search.includes($_q.trim().toLowerCase())"><b>{{ e.label }}</b>
+    <span class="meta">{{ e.kind }} · {{ e.chapter }}</span></a>
+  {% endfor %}
+  <div class="none nothing">{{ v.L.nothing }}</div>
+</div>
+{% endmacro %}
+
+{% macro chapter_select(v) %}
+<select id="chapter-select" aria-label="{{ v.L.chapter }}" data-on:change="location.hash = el.value" data-effect="el.value = $chap">
+  <option value="">{{ v.L.chapters }}</option>
+  {% for c in v.chapters %}<option value="{{ c.id }}">{{ c.title }}</option>{% endfor %}
+</select>
+{% endmacro %}
