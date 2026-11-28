@@ -57,6 +57,24 @@ class ReviewEditorTests(unittest.TestCase):
                 "decisions": [{"id": "D1", "state": "ACCEPTED"}],
             })
 
+    def test_toggling_one_check_preserves_separate_checklist_items(self):
+        path = self.make_review()
+        original = REVIEW.replace("* Open questions", "- [ ] =source-import= — import the repository\n\n* Open questions")
+        path.write_text(original, encoding="utf-8")
+        editor = ReviewEditor(path)
+
+        checked = editor.apply({
+            "expected_sha256": file_sha256(path),
+            "slices": [{"id": "source-scan", "checked": True}],
+        })
+        self.assertEqual(path.read_text(encoding="utf-8"), original.replace("[ ] =source-scan=", "[X] =source-scan="))
+
+        editor.apply({
+            "expected_sha256": checked["sha256"],
+            "slices": [{"id": "source-scan", "checked": False}],
+        })
+        self.assertEqual(path.read_text(encoding="utf-8"), original)
+
 
 if __name__ == "__main__":
     unittest.main()

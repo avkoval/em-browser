@@ -137,7 +137,7 @@ slices:
 ```
 
 Events and commands are flat maps with a `type`. Other keys on a slice (`phase`, `route`, `task`) are shown when present.
-A full example: [examples/library/event-model.yaml](examples/library/event-model.yaml).
+Full examples: [lending library](examples/library/event-model.yaml) and [Em Browser's own workflow](examples/em-browser/event-model.yaml).
 
 ## Config
 
@@ -160,6 +160,23 @@ The review parser understands headings using the standard states `TODO`, `COMMEN
 checklist entries such as `- [ ] =slice-id= — description`, numbered questions under `* Open questions`, and model
 references such as `[[file:event-model.yaml::id: slice-id][...]]`. Use the **Review gate** button in the generated page.
 It reports `READY`, `NEEDS REVIEW`, or `BLOCKED`; it never changes the YAML model or the Org review.
+
+In server mode, the browser watches both the model YAML and the Org review file
+over a live connection. Saving the YAML updates the timeline, slice details, and
+search results without reloading the page. The browser keeps displaying the
+last valid model while a YAML edit is incomplete. Saving the Org file refreshes
+the review panel and its status indicators. A standalone HTML export reflects
+the model as it was when the export was generated.
+
+In the interactive server panel, decision and checklist changes are submitted
+immediately. A slice on the checklist can also be marked **Slice reviewed**
+from its detail panel. Each rationale or answer saves after three seconds without input,
+including while the textarea still has focus. The backend checks the review
+file hash before applying each change.
+
+Each edited textarea is lightly red until its text saves successfully. Only
+that textarea turns lightly green, fading to its normal color over about five
+seconds. Failed or stale saves remain visibly unsynchronized.
 
 For the complete AI-agent collaboration loop—from model creation, through
 customer decisions in Org mode, to the reviewed handoff back to the agent—see

@@ -268,12 +268,14 @@ def layout(chapter, title_of, slices, producer_chapter, S):
             "edges": edges, "lanes": lanes, "width": LEFT + len(cs) * COL + 20, "height": lane_y[-1] + lane_h[-1] + 20}
 
 
-def build(model_path, cfg, base, lang, review_path=None, diagram_path=None, review_editable=False, review_endpoint=None):
-    text = model_path.read_text()
+def build_model_data(model_path, cfg, base, lang, *, source=None):
+    if source is None:
+        source = model_path.read_bytes()
+    text = source.decode()
     model = yaml.load(text, Loader) or {}
     slices = model.get("slices") or []
     if not slices:
-        sys.exit(f"{model_path}: no slices")
+        raise ValueError(f"{model_path}: no slices")
     S = STRINGS[lang]
     line_of = {m.group(1): text[:m.start()].count("\n") + 1
                for m in re.finditer(r"^\s*- id:\s*['\"]?([^\s'\"#]+)", text, re.MULTILINE)}
@@ -292,30 +294,43 @@ def build(model_path, cfg, base, lang, review_path=None, diagram_path=None, revi
                 producer_chapter.setdefault(ev, s["_chapter"])
     chapters = list(dict.fromkeys(s["_chapter"] for s in slices))
     reqs = load_requirements(cfg, base)
-    configured_review = review_path if review_path is not None else cfg.get("review")
-    configured_diagram = diagram_path if diagram_path is not None else cfg.get("diagram")
-    review = load_review(resolve_path(configured_review, base), {s["id"] for s in slices}) if configured_review else None
-    review_statuses = {}
-    if review:
-        checks = {item["id"]: item for item in review.get("slice_checks") or []}
-        for slice_item in slices:
-            check = checks.get(slice_item["id"])
-            review_statuses[slice_item["id"]] = "reviewed" if check and check["checked"] else "pending" if check else "unreviewed"
-    diagram = None
-    if configured_diagram:
-        diagram_file = resolve_path(configured_diagram, base)
-        diagram = {"path": str(diagram_file), "uri": diagram_file.resolve().as_uri() if diagram_file.exists() else None,
-                   "exists": diagram_file.exists()}
-    data = {
+    return {
         "title": cfg.get("title") or model.get("model") or model_path.stem,
-        "lang": lang,
         "titles": {c: title_of(c) for c in chapters},
         "chapters": [layout(c, title_of, slices, producer_chapter, S) for c in chapters],
         "slices": {s["id"]: s for s in slices},
         "reqs": {c: reqs[c] for s in slices for c in s["_req"] if c in reqs},
         "taskUrl": cfg.get("task_url"),
         "model": model_path.name,
+        "modelRevision": hashlib.sha256(source).hexdigest(),
         "glossary": model.get("glossary") or {},
+    }
+
+
+def slice_review_statuses(slice_ids, review):
+    if not review:
+        return {}
+    checks = {item["id"]: item["checked"] for item in review.get("slice_checks") or []}
+    return {sid: "reviewed" if checks.get(sid) else "pending" if sid in checks else "unreviewed" for sid in slice_ids}
+
+
+def build(model_path, cfg, base, lang, review_path=None, diagram_path=None, review_editable=False, review_endpoint=None,
+          *, model_data=None):
+    if model_data is None:
+        model_data = build_model_data(model_path, cfg, base, lang)
+    configured_review = review_path if review_path is not None else cfg.get("review")
+    configured_diagram = diagram_path if diagram_path is not None else cfg.get("diagram")
+    slice_ids = model_data["slices"]
+    review = load_review(resolve_path(configured_review, base), slice_ids) if configured_review else None
+    review_statuses = slice_review_statuses(slice_ids, review)
+    diagram = None
+    if configured_diagram:
+        diagram_file = resolve_path(configured_diagram, base)
+        diagram = {"path": str(diagram_file), "uri": diagram_file.resolve().as_uri() if diagram_file.exists() else None,
+                   "exists": diagram_file.exists()}
+    data = {
+        **model_data,
+        "lang": lang,
         "review": review,
         "reviewStatuses": review_statuses,
         "diagram": diagram,
@@ -327,7 +342,13 @@ def build(model_path, cfg, base, lang, review_path=None, diagram_path=None, revi
     blob = json.dumps(data, ensure_ascii=False, default=str).replace("</", "<\\/")
     datastar = '<script type="module" src="https://cdn.jsdelivr.net/gh/starfederation/datastar@v1.0.5/bundles/datastar.js"></script>' if review_editable else ""
     review_signals = json.dumps(review_statuses, ensure_ascii=False).replace("</", "<\\/") if review_editable else "{}"
-    return template.replace("/*DATA*/null", blob).replace("/*DATASTAR*/", datastar).replace("/*REVIEW_SIGNALS*/", review_signals), len(chapters), len(slices)
+    review_stream = ""
+    if data["reviewEditable"]:
+        revision = data["modelRevision"]
+        review_stream = f'data-init="@get(\'/api/review/stream?model_revision={revision}\')"'
+    page = (template.replace("/*DATA*/null", blob).replace("/*DATASTAR*/", datastar)
+            .replace("/*REVIEW_SIGNALS*/", review_signals).replace("/*REVIEW_STREAM*/", review_stream))
+    return page, len(data["chapters"]), len(slice_ids)
 
 
 def serve_review(argv):
@@ -353,9 +374,7 @@ def serve_review(argv):
     diagram_value = a.diagram or cfg.get("diagram")
     diagram_path = resolve_path(diagram_value, base) if diagram_value else None
     try:
-        import uvicorn
-
-        from review_server import create_app
+        from review_server import ReviewServer, create_app
     except ImportError:
         sys.exit("review server needs Starlette and Uvicorn; install with `uv sync --extra server`")
     url = f"http://{a.host}:{a.port}/"
@@ -363,7 +382,13 @@ def serve_review(argv):
         import threading
 
         threading.Timer(0.8, webbrowser.open, args=(url,)).start()
-    uvicorn.run(create_app(model_path, cfg, base, lang, review_path, diagram_path), host=a.host, port=a.port)
+    try:
+        app = create_app(model_path, cfg, base, lang, review_path, diagram_path)
+        ReviewServer(app, host=a.host, port=a.port).run()
+    except (ValueError, yaml.YAMLError) as exc:
+        sys.exit(str(exc))
+    except KeyboardInterrupt:
+        pass
 
 
 def main(argv=None):
@@ -385,7 +410,10 @@ def main(argv=None):
         sys.exit(f"model not found: {model_path}")
     cfg, base = load_config(model_path, a.config)
     lang = a.lang or cfg.get("lang") or "en"
-    page, n_ch, n_sl = build(model_path, cfg, base, lang, a.review, a.diagram)
+    try:
+        page, n_ch, n_sl = build(model_path, cfg, base, lang, a.review, a.diagram)
+    except (ValueError, yaml.YAMLError) as exc:
+        sys.exit(str(exc))
     out = pathlib.Path(a.output).expanduser() if a.output else (
         base / cfg["output"] if cfg.get("output") else model_path.with_suffix(".html"))
     out.write_text(page)

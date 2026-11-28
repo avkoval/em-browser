@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
+import json
+import logging
 from html import escape
 from pathlib import Path
 
@@ -10,8 +14,10 @@ from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
+from uvicorn import Config, Server
+from watchfiles import awatch
 
-from em_browser import build, load_review
+from em_browser import build, build_model_data, load_review, slice_review_statuses, yaml
 from review_editor import (
     ReviewConflictError,
     ReviewEditError,
@@ -19,17 +25,56 @@ from review_editor import (
     file_sha256,
 )
 
+logger = logging.getLogger(__name__)
+
+
+class ReviewServer(Server):
+    def __init__(self, app: Starlette, host: str, port: int):
+        super().__init__(Config(app, host=host, port=port))
+        self.app = app
+
+    async def shutdown(self, sockets=None):
+        # Uvicorn waits for streaming responses before running lifespan shutdown.
+        self.app.state.shutting_down = True
+        for stop_event in self.app.state.review_watchers:
+            stop_event.set()
+        await super().shutdown(sockets=sockets)
+
 
 def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: Path, diagram_path: Path | None = None):
     editor = ReviewEditor(review_path)
+    review_watchers: set[asyncio.Event] = set()
+    model = build_model_data(model_path, cfg, base, lang)
+    last_model_attempt = model["modelRevision"]
+    watch_paths = {model_path.parent, review_path.parent}
+    watch_names = {model_path.name, review_path.name}
+
+    def current_model():
+        nonlocal model, last_model_attempt
+        try:
+            source = model_path.read_bytes()
+        except OSError:
+            return model
+        revision = hashlib.sha256(source).hexdigest()
+        if revision != last_model_attempt:
+            last_model_attempt = revision
+            try:
+                model = build_model_data(model_path, cfg, base, lang, source=source)
+            except (OSError, ValueError, TypeError, KeyError, AttributeError, yaml.YAMLError) as exc:
+                logger.warning("Keeping the previous model while %s cannot be loaded: %s", model_path, exc)
+        return model
 
     async def index(request: Request):
-        page, _, _ = build(model_path, cfg, base, lang, review_path, diagram_path, True, "/api/review")
+        snapshot = current_model()
+        page, _, _ = build(model_path, cfg, base, lang, review_path, diagram_path, True, "/api/review",
+                           model_data=snapshot)
+        review = load_review(review_path, snapshot["slices"])
+        page = page.replace("<!--REVIEW_PANEL-->", render_review_panel(review, lang))
         return HTMLResponse(page)
 
     async def review_api(request: Request):
         if request.method == "GET":
-            review = load_review(review_path, _model_slice_ids(model_path))
+            review = load_review(review_path, current_model()["slices"])
             review["sha256"] = file_sha256(review_path) if review_path.exists() else None
             return JSONResponse(review)
         try:
@@ -40,16 +85,81 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
         except (ReviewEditError, ValueError) as exc:
             return _error_response(request, str(exc))
         if _is_datastar(request):
-            review = load_review(review_path, _model_slice_ids(model_path))
+            slice_ids = current_model()["slices"]
+            review = load_review(review_path, slice_ids)
             events = [
-                ServerSentEventGenerator.patch_elements(render_review_panel(review, lang), selector="#side", mode="inner"),
-                ServerSentEventGenerator.patch_signals({"reviewStatuses": _review_statuses(model_path, review)}),
+                ServerSentEventGenerator.patch_elements(
+                    render_review_panel(review, lang, include_root=False), selector="#review-panel", mode="inner"
+                ),
+                ServerSentEventGenerator.patch_signals(
+                    {"reviewStatuses": slice_review_statuses(slice_ids, review), "_reviewSavedId": payload.get("save_id")}
+                ),
             ]
             return DatastarResponse(events)
         return JSONResponse({"ok": True, **result})
 
-    routes = [Route("/", index), Route("/api/review", review_api, methods=["GET", "POST"])]
-    return Starlette(debug=False, routes=routes)
+    async def review_stream(request: Request):
+        """Publish model YAML and Org review changes over the same live connection."""
+
+        async def events():
+            if app.state.shutting_down:
+                return
+            stop_event = asyncio.Event()
+            review_watchers.add(stop_event)
+            try:
+                last_hash = _review_hash(review_path)
+                last_revision = request.query_params.get("model_revision", model["modelRevision"])
+                async for changes in awatch(
+                    *watch_paths,
+                    # macOS can report /var and /private/var as different spellings of the same path.
+                    watch_filter=lambda _change, changed_path: Path(changed_path).name in watch_names,
+                    stop_event=stop_event,
+                    debounce=200,
+                    rust_timeout=5_000,
+                    yield_on_timeout=True,
+                    force_polling=True,
+                    poll_delay_ms=300,
+                    recursive=False,
+                ):
+                    if stop_event.is_set() or await request.is_disconnected():
+                        return
+                    if changes:
+                        # Editors commonly save by replacing the file. Allow the replacement to settle.
+                        await asyncio.sleep(0.05)
+                    snapshot = current_model()
+                    revision = snapshot["modelRevision"]
+                    current_hash = _review_hash(review_path)
+                    if current_hash == last_hash and revision == last_revision:
+                        if not changes:
+                            yield ": keep-alive\n\n"
+                        continue
+                    review = load_review(review_path, snapshot["slices"])
+                    yield ServerSentEventGenerator.patch_elements(
+                        render_review_panel(review, lang, include_root=False), selector="#review-panel", mode="inner"
+                    )
+                    signals = {"reviewStatuses": slice_review_statuses(snapshot["slices"], review)}
+                    if revision != last_revision:
+                        # A string replaces the old snapshot in one patch, including removed slices.
+                        signals["_modelSnapshot"] = json.dumps(
+                            {**snapshot, "review": review, "reviewStatuses": signals["reviewStatuses"]}, default=str
+                        )
+                    yield ServerSentEventGenerator.patch_signals(signals)
+                    last_hash = current_hash
+                    last_revision = revision
+            finally:
+                review_watchers.discard(stop_event)
+
+        return DatastarResponse(events())
+
+    routes = [
+        Route("/", index),
+        Route("/api/review", review_api, methods=["GET", "POST"]),
+        Route("/api/review/stream", review_stream, methods=["GET"]),
+    ]
+    app = Starlette(debug=False, routes=routes)
+    app.state.review_watchers = review_watchers
+    app.state.shutting_down = False
+    return app
 
 
 LABELS = {
@@ -58,7 +168,7 @@ LABELS = {
         "questions": "Questions", "accepted": "accepted", "commented": "commented", "todo": "TODO",
         "rejected": "rejected", "checked": "checked", "questions_decided": "questions decided",
         "approval": "explicit approval", "yes": "yes", "no": "no", "warnings": "Warnings",
-        "checklist": "Slice checklist", "open_questions": "Open questions", "save": "Save review",
+        "checklist": "Slice checklist", "open_questions": "Open questions",
         "saving": "Saving…", "comment": "Add rationale or comment", "answer": "Answer", "close": "Close",
         "reviewed": "reviewed", "pending": "pending", "not_reviewed": "not reviewed", "missing": "missing",
     },
@@ -67,14 +177,14 @@ LABELS = {
         "questions": "Питання", "accepted": "прийнято", "commented": "коментарі", "todo": "TODO",
         "rejected": "відхилено", "checked": "перевірено", "questions_decided": "питань вирішено",
         "approval": "явне схвалення", "yes": "так", "no": "ні", "warnings": "Попередження",
-        "checklist": "Список слайсів", "open_questions": "Відкриті питання", "save": "Зберегти перевірку",
+        "checklist": "Список слайсів", "open_questions": "Відкриті питання",
         "saving": "Збереження…", "comment": "Додайте обґрунтування або коментар", "answer": "Відповідь", "close": "Закрити",
         "reviewed": "перевірено", "pending": "очікує", "not_reviewed": "не перевірено", "missing": "відсутня",
     },
 }
 
 
-def render_review_panel(review: dict, lang: str) -> str:
+def render_review_panel(review: dict, lang: str, include_root: bool = True) -> str:
     """Render the server-owned review fragment patched by Datastar."""
     labels = LABELS.get(lang, LABELS["en"])
     summary = review.get("summary") or {}
@@ -84,6 +194,11 @@ def render_review_panel(review: dict, lang: str) -> str:
 
     def stat(value, label):
         return f'<div class="review-stat"><b>{escape(str(value))}</b><span class="meta">{escape(label)}</span></div>'
+
+    def textarea(kind, key, placeholder):
+        name = escape(f"{kind}:{key}")
+        return (f'<textarea id="review-{name}" class="review-comment" name="{name}" '
+                f'data-preserve-attr="class" placeholder="{escape(placeholder)}"></textarea>')
 
     decisions = []
     for decision in review.get("decisions") or []:
@@ -95,8 +210,8 @@ def render_review_panel(review: dict, lang: str) -> str:
         decisions.append(f'''<div class="review-decision {state.lower()}">
   <span class="review-state">{escape(state)}</span><b>{escape(decision["id"])} {escape(decision["title"])}</b>
   {f'<div class="review-body">{text(decision["body"])}</div>' if decision.get("body") else ""}
-  <div class="review-controls"><select name="decision:{escape(decision["id"])}" form="review-editor">{options}</select>
-    <textarea name="comment:{escape(decision["id"])}" form="review-editor" placeholder="{escape(labels["comment"])}"></textarea></div>
+  <div class="review-controls"><select name="decision:{escape(decision["id"])}">{options}</select>
+    {textarea("comment", decision["id"], labels["comment"])}</div>
 </div>''')
 
     slices = []
@@ -105,8 +220,7 @@ def render_review_panel(review: dict, lang: str) -> str:
         status_class = "reviewed" if item["checked"] else "pending"
         slices.append(f'''<div class="review-slice {status_class}">
   <span class="review-state">{"✓" if item["checked"] else "☐"}</span><b>{escape(item["id"])}</b>
-  <input type="hidden" name="slice:{escape(item["id"])}" value="false" form="review-editor">
-  <input type="checkbox" name="slice:{escape(item["id"])}" value="true" form="review-editor"{" checked" if item["checked"] else ""}>
+  <input type="checkbox" name="slice:{escape(item["id"])}"{" checked" if item["checked"] else ""}>
   <div class="review-body">{text(item.get("text"))} · {status}</div>
 </div>''')
 
@@ -115,17 +229,14 @@ def render_review_panel(review: dict, lang: str) -> str:
         decided = "DECIDED" in question["text"].upper()
         questions.append(f'''<div class="review-question">
   <span class="review-state">{"✓" if decided else "?"}</span><b>{escape(question["number"])}.</b> {text(question["text"])}
-  {f'<textarea name="question:{escape(question["number"])}" form="review-editor" placeholder="{escape(labels["answer"])}"></textarea>' if not decided else ""}
+  {textarea("question", question["number"], labels["answer"])}
 </div>''')
 
     warnings = "".join(f'<div class="review-warning">{text(warning)}</div>' for warning in review.get("warnings") or [])
     source = escape(review.get("path", ""))
-    editor = f'''<form id="review-editor" class="review-editor" data-on:submit__prevent="@post('/api/review', {{contentType: 'form'}})">
-  <input type="hidden" name="expected_sha256" value="{escape(review.get("sha256") or "")}">
-  <button type="submit" data-indicator:_reviewSaving>{labels["save"]}</button>
+    editor = f'''<div class="review-editor">
   <span data-show="$_reviewSaving">{labels["saving"]}</span>
-  <span id="review-save-error"></span>
-</form>'''
+</div>'''
     tabs = f'''<div class="review-tabs">
   <button type="button" data-on:click="$reviewTab = 'overview'" data-class:active="$reviewTab == 'overview'">{labels["overview"]}</button>
   <button type="button" data-on:click="$reviewTab = 'decisions'" data-class:active="$reviewTab == 'decisions'">{labels["decisions"]} <span class="review-tab-count">{summary.get("todo", 0) + summary.get("commented", 0)}</span></button>
@@ -148,12 +259,16 @@ def render_review_panel(review: dict, lang: str) -> str:
     questions_panel = f'<div class="review-tab-panel" data-show="$reviewTab == \'questions\'"><h3>{labels["open_questions"]}</h3>{question_body}</div>'
     status = review.get("status", "BLOCKED")
     status_class = status.lower().replace(" ", "-")
-    return f'''<div id="review-panel">
+    content = f'''<input type="hidden" id="review-sha" value="{escape(review.get("sha256") or "")}">
   <div class="meta">{escape(labels["review"])}: {source}</div>
   <h2>{escape(labels["review"])} <span class="review-status {status_class}">{escape(status)}</span></h2>
+  <span id="review-save-error" role="alert"></span>
   {tabs}{overview}{decisions_panel}{slices_panel}{questions_panel}
-  <p><button type="button" onclick="closePanel();select(null)">{labels["close"]}</button></p>
-</div>'''
+  <p><button type="button" onclick="closePanel();select(null)">{labels["close"]}</button></p>'''
+    if not include_root:
+        return content
+    return f'''<div id="review-panel" data-indicator:_reviewSaving
+  data-on:review-save="@post('/api/review', {{payload: evt.detail, retry: 'never'}})">{content}</div>'''
 
 
 async def _request_payload(request: Request) -> dict:
@@ -186,21 +301,12 @@ def _is_datastar(request: Request) -> bool:
     return request.headers.get("datastar-request", "").lower() == "true"
 
 
+def _review_hash(path: Path) -> str | None:
+    return file_sha256(path) if path.exists() else None
+
+
 def _error_response(request: Request, message: str):
     if _is_datastar(request):
-        content = f'<span id="review-save-error" class="review-warning">{escape(message)}</span>'
+        content = f'<span id="review-save-error" class="review-warning" role="alert">{escape(message)}</span>'
         return DatastarResponse(ServerSentEventGenerator.patch_elements(content, selector="#review-save-error", mode="outer"))
     return JSONResponse({"ok": False, "error": message}, status_code=409)
-
-
-def _model_slice_ids(model_path: Path) -> set[str]:
-    from em_browser import Loader, yaml
-
-    model = yaml.load(model_path.read_text(), Loader) or {}
-    return {str(item["id"]) for item in model.get("slices") or [] if item.get("id")}
-
-
-def _review_statuses(model_path: Path, review: dict) -> dict[str, str]:
-    checks = {item["id"]: item for item in review.get("slice_checks") or []}
-    return {slice_id: "reviewed" if checks.get(slice_id, {}).get("checked") else "pending" if slice_id in checks else "unreviewed"
-            for slice_id in _model_slice_ids(model_path)}

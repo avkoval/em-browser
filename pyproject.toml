@@ -6,7 +6,7 @@ requires-python = ">=3.10"
 dependencies = ["PyYAML>=6.0"]
 
 [project.optional-dependencies]
-server = ["datastar-py>=1.0,<2", "python-multipart>=0.0.20", "starlette>=0.47", "uvicorn[standard]>=0.35"]
+server = ["datastar-py>=1.0,<2", "python-multipart>=0.0.20", "starlette>=0.47", "uvicorn[standard]>=0.35", "watchfiles>=1.0"]
 
 [project.scripts]
 em-browser = "em_browser:main"

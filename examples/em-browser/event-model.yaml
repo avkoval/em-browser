@@ -1,0 +1,135 @@
+# The events describe observable outcomes. Org remains the review's durable record.
+model: em-browser
+glossary:
+  review gate: readiness derived from the Org review and the YAML model's slice IDs
+  review revision: SHA-256 fingerprint of the current Org file contents
+  review backup: copy of the previous Org file made before a successful change
+chapters:
+  - {id: model-browsing, title: Model browsing}
+  - {id: review, title: Review workflow}
+
+slices:
+  - id: generate-model-view
+    chapter: model-browsing
+    type: translation
+    command: model/generate-viewer
+    events: [model/viewer-generated]
+    gwt:
+      - name: generate a standalone viewer from a YAML model
+        given: []
+        when: {type: model/generate-viewer, source: event-model.yaml, output: viewer.html}
+        then:
+          - {type: model/viewer-generated, output: viewer.html, editing_enabled: false, network_required: false}
+
+  - id: browse-model
+    chapter: model-browsing
+    type: state-view
+    screen: model-timeline
+    read_model: model-slices
+    events: [model/viewer-generated]
+    gt:
+      - name: slice details show the model's scenario and linked requirements
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {chapter: review, selected_slice: check-review-slice}
+        then: {screen: slice-detail, show_scenarios: true, show_linked_requirements: true}
+
+  - id: read-review
+    chapter: review
+    type: translation
+    command: review/read-org
+    events: [review/snapshot-read]
+    gwt:
+      - name: read the review file and its revision
+        given: []
+        when: {type: review/read-org, path: review.org}
+        then:
+          - {type: review/snapshot-read, revision: hash-a, accepted: 2, pending_decisions: 1,
+             unchecked_slices: 2, open_questions: 1, unknown_slices: 0, rejected: 0, approved: false}
+
+  - id: show-review-gate
+    chapter: review
+    type: state-view
+    screen: review-overview
+    read_model: review-readiness
+    events: [review/snapshot-read]
+    gt:
+      - name: pending decisions, slices, or questions require review
+        given:
+          - {type: review/snapshot-read, pending_decisions: 1, unchecked_slices: 2, open_questions: 1,
+             unknown_slices: 0, rejected: 0, approved: false}
+        then: {status: NEEDS REVIEW, approved: false}
+      - name: a checklist item missing from the model blocks the gate
+        given: [{type: review/snapshot-read, unknown_slices: 1, rejected: 0}]
+        then: {status: BLOCKED, warning: checklist slice is missing from the model}
+      - name: a complete review shows readiness and displays explicit approval separately
+        given:
+          - {type: review/snapshot-read, pending_decisions: 0, unchecked_slices: 0, open_questions: 0,
+             unknown_slices: 0, rejected: 0, approved: false}
+        then: {status: READY, approved: false}
+
+  - id: change-review-decision
+    chapter: review
+    type: state-change
+    screen: review-decisions
+    command: review/change-decision
+    events: [review/decision-changed]
+    gwt:
+      - name: a decision change is saved immediately
+        given: [{type: review/snapshot-read, revision: hash-a}]
+        when: {type: review/change-decision, decision: D1, state: ACCEPTED, expected_revision: hash-a}
+        then: [{type: review/decision-changed, decision: D1, state: ACCEPTED, revision: hash-b, backup_created: true}]
+      - name: an intervening file edit makes the save stale
+        given: [{type: review/snapshot-read, revision: hash-b}]
+        when: {type: review/change-decision, decision: D1, state: ACCEPTED, expected_revision: hash-a}
+        then_error: review file changed
+
+  - id: check-review-slice
+    chapter: review
+    type: state-change
+    screen: review-slices
+    command: review/set-slice-check
+    events: [review/slice-check-changed]
+    gwt:
+      - name: toggling a slice preserves adjacent checklist lines
+        given: [{type: review/snapshot-read, revision: hash-a, unchecked_slices: 2}]
+        when: {type: review/set-slice-check, slice_id: check-review-slice, checked: true, expected_revision: hash-a}
+        then:
+          - {type: review/slice-check-changed, slice_id: check-review-slice, checked: true, revision: hash-b,
+             checklist_items: 2, unchecked_slices: 1, backup_created: true}
+      - name: confirming a slice from its detail panel updates the same checklist entry
+        given: [{type: review/snapshot-read, revision: hash-a, unchecked_slices: 2}]
+        when: {type: review/set-slice-check, slice_id: check-review-slice, checked: true, expected_revision: hash-a,
+               origin: slice-detail}
+        then:
+          - {type: review/slice-check-changed, slice_id: check-review-slice, checked: true, revision: hash-b,
+             unchecked_slices: 1, backup_created: true}
+
+  - id: autosave-review-text
+    chapter: review
+    type: automation
+    screen: review-textarea
+    command: review/save-text
+    events: [review/comment-saved, review/answer-saved]
+    gwt:
+      - name: a decision comment saves after three seconds of inactivity
+        given: [{type: review/snapshot-read, revision: hash-a}]
+        when: {type: review/save-text, field: 'comment:D1', text: Approved as written,
+               idle_ms: 3000, focused: true, expected_revision: hash-a}
+        then: [{type: review/comment-saved, decision: D1, revision: hash-b, confirmed_field: 'comment:D1'}]
+      - name: saving an answer marks the Org question decided and confirms that field
+        given: [{type: review/snapshot-read, revision: hash-a}]
+        when: {type: review/save-text, field: 'question:1', text: Use the existing repository,
+               idle_ms: 3000, expected_revision: hash-a}
+        then: [{type: review/answer-saved, question: 1, decided: true, revision: hash-b, confirmed_field: 'question:1'}]
+
+  - id: refresh-review-on-file-change
+    chapter: review
+    type: automation
+    screen: review-overview
+    command: review/refresh
+    events: [review/snapshot-read]
+    gwt:
+      - name: an external Org edit updates the connected browser without acknowledging a textarea save
+        given: [{type: review/snapshot-read, revision: hash-a, approved: false}]
+        when: {type: review/refresh, path: review.org, observed_revision: hash-b}
+        then: [{type: review/snapshot-read, revision: hash-b, approved: true, confirmed_field: null}]

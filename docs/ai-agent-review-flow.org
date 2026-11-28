@@ -327,7 +327,16 @@ truth; the browser does not maintain a second copy of the review state.
 
 The reviewer uses signals only for local interaction state such as the active
 review tab and uses a loading indicator while a save is in progress. It does
-not use optimistic updates or a full-page reload after saving. Datastar's
-server-sent events are reserved for the backend patch response; no pub/sub or
-long-lived stream is needed for a single local reviewer.
+not use optimistic updates or a full-page reload after saving. In server mode,
+the side panel initializes =data-init="@get('/api/review/stream')"=. The
+backend keeps this SSE connection open and watches the Org file with
+=watchfiles=. When Emacs or another editor changes the file, the backend
+re-parses it and sends a Datastar patch for =#review-panel= plus updated review
+status signals. The static generated browser has no Datastar script or stream
+attribute and remains network-free.
+
+Decision-state and checklist controls submit immediately on change. Rationale
+and open-question text uses =data-on:change__delay.800ms=, so the changed
+field is saved after an 800ms delay. The panel has no separate Save button; the
+backend still applies the same hash check and atomic line-preserving update.
 

@@ -82,21 +82,30 @@ class ReviewEditor:
 
         for update in payload.get("decisions") or []:
             decision_id = str(update.get("id", ""))
-            state = str(update.get("state", "")).upper()
             if decision_id not in decisions:
                 raise ReviewEditError(f"unknown decision: {decision_id}")
-            if state not in DECISION_STATES:
-                raise ReviewEditError(f"invalid decision state: {state}")
             line_number = decisions[decision_id]
             match = DECISION_HEADING.match(lines[line_number])
-            lines[line_number] = f"{match.group(1)}{state}{match.group(3)}{match.group(4)}{match.group(5)}{match.group(6) or ''}"
+            if "state" in update:
+                state = str(update["state"]).upper()
+                if state not in DECISION_STATES:
+                    raise ReviewEditError(f"invalid decision state: {state}")
+                lines[line_number] = f"{match.group(1)}{state}{match.group(3)}{match.group(4)}{match.group(5)}{match.group(6) or ''}"
             comment = " ".join(str(update.get("comment", "")).split())
-            if comment and f"Web review comment: {comment}" not in text:
-                lines.insert(line_number + 1, f"\nWeb review comment: {comment}\n")
+            if not comment:
+                continue
+            previous = " ".join(str(update.get("previous_comment", "")).split())
+            comment_line = f"Web review comment: {comment}\n"
+            first_comment = line_number + 2
+            if previous and lines[first_comment:first_comment + 1] == [f"Web review comment: {previous}\n"]:
+                lines[first_comment] = comment_line
+            elif not previous and lines[first_comment:first_comment + 1] == [comment_line]:
+                continue
+            else:
+                lines.insert(line_number + 1, f"\n{comment_line}")
                 decisions = self._decision_lines(lines)
                 checklists = self._checklist_lines(lines)
                 questions = self._question_lines(lines)
-                text = "".join(lines)
 
         for update in payload.get("slices") or []:
             slice_id = str(update.get("id", ""))
@@ -104,8 +113,9 @@ class ReviewEditor:
                 raise ReviewEditError(f"unknown checklist slice: {slice_id}")
             checked = bool(update.get("checked"))
             line_number = checklists[slice_id]
-            match = CHECKLIST_LINE.match(lines[line_number])
-            lines[line_number] = f"{match.group(1)}{'X' if checked else ' '}{match.group(3)}{match.group(4)}{match.group(5)}"
+            line = lines[line_number]
+            match = CHECKLIST_LINE.match(line)
+            lines[line_number] = f"{line[:match.start(2)]}{'X' if checked else ' '}{line[match.end(2):]}"
 
         for update in payload.get("questions") or []:
             number = str(update.get("number", ""))
@@ -116,8 +126,9 @@ class ReviewEditor:
                 raise ReviewEditError(f"answer is required for open question: {number}")
             line_number = questions[number]
             line = lines[line_number]
-            if re.search(r"\bDECIDED\b", line, re.IGNORECASE):
-                line = re.sub(r"\bDECIDED\b.*?(?=\r?\n?$)", f"DECIDED: {answer}", line, flags=re.IGNORECASE)
+            decided = re.search(r"\bDECIDED\b.*?(?=\r?\n?$)", line, re.IGNORECASE)
+            if decided:
+                line = f"{line[:decided.start()]}DECIDED: {answer}{line[decided.end():]}"
             else:
                 line = line.rstrip("\r\n") + f" DECIDED: {answer}" + ("\n" if line.endswith("\n") else "")
             lines[line_number] = line
