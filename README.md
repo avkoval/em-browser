@@ -24,6 +24,9 @@ Instructions for AI agents writing models and review files: [AGENTS.md](AGENTS.m
 - Zoom, light/dark theme, and a URL per view (`page.html#lending/cmd-borrow-copy`) for bookmarks and links.
 - **Review gate:** optionally inspect an Org review's decisions, slice checklist, open questions, approval marker, and
   model/reference mismatches without leaving the generated page.
+- **Meeting assistant:** in the live reviewer, notes from a discussion go to an AI agent, which proposes model changes
+  as review decisions; the group accepts them and em-browser writes them into the YAML. See
+  [docs/user-guide.md → Meeting](docs/user-guide.md#4-meeting-talk-and-the-agent-writes-the-model).
 
 ## Install
 
@@ -61,16 +64,14 @@ em-browser --version
 em-browser --help
 ```
 
-For local development, use an editable installation so changes in the checkout
-are immediately available:
+For local development, use an editable installation so changes in the checkout are immediately available:
 
 ```sh
 uv tool install --editable '.[server]'
 ```
 
-The `[server]` extra installs Starlette, Uvicorn, Datastar, and the form parser.
-No manual symlink or system-wide Python installation is required. Manage the
-standalone command with:
+The `[server]` extra installs Starlette, Uvicorn, Datastar, and the form parser. No manual symlink or system-wide Python
+installation is required. Manage the standalone command with:
 
 ```sh
 uv tool list
@@ -78,8 +79,8 @@ uv tool upgrade em-browser
 uv tool uninstall em-browser
 ```
 
-The generated browser is one self-contained, network-free HTML file. The
-interactive reviewer serves the same page and saves your review changes:
+The generated browser is one self-contained, network-free HTML file. The interactive reviewer serves the same page and
+saves your review changes:
 
 ```sh
 em-browser review \
@@ -99,7 +100,16 @@ em-browser model/event-model.yaml --review model/review-2026-11-27.org --diagram
 em-browser review model/event-model.yaml --review model/review-2026-11-27.org --open
 em-browser check model/event-model.yaml --review model/review-2026-11-27.org   # gate status; exit 0 = READY + approved
 em-browser examples/library/event-model.yaml --open
+
+# meeting mode: the agent's commands (see AGENTS.md → Meeting mode)
+em-browser inbox model/event-model.yaml --review model/review.org --wait --json
+em-browser propose model/event-model.yaml --review model/review.org --title "…" --notes N1 --change-yaml "…"
+em-browser revise | ask | ack | flag …
 ```
+
+em-browser reads and writes only inside the **project root**: the git repository that contains the model (or the
+model's folder outside git). A config entry, review, output or change file outside it, also through a symlink, is
+refused; `--root DIR` widens the root explicitly.
 
 Install the optional local reviewer with `uv sync --extra server`. It serves the same model browser and lets a reviewer
 change Org decision states, checklist items, and open-question answers. It binds to `127.0.0.1` by default and uses
@@ -170,32 +180,33 @@ checklist entries such as `- [ ] =slice-id= — description`, `OPEN`/`DECIDED` q
 references such as `[[file:event-model.yaml::id: slice-id][...]]`. Use the **Review** button in the generated page.
 It reports `READY`, `NEEDS REVIEW`, or `BLOCKED`; it never changes the YAML model or the Org review.
 
-In server mode, the browser watches both the model YAML and the Org review file
-over a live connection. Saving the YAML updates the timeline, slice details, and
-search results without reloading the page. The browser keeps displaying the
-last valid model while a YAML edit is incomplete. Saving the Org file refreshes
-the review panel and its status indicators. A standalone HTML export reflects
-the model as it was when the export was generated.
+In server mode, the browser watches both the model YAML and the Org review file over a live connection. Saving the YAML
+updates the timeline, slice details, and search results without reloading the page. The browser keeps displaying the
+last valid model while a YAML edit is incomplete. Saving the Org file refreshes the review panel and its status
+indicators. A standalone HTML export reflects the model as it was when the export was generated.
 
-In the interactive server panel, decision and checklist changes are submitted
-immediately. A slice on the checklist can also be marked **Slice reviewed**
-from its detail panel. Each rationale or answer saves after three seconds without input,
-including while the textarea still has focus. The backend checks the review
-file hash before applying each change.
+In the interactive server panel, decision and checklist changes are submitted immediately. A slice on the checklist can
+also be marked **Slice reviewed** from its detail panel. Each rationale or answer saves after three seconds without
+input, including while the textarea still has focus. The backend checks the review file hash before applying each
+change.
 
-Each edited textarea is lightly red until its text saves successfully. Only
-that textarea turns lightly green, fading to its normal color over about five
-seconds. Failed or stale saves remain visibly unsynchronized.
+Each edited textarea is lightly red until its text saves successfully. Only that textarea turns lightly green, fading
+to its normal color over about five seconds. Failed or stale saves remain visibly unsynchronized.
 
-For the complete AI-agent collaboration loop—from model creation, through
-customer decisions in Org mode, to the reviewed handoff back to the agent—see
-[docs/ai-agent-review-flow.org](docs/ai-agent-review-flow.org).
+The meeting assistant adds three things to the review file: `#+consent:` lines, a `* Discussion` section with the notes
+(`** N3 14:05`, each with a `#+screen:` status line), and proposals: decisions with a `#+proposal:` line and the change
+as a `#+begin_src yaml` block. Text people or the agent wrote is escaped with Org's leading comma, so it can never become
+a heading, a checklist item, a reviewer comment or an `Approved` line.
+
+For the complete AI-agent collaboration loop—from model creation, through customer decisions in Org mode, to the
+reviewed handoff back to the agent—see [docs/ai-agent-review-flow.org](docs/ai-agent-review-flow.org).
 
 ## Development
 
 ```sh
 uv sync --extra server
-uv run pytest                                        # rendering contract, review editor, server fragments
+uv run pytest                                        # rendering contract, review editor, server, meeting
+uv run python tools/model_check.py --chapter meeting # every model scenario has a test named after it
 uv run --with playwright pytest test_browser.py      # drives the generated page in Chromium (opt-in)
 uv run --no-project --with tinycss2 python tools/vendor_basecoat.py 1.3.0   # re-vendor the Basecoat subset
 ```

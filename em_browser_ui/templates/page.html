@@ -1,6 +1,7 @@
 {%- import 'timeline.html' as tl -%}
 {%- import 'details.html' as dt -%}
 {%- import 'review.html' as rv -%}
+{%- import 'meeting.html' as mt -%}
 <!doctype html>
 <html lang="{{ v.lang }}">
 <head>
@@ -18,7 +19,7 @@
 </head>
 {#- Signals: route = URL hash; chap/target are derived from it. Names starting with "_" stay in the browser. -#}
 <body data-signals='{{ {"route": "", "_hover": "", "_zoom": 1, "_theme": "", "_q": "", "_searchopen": false,
-                        "_reviewopen": false, "_reviewtab": "overview", "_saving": false, "_sha": (review or {}).sha256 or "",
+                        "_reviewopen": false, "_meetingopen": false, "_reviewtab": "overview", "_saving": false, "_sha": (review or {}).sha256 or "",
                         "_status": v.statuses, "_dirty": v.text_flags(), "_saved": v.text_flags(),
                         "_modelrev": d.modelRevision, "_reviewrev": (review or {}).sha256 or "",
                         "_chapters": v.chapter_ids}|js }}'
@@ -28,8 +29,8 @@
                  $_zoom = +localStorage.getItem('em-zoom') || 1;
                  $_theme = localStorage.getItem('em-theme') || ''"
       data-on:hashchange__window="$route = decodeURIComponent(location.hash.slice(1))"
-      data-on:keydown__window="evt.key == 'Escape' && ($_searchopen = false, $_reviewopen = false, location.hash = $chap)"
-      data-effect="$route == '!review' && ($_reviewopen = true)">
+      data-on:keydown__window="evt.key == 'Escape' && ($_searchopen = false, $_reviewopen = false, $_meetingopen = false, location.hash = $chap)"
+      data-effect="$route == '!review' && ($_reviewopen = true, $_meetingopen = false); $route == '!meeting' && ($_meetingopen = true, $_reviewopen = false)">
 {#- Theme and zoom are per-viewer preferences: remembered in this browser, never sent to a server. -#}
 {#- No stored choice: follow the OS. The .dark class switches the shadcn/Basecoat tokens. -#}
 <span hidden data-effect="(t => (document.documentElement.dataset.theme = t, document.documentElement.classList.toggle('dark', t == 'dark')))($_theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'))"></span>
@@ -49,10 +50,15 @@
     {{ tl.search(v) }}
   </span>
   <span style="flex:1"></span>
+  {% if meeting %}
+  <button type="button" class="btn" data-size="sm" title="{{ L.meeting }}"
+    data-attr:data-variant="$_meetingopen && !$target ? 'primary' : 'outline'"
+    data-on:click="$_meetingopen = !$_meetingopen || !!$target; $_reviewopen = false; $target && (location.hash = $chap)">{{ L.meeting }}</button>
+  {% endif %}
   {% if review %}
   <button type="button" class="btn" data-size="sm" title="{{ L.review_status }}"
     data-attr:data-variant="$_reviewopen && !$target ? 'primary' : 'outline'"
-    data-on:click="$_reviewopen = !$_reviewopen || !!$target; $target && (location.hash = $chap)">{{ L.review }}</button>
+    data-on:click="$_reviewopen = !$_reviewopen || !!$target; $_meetingopen = false; $target && (location.hash = $chap)">{{ L.review }}</button>
   {% endif %}
   <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" data-on:click="$_zoom = Math.max(0.3, $_zoom / 1.2)">−</button>
   <span class="zoom" data-text="Math.round($_zoom * 100) + '%'">100%</span>
@@ -60,7 +66,7 @@
   <button type="button" class="btn" data-variant="outline" data-size="icon-sm" title="{{ L.theme }}"
     data-on:click="$_theme = ($_theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) == 'dark' ? 'light' : 'dark'">◐</button>
 </header>
-<main id="main" data-class:nopanel="!$target && !$_reviewopen">
+<main id="main" data-class:nopanel="!$target && !$_reviewopen && !$_meetingopen">
   <div id="canvas">
     {{ tl.index(v) }}
     {{ tl.canvas(v) }}
@@ -75,6 +81,7 @@
     {% endfor %}
     {% endif %}
     {% if review %}{{ rv.panel(L, v.review_view(), editable, d.diagram) }}{% endif %}
+    {% if meeting %}{{ mt.panel(L, meeting) }}{% endif %}
   </aside>
 </main>
 {% if stream_url %}<div hidden data-init="@get('{{ stream_url }}')"></div>{% endif %}

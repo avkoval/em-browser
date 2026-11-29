@@ -61,6 +61,8 @@ def parse_questions(lines: list[str]) -> list[dict]:
             question["end"] = index + 1
             if ANSWER_HEADING.match(line):
                 question["answer_line"], in_answer = index, True
+            elif line.startswith("#+"):
+                continue  # keyword lines such as the meeting assistant's #+notes: are metadata, not question text
             elif line.strip():
                 key = "answer" if in_answer else "body"
                 question[key] = f"{question[key]} {line.strip()}".strip()

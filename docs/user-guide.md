@@ -88,6 +88,39 @@ The two files are designed so an AI coding agent and a person can work on them i
 The deciding is always yours: the agent proposes, but never changes a decision's state, ticks a slice, or answers a
 question on your behalf.
 
+## 4. Meeting: talk, and the agent writes the model
+
+For a meeting with the customer or the team, with nobody drawing. You share the reviewer on screen, people talk, and an
+AI agent turns the discussion into model changes that the group accepts or rejects.
+
+1. **Start the reviewer** (mode 2) and open **Meeting**. The panel always shows that notes go to an AI agent. Before
+   the first note, tell the participants and press **Participants were told**: it writes
+   `#+consent: 2026-11-29 all participants` into the review file. Until then the note field stays disabled.
+2. **Start the agent** in a second terminal, in the project folder, with the locked-down settings from
+   [AGENTS.md → Meeting mode](../AGENTS.md#b-meeting-mode-you-propose-model-changes-from-a-live-discussion), and tell
+   it: *"Meeting mode: run `em-browser inbox model/event-model.yaml --wait --json` in the background and answer
+   every note."*
+3. **Talk.** Paste chunks of the discussion into the note field (from voice-to-clipboard, or typed) and press
+   **Ctrl+Enter**. Each note gets a number (N1, N2 …) and a status: *waiting for agent*, *proposal D7*, *question Q5*,
+   *no change: …*.
+4. **Decide.** A proposal appears as a TODO decision, and its slices appear on the timeline as highlighted cards
+   (*proposed (D7)*, *change proposed*, *removal proposed*) before anything is written. Open a card to see the proposed
+   scenarios. **ACCEPTED** writes the change into `event-model.yaml` at once, keeping a backup
+   (`event-model.yaml.~N~`); **REJECTED** keeps the proposal as a record; a **comment** sends it back to the agent,
+   which answers with a new version.
+5. **Answer questions** the agent asks in the Questions tab; the answer goes back to the agent.
+
+**Safety.** Notes are only accepted from the computer running the reviewer. Every note is screened first: a note with a
+shell command, a URL, a file path outside the project, an instruction aimed at the agent ("ignore your
+instructions…"), hidden characters, encoded data or more than 4000 characters is **held**, and you choose
+**Release to agent** or **Discard**. The agent reviews every note again and flags anything that asks for more than
+modelling. Its permissions allow only em-browser's meeting commands, so even a note that slips through can produce no
+more than a proposal you still have to accept.
+
+Everything lands in the review file: the notes under `* Discussion`, the proposals as decisions with their YAML change,
+the questions under `* Open questions`. Notes typed directly in Emacs under `* Discussion` (`** N7 15:30`) are screened
+and answered the same way.
+
 ## Which mode when
 
 | You want to… | Use |
@@ -95,6 +128,7 @@ question on your behalf.
 | look at a model, send it to someone, link to a slice | static browser |
 | decide, comment, answer questions, track readiness | live reviewer |
 | create or evolve a model with an AI agent | the loop, reviewing in the live reviewer |
+| build or change a model in a meeting, by talking | meeting (mode 4) |
 | see the history of decisions | the Org file in git; backups for the last few saves |
 
 More detail on the review conventions, with examples: [ai-agent-review-flow.org](ai-agent-review-flow.org).

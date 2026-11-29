@@ -59,6 +59,14 @@
 <div class="meta">{{ v.data.titles[s._chapter] }} · {{ v.L[s.type] or s.type }}{% if s.phase %} · {{ v.L.phase }} {{ s.phase }}{% endif %}</div>
 <h2>{{ sid }}</h2>
 <div class="meta">{{ v.task_link(s) }}{{ v.data.model }}{% if s._line %}:L{{ s._line }}{% endif %}</div>
+{% if s._proposal %}{% set p = s._proposal %}
+<div class="alert proposal-note {{ p.kind }}"><section>
+  {%- if p.kind == 'replaced' -%}
+  {{ v.L.proposal_replaced.replace('{d}', p.by).replace('{a}', ((s.gwt or [])|length + (s.gt or [])|length)|string).replace('{b}', ((p.after.gwt or [])|length + (p.after.gt or [])|length)|string) }}
+  {%- else -%}{{ v.L['proposal_' ~ p.kind].replace('{d}', p.by) }}{%- endif -%}
+  {% if v.editable %} <a href="#!review" data-on:click="$_reviewtab = 'decisions'">{{ p.by }}</a>{% endif %}
+</section></div>
+{% endif %}
 {% if s.screen %}<h3>{{ v.L.screen_h }}</h3>{{ pills([s.screen]) }} {{ pills(s.channels) }}{% endif %}
 {% if s.command %}<h3>{{ v.L.automation_h if s.type == 'automation' else v.L.external_h if s.type == 'translation' else v.L.command_h }}</h3>
   {{ pills([s.command]) }}{% if s.route %} <span class="meta">{{ s.route }}</span>{% endif %}{% endif %}
@@ -71,6 +79,11 @@
 {% for sc in s.gwt or [] %}{{ scenario(v, sc, 'gwt') }}{% endfor %}
 {% for sc in s.gt or [] %}{{ scenario(v, sc, 'gt') }}{% endfor %}
 {% if not n %}<span class="none">{{ v.L.none }}</span>{% endif %}
+{% if s._proposal and s._proposal.kind == 'replaced' %}{% set after = s._proposal.after %}
+<h3>{{ v.L.proposed_scenarios }} ({{ s._proposal.by }})</h3>
+{% for sc in after.gwt or [] %}{{ scenario(v, sc, 'gwt') }}{% endfor %}
+{% for sc in after.gt or [] %}{{ scenario(v, sc, 'gt') }}{% endfor %}
+{% endif %}
 {% elif kind == 'event' %}
 {% set node = c.node %}{% set ev = node.ref %}
 {% set prod = v.producers.get(ev, []) %}{% set read = v.readers.get(ev, []) %}

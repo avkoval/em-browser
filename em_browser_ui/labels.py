@@ -34,6 +34,16 @@ LABELS = {
         "note_feed": "Scenarios in which {a} reaches the read model {b}.",
         "note_trigger": "Screen {a} sends {b}; the command's fields are in When.",
         "note_show": "What {a} shows or hands over; the fields are in Then.",
+        "meeting": "Meeting", "notice": "Notes in this panel are processed by an AI agent.",
+        "consent": "Participants told", "consent_ask": "Before the first note: confirm that the participants know "
+        "their words go to an AI agent.", "participants": "who was told, e.g. all participants",
+        "consent_record": "Participants were told", "notes": "Notes", "add_note": "Add note",
+        "add_note_hint": "Ctrl+Enter", "note_placeholder": "Paste or type a chunk of the discussion",
+        "release": "Release to agent", "discard": "Discard",
+        "proposal_proposed": "{d} proposes this slice; it is not in the model yet.",
+        "proposal_replaced": "{d} proposes a change: {a} scenarios now, {b} proposed.",
+        "proposal_removal": "{d} proposes removing this slice.", "proposed_scenarios": "Proposed scenarios",
+        "proposal": "Proposal", "proposal_change": "Change",
     },
     "uk": {
         "prev": "попередній розділ", "next": "наступний розділ", "search": "Пошук: слайс, подія, команда, вимога … ( / )",
@@ -68,5 +78,15 @@ LABELS = {
         "note_feed": "Сценарії, у яких {a} потрапляє в модель читання {b}.",
         "note_trigger": "Екран {a} надсилає {b}; поля команди — у блоці When.",
         "note_show": "Що показує або передає {a}; поля — у блоці Then.",
+        "meeting": "Зустріч", "notice": "Нотатки в цій панелі обробляє ШІ-агент.",
+        "consent": "Учасників повідомлено", "consent_ask": "Перед першою нотаткою: підтвердьте, що учасники знають, "
+        "що їхні слова передаються ШІ-агенту.", "participants": "кого повідомлено, напр. усіх учасників",
+        "consent_record": "Учасників повідомлено", "notes": "Нотатки", "add_note": "Додати нотатку",
+        "add_note_hint": "Ctrl+Enter", "note_placeholder": "Вставте або введіть фрагмент обговорення",
+        "release": "Передати агенту", "discard": "Відхилити",
+        "proposal_proposed": "{d} пропонує цей слайс; у моделі його ще немає.",
+        "proposal_replaced": "{d} пропонує зміну: зараз сценаріїв {a}, запропоновано {b}.",
+        "proposal_removal": "{d} пропонує вилучити цей слайс.", "proposed_scenarios": "Запропоновані сценарії",
+        "proposal": "Пропозиція", "proposal_change": "Зміна",
     },
 }

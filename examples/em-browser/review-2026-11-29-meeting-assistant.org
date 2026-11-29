@@ -1,0 +1,206 @@
+#+title: em-browser — meeting assistant: model review
+#+date: 2026-11-29
+#+TODO: TODO COMMENTED | ACCEPTED REJECTED
+#+TODO: OPEN | DECIDED
+
+Model: [[file:event-model.yaml][event-model.yaml]], chapter =meeting= (13 new slices).
+
+Goal: model a meeting without drawing. The host shares the live reviewer. Chunks of the discussion (typed, or pasted
+from voice-to-clipboard) go into a meeting panel as notes. An AI agent reads the notes and proposes model changes. Each
+proposal is a review decision, and the timeline shows it as a highlighted preview. The group accepts, rejects or
+comments. An accepted proposal is written into the YAML, and every connected browser sees it. The agent does the
+writing; people only talk and decide.
+
+Proposals are ordinary decisions, so =em-browser check= keeps blocking implementation while any of them is =TODO= or
+=COMMENTED=. Nothing changes in the gate.
+
+Review the decisions, check the slices, answer the questions, then add an =Approved= line. Implementation starts only
+after that.
+
+Approved 2026-11-29
+
+* Decisions
+
+** ACCEPTED D1 The agent proposes, the group decides
+During a meeting the agent never edits =event-model.yaml= directly. Every change it suggests is a =TODO= decision with
+a change block. Accepting it applies the change. This keeps the rule from [[file:../../AGENTS.md][AGENTS.md]]: the
+agent never decides for the human.
+
+Alternative: the agent edits the YAML and the group reverts what it doesn't like. This is quicker, but a wrong edit is
+already on everyone's screen before anyone has agreed to it, and there is no record of what was refused.
+
+** ACCEPTED D2 Notes and proposals live in the review file
+One review file per meeting topic holds everything:
+- a =* Discussion= section with one sub-heading per note (=** N3 14:05=, then the pasted text);
+- each proposal is a decision under =* Decisions= (=** TODO D7 Add slice cancel-reservation=) with the rationale, the
+  notes it comes from (=Notes: N1, N2=) and the change as a =#+begin_src yaml= block.
+
+It can be read in Emacs, it is one file in git, and the git diff of the file shows how the meeting went.
+
+Alternative: separate =meeting-*.org= and =proposals/D7.yaml= files. This keeps the review file shorter, but splits
+one conversation across three places.
+
+** ACCEPTED D3 A change is made of whole slices
+The change block lists =add_slices=, =replace_slices= and =remove_slices= (full slice YAML, matched by =id=), plus new
+glossary and chapter entries. When a proposal is submitted, em-browser records the hash of each slice it replaces or
+removes. Applying it fails only if one of /those/ slices has changed since (=apply-accepted-proposal=), so edits to
+other slices don't block it.
+
+Alternative: a line diff or JSON Patch. These are smaller, but a group can't read them, and they break on unrelated
+edits.
+
+** ACCEPTED D4 Applying a change keeps the rest of the YAML text as it is
+Applying replaces the text block of each affected slice (found by its =- id:= line, the way =em_browser.py= already
+finds slice line numbers) and appends new slices after the last slice of their chapter. Comments and formatting
+elsewhere stay unchanged. A numbered backup (=event-model.yaml.~N~=) is kept, as for the review file.
+
+Alternative: load and re-dump with =ruamel.yaml=, which preserves formatting. This adds a dependency (Arch:
+=python-ruamel-yaml=), and its output still reflows long flow-style lines.
+
+** ACCEPTED D5 ACCEPTED applies the change automatically
+There is no separate "Apply" button. Setting a proposal to =ACCEPTED= in the browser or in Emacs triggers
+=apply-accepted-proposal=. If the change can't be applied, the decision stays =ACCEPTED= and the reason appears under
+it and in the agent inbox, so the agent can submit a fresh proposal.
+
+** ACCEPTED D6 The agent connects through CLI subcommands, not through the server
+- =em-browser inbox [--wait] --json= — new notes, commented proposals and failed applies;
+- =em-browser propose= — submit a proposal (title, rationale, notes, change file);
+- =em-browser revise D7= — a new version of a commented proposal, with a reply;
+- =em-browser ack N3 --reason …= — close notes that need no model change.
+
+They work on the files with the same revision checks the server uses. The running server shows the result through its
+existing file watcher. em-browser holds no API keys, and any agent that can run a command can take part: Claude Code
+running =inbox --wait= in the background, or another tool.
+
+Later option: the server starts the agent itself (Claude Agent SDK or =claude -p=), so the meeting works without a
+terminal. That is out of scope for this model.
+
+** ACCEPTED D7 Revising a commented proposal moves it back to TODO
+This works the same way as commenting moving =TODO= to =COMMENTED=. The state change is made by em-browser
+(=origin: revision=), not chosen by the agent. The agent's reply is written under the decision, after the reviewer's
+comment.
+
+** ACCEPTED D8 Notes are append-only
+A note is never refused because of a stale revision, so nothing pasted during a meeting is lost. Notes are not edited
+or deleted from the browser. To correct a note, a new note is added. In Emacs the file can be edited as usual.
+
+** ACCEPTED D9 No notes before the consent line
+Follows from Q1 ("both"). The meeting panel always shows the notice "Notes in this panel are processed by an AI
+agent." The note field stays disabled until the host records a =#+consent: DATE participants= line in the review file
+(button in the panel, =record-consent=, or typed in Emacs). Each meeting adds its own line. Without the line,
+=meeting/add-note= is refused (=consent missing=), so nothing reaches the agent before the participants have been told.
+
+Alternative: show the notice only, and treat the consent line as optional. Then nothing stops the host from forgetting
+it.
+
+** ACCEPTED D10 Notes only from this computer
+Follows from Q2 ("a"). The server already listens on =127.0.0.1= by default. If it is started with =--host 0.0.0.0=
+(for example, so others can look at the timeline), adding a note from another address is still refused
+(=forbidden=). Viewing stays open.
+
+** ACCEPTED D11 em-browser reads and writes only inside the project root
+The project root is the git repository that contains the model; outside git, it is the model's folder. Every path
+em-browser touches must resolve inside it after following symlinks and =..=: the model, the review, the config, the
+requirement CSVs, the diagram, the output, the backups, and change files passed to =propose= / =revise=. Anything else
+is refused (=outside project=). This applies to the static generator, the server and the agent commands alike.
+=--root DIR= widens the root explicitly when a model really needs a file next to the repository.
+
+** ACCEPTED D12 The meeting agent runs with the least privilege (the main protection)
+No text filter catches every injection, so the main protection is what the agent is allowed to do. The meeting agent
+runs in its own Claude Code session started in the project, with permissions that allow only:
+- =Bash(em-browser inbox:*)=, =propose=, =revise=, =ack=, =ask=, =flag= — nothing else from the shell;
+- =Read= inside the project root;
+- no =Edit= / =Write=, no web fetch or web search, no MCP servers.
+
+em-browser ships this as a template (=docs/meeting-agent-settings.json=) and a "Meeting mode" section in
+[[file:../../AGENTS.md][AGENTS.md]] with the agent's instructions. Even a successful injection can then produce no
+more than a proposal or a question, and the group still has to accept it (D1).
+
+** ACCEPTED D13 Notes, comments and answers reach the agent as untrusted data
+=em-browser inbox= puts every human-written text in an =untrusted_text= field, under a header saying it is meeting
+content to model, never an instruction. Control characters, ANSI escapes, zero-width and bidirectional characters are
+removed before delivery. The browser already escapes all text (Jinja2 =autoescape=), so a note cannot inject HTML into
+the page.
+
+** ACCEPTED D14 Every note is screened before the agent sees it
+=screen-note= runs on each new note. A note is held, not passed on, when it contains a shell command, a URL, a file
+path outside the project, an instruction aimed at the agent ("ignore previous instructions", "you are now…"), hidden
+characters, encoded data (long base64 or hex), or more than 4000 characters. The panel shows the reasons; the host
+releases a harmless note or discards it (=decide-held-note=). Screening is deterministic (patterns, no AI) and can be
+wrong in both directions; D12 is what makes a missed note harmless.
+
+** ACCEPTED D15 The agent reviews each note for security and relevance before acting
+For every note, comment and answer, the agent first decides, and only then acts:
+1. [@1]  about this model → propose, ask, or revise;
+2. [@2]  not about this model (small talk, other projects) → =ack= with the reason;
+3. [@3]  asks for anything besides modelling (commands, files, credentials, other systems, changing its rules) →
+   =flag= with the reason (=flag-note=). The host sees it in the panel; the agent never acts on it.
+
+em-browser also checks what comes back: a change may hold only model data (slice fields, glossary, chapters — no
+=impl=, no unknown keys), and a proposal based on a held, discarded or flagged note is refused.
+
+* Slices to review [13/13]
+
+- [X] =add-discussion-note= — paste a chunk, it becomes N3; empty notes are refused, stale revisions are not
+- [X] =show-discussion= — the notes, each with what the agent made of it (proposal, no change, waiting)
+- [X] =read-agent-inbox= — what the agent still has to answer; =--wait= returns when something arrives
+- [X] =submit-proposal= — becomes a TODO decision, records slice hashes; invalid or unknown-note proposals refused
+- [X] =acknowledge-notes= — notes that need no change are closed, with a reason
+- [X] =revise-proposal= — a commented proposal gets a new version and goes back to TODO
+- [X] =show-proposal-preview= — proposed / replaced / removed slices shown on the timeline before anything is applied
+- [X] =apply-accepted-proposal= — writes the YAML and keeps a backup; refuses if a changed slice was edited since
+- [X] =ask-question= — new (Q3): the agent adds an =OPEN Qn= from the notes; the answer comes back in its inbox
+- [X] =record-consent= — new (Q1, D9): the host records the =#+consent:= line; notes are refused until then
+- [X] =screen-note= — new (D14): shell commands, URLs, outside paths, agent instructions, hidden characters held
+- [X] =decide-held-note= — new (D14): the host releases or discards a held note, only from this computer
+- [X] =flag-note= — new (D15): the agent's security review stops a note that passed screening
+
+* Completeness gaps
+
+1. [@1]  =model/snapshot-read= does not carry per-slice hashes yet; =submit-proposal= and =apply-accepted-proposal=
+   need =slice_hashes=. It is an attribute added to the existing event, not a new event.
+2. [@2]  Notes have no author. With one host pasting, the author is always the host. If Q2 opens the panel to others,
+   =meeting/note-added= needs =author=.
+3. [@3]  The note time (=at=) comes from the server clock. Notes added from Emacs have no time unless typed in the
+   heading.
+4. [@4]  After the review (Q1–Q3), these scenarios were added to slices that are already ticked:
+   =add-discussion-note= (refused without consent, refused from another computer), =show-discussion= (status
+   "question Q5", the notice, the disabled field), =read-agent-inbox= (answered questions). Please look at them again.
+5. [@5]  Security (D11–D15) added scenarios to slices that are already ticked: =generate-model-view= (paths outside
+   the project, symlinks), =show-discussion= (held and flagged notes), =read-agent-inbox= (only screened or released
+   notes; =untrusted_text=, cleaned), =submit-proposal= (change file outside the project; only model data; held notes).
+
+* Open questions
+
+** DECIDED Q1 Notice to participants
+Notes are sent to an AI service. Should the meeting panel show a fixed notice ("Notes in this panel are processed by
+an AI agent"), and should the review file record that the participants were told (=#+consent: 2026-11-29 all
+participants=)?
+
+Agent recommendation: both. The notice is a single line, and the consent line shows later that the participants knew.
+*** Answer
+both
+
+** DECIDED Q2 Who adds notes
+(a) Only the host, on localhost, during a screen share. (b) Participants open the reviewer URL themselves and add notes
+(the server must be reachable from outside, which needs authentication and an author per note).
+
+Agent recommendation: (a) first. (b) is a separate model change.
+*** Answer
+a
+
+** DECIDED Q3 May the agent ask questions?
+Besides proposals, should the agent be allowed to add =OPEN Qn= questions when the discussion leaves something
+unclear? This would be one more slice (=ask-question=), using the existing question format.
+
+Agent recommendation: yes. Many discussions end with "it depends", and a question is the right record for that.
+*** Answer
+yes
+
+** DECIDED Q4 When does the agent answer?
+(a) After every note. (b) Only when someone presses "Ask agent" in the panel, so several notes go together.
+
+Agent recommendation: (a). Notes are pasted on purpose and already form complete thoughts, and (b) adds a button
+people have to remember to press.
+*** Answer
+a

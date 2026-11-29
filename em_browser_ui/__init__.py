@@ -217,7 +217,8 @@ class View:
             comment = ""
             if lines and lines[0].startswith(WEB_COMMENT):
                 comment, lines = lines[0][len(WEB_COMMENT):].strip(), lines[1:]
-            decisions.append({**d, "comment": comment, "text": "\n".join(lines).strip()})
+            text, change = proposal_text(lines)
+            decisions.append({**d, "comment": comment, "text": text, "change": change})
         checks = [{**item, "href": self.slice_href(item["id"]) if item.get("known") and item["id"] in self.slices else ""}
                   for item in self.review.get("slice_checks") or []]
         return {**self.review, "decisions": decisions, "slice_checks": checks}
@@ -261,6 +262,25 @@ class View:
         return rows
 
 
+def proposal_text(lines: list[str]) -> tuple[str, str]:
+    """A decision body without the meeting assistant's keyword lines; its YAML change block separately."""
+    text, change, in_src = [], [], False
+    for line in lines:
+        if re.match(r"^#\+begin_src\s+yaml\b", line, re.IGNORECASE):
+            in_src = True
+        elif in_src and re.match(r"^#\+end_src\b", line, re.IGNORECASE):
+            in_src = False
+        elif in_src:
+            change.append(re.sub(r"^(\s*),", r"\1", line) if re.match(r"^\s*,", line) else line)
+        elif re.match(r"^#\+(proposal|slice-hash|applied|apply-failed|superseded-by):", line):
+            label = line[2:].split(":", 1)
+            if label[0] in ("applied", "apply-failed", "superseded-by"):
+                text.append(f"{label[0]}: {label[1].strip()}")
+        else:
+            text.append(re.sub(r"^(\s*),", r"\1", line) if re.match(r"^\s*,[*#a-zA-Z+-]", line) else line)
+    return "\n".join(text).strip(), "\n".join(change).strip()
+
+
 def mentions(scenario: dict, event: str) -> bool:
     then = scenario.get("then")
     items = list(scenario.get("given") or []) + (then if isinstance(then, list) else [])
@@ -273,10 +293,11 @@ def bundle(name: str) -> Markup:
 
 
 def render_page(data: dict, review: dict | None, *, lang: str, editable: bool = False, stream_url: str = "",
-                review_panel: str = "") -> str:
+                review_panel: str = "", meeting: dict | None = None) -> str:
     view = View(data, review, editable=editable, lang=lang)
     return env.get_template("page.html").render(v=view, L=view.L, d=data, review=review, editable=editable,
                                                 stream_url=stream_url, review_panel=Markup(review_panel),
+                                                meeting=meeting,
                                                 css=bundle("page.css"), basecoat=bundle("basecoat.css"),
                                                 datastar=bundle("datastar.js"))
 
@@ -304,3 +325,17 @@ def render_review_body(data: dict, review: dict, *, lang: str, editable: bool = 
     view = View(data, review, editable=editable, lang=lang)
     body = env.get_template("review.html").module.panel_body(view.L, view.review_view(), editable, data.get("diagram"))
     return f'<div id="review-panel-body">{body}</div>'
+
+
+def render_meeting_body(meeting: dict, *, lang: str) -> str:
+    """The meeting panel's content (``#meeting-panel-body``): notice, consent, notes. Patched after every change."""
+    L = LABELS.get(lang, LABELS["en"])
+    return f'<div id="meeting-panel-body">{env.get_template("meeting.html").module.body(L, meeting)}</div>'
+
+
+def render_note_form(meeting: dict, *, lang: str) -> str:
+    """A fresh note form, empty and focused after a note was added, enabled once consent is recorded.
+
+    Sent with mode "replace": a morph would keep the text the browser already has in the textarea.
+    """
+    return str(env.get_template("meeting.html").module.note_form(LABELS.get(lang, LABELS["en"]), meeting, True))

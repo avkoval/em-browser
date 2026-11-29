@@ -83,6 +83,8 @@ class CheckCommand(unittest.TestCase):
         import io
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
+        # The review must be inside the model's project (review 2026-11-29 D11), so both go into one folder.
+        model = Path(shutil.copy(model, directory.name))
         args = [str(model), "--json"]
         if review_text is not None:
             review = Path(directory.name) / "review.org"

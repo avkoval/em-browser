@@ -24,7 +24,7 @@
   {% endfor %}
   </g>
   {% for n in t.nodes %}
-  <a href="#{{ chapter.id }}/{{ n.id }}" class="card {{ n.kind }}{{ ' ghost' if n.ghost }}" data-id="{{ n.id }}"
+  <a href="#{{ chapter.id }}/{{ n.id }}" class="card {{ n.kind }}{{ ' ghost' if n.ghost }}{{ ' proposal-' ~ n.mark if n.mark }}" data-id="{{ n.id }}"
      transform="translate({{ n.x }},{{ n.y }})"
      data-class:sel='$target == {{ n.id|js }}'
      data-class:dim='$target && !{{ n.keep|js }}.includes($target)'

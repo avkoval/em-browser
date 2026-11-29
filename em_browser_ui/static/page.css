@@ -42,6 +42,11 @@ svg text { fill: var(--foreground); pointer-events: none; }
 .card.translation rect { fill: var(--ext); } .card.read-model rect { fill: var(--rm); }
 .card.event rect { fill: var(--ev); }
 .card.ghost rect { fill: var(--lane); stroke: var(--ev); stroke-width: 2; stroke-dasharray: 6 4; }
+/* meeting assistant: slices an open proposal adds, changes or removes */
+.card.proposal-proposed rect { stroke: var(--primary); stroke-width: 3; stroke-dasharray: 9 5; }
+.card.proposal-replaced rect { stroke: var(--primary); stroke-width: 3; }
+.card.proposal-removal { opacity: .5; } .card.proposal-removal rect { stroke: var(--hi); stroke-width: 2.5; stroke-dasharray: 3 3; }
+.card[class*=proposal-] .sub { fill: var(--primary); font-weight: 600; }
 .card .label { font-size: 12.5px; font-weight: 600; }
 .card .sub { font-size: 11px; fill: var(--muted-foreground); }
 .card.sel rect, .card.hi rect { stroke: var(--hi); stroke-width: 3; }
@@ -138,3 +143,20 @@ svg text { fill: var(--foreground); pointer-events: none; }
 .review-body { white-space: pre-wrap; color: var(--muted-foreground); font-size: 12.5px; margin-top: 4px; }
 @media (max-width: 800px) { main, main.nopanel { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
   #side { max-height: 45vh; border-left: 0; border-top: 1px solid var(--border); } header input { width: 100%; } }
+
+/* meeting panel */
+#meeting-error:empty { display: none; }
+.meeting-note-form { display: grid; gap: 6px; grid-template-columns: auto 1fr; align-items: center; margin: 8px 0 12px; }
+.meeting-note-form textarea { grid-column: 1 / -1; font-size: 13px; resize: vertical; }
+.meeting-consent { display: grid; gap: 6px; margin: 6px 0; }
+.meeting-note { border: 1px solid var(--border); border-left: 4px solid var(--muted-foreground); border-radius: 7px;
+  padding: 7px 10px; margin: 6px 0; }
+.meeting-note.proposal, .meeting-note.proposals, .meeting-note.question { border-left-color: var(--ok); }
+.meeting-note.held, .meeting-note.flagged { border-left-color: var(--hi); }
+.meeting-note.discarded { opacity: .55; }
+.meeting-note.waiting, .meeting-note.screening { border-left-color: var(--warn); }
+.meeting-actions { display: flex; gap: 6px; margin-top: 6px; }
+.proposal-note.replaced, .proposal-note.proposed { border-left: 4px solid var(--primary); }
+.proposal-note.removal { border-left: 4px solid var(--hi); }
+.review-change { margin-top: 6px; } .review-change pre { font-size: 11.5px; overflow: auto; background: var(--muted);
+  padding: 6px 8px; border-radius: 5px; }

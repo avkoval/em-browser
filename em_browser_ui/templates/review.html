@@ -45,6 +45,7 @@
   {% if not editable %}<span class="review-state">{{ d.state }}</span>{% endif %}
   <b>{{ d.id }} {{ d.title }}</b>
   {% if d.text %}<div class="review-body">{{ d.text }}</div>{% endif %}
+  {% if d.change %}<details class="review-change"><summary class="meta">{{ L.proposal_change }}</summary><pre>{{ d.change }}</pre></details>{% endif %}
   {% if editable %}
   <div class="review-controls">
     <form data-indicator:_saving>{{ sha() }}

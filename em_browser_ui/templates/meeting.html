@@ -1,0 +1,51 @@
+{#- Meeting panel (review server only): notice, consent, the note field and the notes with what became of them. -#}
+{#- Every form posts to the server, which answers with fragment patches; notes only from this computer (D10). -#}
+{% macro note_form(L, m, focus=False) %}
+<form id="meeting-note-form" class="meeting-note-form" data-on:submit__prevent="@post('/api/meeting/note', {contentType: 'form'})">
+  <textarea class="textarea" name="text" rows="5" placeholder="{{ L.note_placeholder }}"{{ ' disabled' if not m.note_input }}
+    data-on:keydown="evt.ctrlKey && evt.key == 'Enter' && (evt.preventDefault(), el.form.requestSubmit())"
+    {%- if focus %} data-init="el.focus()"{% endif %}></textarea>
+  <button type="submit" class="btn" data-size="sm"{{ ' disabled' if not m.note_input }}>{{ L.add_note }}</button>
+  <span class="meta">{{ L.add_note_hint }}</span>
+</form>
+{% endmacro %}
+
+{% macro held_action(L, n, action, label, variant) %}
+<form data-on:submit__prevent="@post('/api/meeting/held', {contentType: 'form'})">
+  <input type="hidden" name="note" value="{{ n.note }}"><input type="hidden" name="action" value="{{ action }}">
+  <button type="submit" class="btn" data-variant="{{ variant }}" data-size="xs">{{ label }}</button>
+</form>
+{% endmacro %}
+
+{% macro body(L, m) %}
+<div class="alert meeting-notice"><section>{{ L.notice }}</section></div>
+{% if m.consent %}
+<div class="meta">{{ L.consent }}: {{ m.consent }}</div>
+{% else %}
+<form class="meeting-consent" data-on:submit__prevent="@post('/api/meeting/consent', {contentType: 'form'})">
+  <div class="meta">{{ L.consent_ask }}</div>
+  <input class="input" name="participants" placeholder="{{ L.participants }}" autocomplete="off">
+  <button type="submit" class="btn" data-size="sm">{{ L.consent_record }}</button>
+</form>
+{% endif %}
+<div id="meeting-error" role="alert"></div>
+<h3>{{ L.notes }} ({{ m.notes|length }})</h3>
+{% for n in m.notes|reverse %}
+{% set kind = n.status.split(':')[0].split(' ')[0] %}
+<div class="meeting-note {{ kind }}" id="note-{{ n.note }}">
+  <b>{{ n.note }}</b> <span class="meta">{{ n.time }} · {{ n.status }}</span>
+  <div class="review-body">{{ n.text }}</div>
+  {% if n.actions %}<div class="meeting-actions">{{ held_action(L, n, 'release', L.release, 'outline') }}{{ held_action(L, n, 'discard', L.discard, 'destructive') }}</div>{% endif %}
+</div>
+{% else %}<span class="none">—</span>
+{% endfor %}
+{% endmacro %}
+
+{% macro panel(L, m) %}
+<div id="meeting-panel" data-show="$_meetingopen && !$target">
+  <h2>{{ L.meeting }}</h2>
+  {{ note_form(L, m) }}
+  <div id="meeting-panel-body">{{ body(L, m) }}</div>
+  <div class="actions"><button type="button" class="btn" data-variant="outline" data-size="sm" data-on:click="$_meetingopen = false">{{ L.close }}</button></div>
+</div>
+{% endmacro %}

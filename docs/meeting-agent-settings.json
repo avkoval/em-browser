@@ -1,0 +1,21 @@
+{
+  "permissions": {
+    "defaultMode": "dontAsk",
+    "allow": [
+      "Bash(em-browser inbox *)",
+      "Bash(em-browser propose *)",
+      "Bash(em-browser revise *)",
+      "Bash(em-browser ack *)",
+      "Bash(em-browser ask *)",
+      "Bash(em-browser flag *)"
+    ],
+    "deny": [
+      "Edit",
+      "Write",
+      "NotebookEdit",
+      "WebFetch",
+      "WebSearch",
+      "mcp__*"
+    ]
+  }
+}

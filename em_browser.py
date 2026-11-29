@@ -31,6 +31,7 @@ except ImportError:
     sys.exit("em-browser needs PyYAML (Arch: pacman -S python-yaml; elsewhere: pip install pyyaml)")
 
 __version__ = "0.1.0"
+ROOT_HELP = "project root: em-browser reads and writes only inside it (default: the model's git repository)"
 
 
 class Loader(yaml.SafeLoader):
@@ -48,21 +49,48 @@ STRINGS = {   # labels used by the generator; the page's own labels are in em_br
     "en": {"lanes": ["Screens", "Commands / automations", "Read models", "Events"],
            "state-change": "command", "automation": "automation", "translation": "external",
            "read-model": "read model", "event": "event", "from": "from {chapter}", "later": "event (later in chapter)",
-           "default-chapter": "Model"},
+           "default-chapter": "Model", "proposal-proposed": "proposed ({d})",
+           "proposal-replaced": "change proposed ({d})", "proposal-removal": "removal proposed ({d})"},
     "uk": {"lanes": ["Екрани", "Команди / автоматизації", "Моделі читання", "Події"],
            "state-change": "команда", "automation": "автоматизація", "translation": "зовнішнє",
            "read-model": "модель читання", "event": "подія", "from": "з розділу {chapter}",
-           "later": "подія (пізніше в розділі)", "default-chapter": "Модель"},
+           "later": "подія (пізніше в розділі)", "default-chapter": "Модель",
+           "proposal-proposed": "пропозиція ({d})", "proposal-replaced": "пропонується зміна ({d})",
+           "proposal-removal": "пропонується вилучення ({d})"},
 }
 
 
-def load_config(model_path, config_path):
+class OutsideProject(ValueError):
+    """A path resolves outside the project root (review 2026-11-29 D11)."""
+
+
+def project_root(model_path, override=None):
+    """The git repository that contains the model, else the model's folder; ``--root`` replaces it explicitly."""
+    if override:
+        return pathlib.Path(override).expanduser().resolve()
+    folder = pathlib.Path(model_path).resolve().parent
+    return next((d for d in (folder, *folder.parents) if (d / ".git").exists()), folder)
+
+
+def confine(path, root):
+    """The resolved path (symlinks and ``..`` followed), or OutsideProject when it is not inside ``root``."""
+    resolved = pathlib.Path(path).expanduser().resolve()
+    if root is not None and not resolved.is_relative_to(root):
+        raise OutsideProject(f"outside project: {path} (project root {root})")
+    return resolved
+
+
+def load_config(model_path, config_path, root=None):
+    """The config and its base folder. ``cfg["_root"]`` is the project root every other path is confined to."""
+    root = pathlib.Path(root) if root else project_root(model_path)
+    confine(model_path, root)
     path = pathlib.Path(config_path) if config_path else model_path.parent / "em-browser.yaml"
     if not path.exists():
         if config_path:
             sys.exit(f"config not found: {path}")
-        return {}, model_path.parent
-    return yaml.load(path.read_text(), Loader) or {}, path.parent
+        return {"_root": root}, model_path.parent
+    confine(path, root)
+    return {**(yaml.load(path.read_text(), Loader) or {}), "_root": root}, path.parent
 
 
 def chapter_titles(model, cfg):
@@ -83,7 +111,7 @@ def load_requirements(cfg, base):
     cols = {"code": "code", "text": "text", **(cfg.get("requirement_columns") or {})}
     reqs = {}
     for p in cfg.get("requirements") or []:
-        path = (base / p).expanduser()
+        path = confine(base / pathlib.Path(p).expanduser(), cfg.get("_root"))
         with open(path, newline="") as f:
             for r in csv.DictReader(f):
                 if r.get(cols["code"]):
@@ -217,9 +245,15 @@ def layout(chapter, title_of, slices, producer_chapter, S):
         lane_y.append(lane_y[-1] + h + 8)
     nodes, edges, produced = [], [], {}
 
+    marks = {s["id"]: s["_proposal"] for s in cs if s.get("_proposal")}
+
     def node(nid, kind, x, y, label, sub, sl, ref=None, ghost=False):
+        mark = marks.get(sl)
+        if mark and not ghost:     # a card of a slice an open proposal adds, changes or removes (meeting assistant)
+            sub = S[f"proposal-{mark['kind']}"].format(d=mark["by"])
         nodes.append({"id": nid, "kind": kind, "x": x, "y": y, "w": CW, "h": CH, "label": str(label), "sub": sub,
-                      "slice": sl, "ref": ref or str(label), "ghost": ghost})
+                      "slice": sl, "ref": ref or str(label), "ghost": ghost,
+                      "mark": mark["kind"] if mark and not ghost else None})
 
     for i, s in enumerate(cs):
         cx, sid, kind = LEFT + i * COL, s["id"], s.get("type", "state-change")
@@ -260,7 +294,32 @@ def layout(chapter, title_of, slices, producer_chapter, S):
             "edges": edges, "lanes": lanes, "width": LEFT + len(cs) * COL + 20, "height": lane_y[-1] + lane_h[-1] + 20}
 
 
-def build_model_data(model_path, cfg, base, lang, *, source=None):
+def with_proposals(slices, proposals):
+    """The slices as the open proposals of a meeting would leave them, marked, for the timeline preview.
+
+    An added slice is inserted after the last slice of its chapter; a replaced slice keeps its current content and
+    carries the proposed one in ``_proposal.after``; a removed slice stays, marked for removal.
+    """
+    slices = [dict(s) for s in slices]
+    for proposal in proposals or []:
+        by, change = proposal["decision"], proposal["change"]
+        by_id = {s.get("id"): s for s in slices}
+        for new in change.get("replace_slices") or []:
+            if new["id"] in by_id:
+                by_id[new["id"]]["_proposal"] = {"by": by, "kind": "replaced", "after": new}
+        for sid in change.get("remove_slices") or []:
+            if sid in by_id:
+                by_id[sid]["_proposal"] = {"by": by, "kind": "removal"}
+        for new in change.get("add_slices") or []:
+            if new["id"] in by_id:
+                continue
+            same = [i for i, s in enumerate(slices) if s.get("chapter") == new.get("chapter")]
+            at = same[-1] + 1 if same else len(slices)
+            slices.insert(at, {**new, "_proposal": {"by": by, "kind": "proposed"}})
+    return slices
+
+
+def build_model_data(model_path, cfg, base, lang, *, source=None, proposals=None):
     if source is None:
         source = model_path.read_bytes()
     text = source.decode()
@@ -268,6 +327,8 @@ def build_model_data(model_path, cfg, base, lang, *, source=None):
     slices = model.get("slices") or []
     if not slices:
         raise ValueError(f"{model_path}: no slices")
+    if proposals:
+        slices = with_proposals(slices, proposals)
     S = STRINGS[lang]
     line_of = {m.group(1): text[:m.start()].count("\n") + 1
                for m in re.finditer(r"^\s*- id:\s*['\"]?([^\s'\"#]+)", text, re.MULTILINE)}
@@ -299,6 +360,20 @@ def build_model_data(model_path, cfg, base, lang, *, source=None):
     }
 
 
+def preview_proposals(model_path, cfg, base, lang, model_data, review_file):
+    """The model data with the review's open meeting proposals drawn in; unchanged when there are none."""
+    if review_file is None or not review_file.exists():
+        return model_data
+    import meeting
+    proposals = meeting.open_proposals(meeting.parse(review_file.read_text(encoding="utf-8")))
+    if not proposals:
+        return model_data
+    try:
+        return build_model_data(model_path, cfg, base, lang, proposals=proposals)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, yaml.YAMLError):
+        return model_data       # the model on disk does not load: keep showing the last good one
+
+
 def slice_review_statuses(slice_ids, review):
     if not review:
         return {}
@@ -324,11 +399,21 @@ def build(model_path, cfg, base, lang, review_path=None, diagram_path=None, revi
         model_data = build_model_data(model_path, cfg, base, lang)
     configured_review = review_path if review_path is not None else cfg.get("review")
     configured_diagram = diagram_path if diagram_path is not None else cfg.get("diagram")
-    review = load_review(resolve_path(configured_review, base), model_data["slices"]) if configured_review else None
-    diagram = diagram_info(resolve_path(configured_diagram, base)) if configured_diagram else None
+    root = cfg.get("_root")
+    review_file = confine(resolve_path(configured_review, base), root) if configured_review else None
+    model_data = preview_proposals(model_path, cfg, base, lang, model_data, review_file)
+    review = load_review(review_file, model_data["slices"]) if review_file else None
+    diagram = diagram_info(confine(resolve_path(configured_diagram, base), root)) if configured_diagram else None
     data = page_data(model_data, review, diagram)
     editable = review_editable and bool(review and review.get("exists"))
-    page = render_page(data, review, lang=lang, editable=editable,
+    meeting_view = None
+    if editable:            # the meeting panel needs the review server: notes are posted to it
+        import datetime
+
+        import meeting
+        meeting_view = meeting.discussion(meeting.parse(review_file.read_text(encoding="utf-8")),
+                                          datetime.date.today())
+    page = render_page(data, review, lang=lang, editable=editable, meeting=meeting_view,
                        stream_url=f"/api/review/stream?model_revision={data['modelRevision']}" if editable else "")
     return page, len(data["chapters"]), len(model_data["slices"])
 
@@ -339,6 +424,7 @@ def serve_review(argv):
     ap.add_argument("--review", help="Org review file to edit (or `review` in em-browser.yaml)")
     ap.add_argument("--diagram", help="diagram source or SVG path to show with the review")
     ap.add_argument("-c", "--config", help="config file (default: em-browser.yaml next to the model, if present)")
+    ap.add_argument("--root", help=ROOT_HELP)
     ap.add_argument("--lang", choices=sorted(STRINGS), help="page language (default: `lang` in the config, else en)")
     ap.add_argument("--host", default="127.0.0.1", help="bind address (default: 127.0.0.1)")
     ap.add_argument("--port", type=int, default=8765, help="bind port (default: 8765)")
@@ -347,13 +433,18 @@ def serve_review(argv):
     model_path = pathlib.Path(a.model).expanduser().resolve()
     if not model_path.exists():
         sys.exit(f"model not found: {model_path}")
-    cfg, base = load_config(model_path, a.config)
-    lang = a.lang or cfg.get("lang") or "en"
-    # CLI paths are relative to the current directory; em-browser.yaml paths to the model's directory.
-    review_path = cli_or_config_path(a.review, cfg.get("review"), base)
-    if review_path is None:
-        sys.exit("review server needs --review or `review` in em-browser.yaml")
-    diagram_path = cli_or_config_path(a.diagram, cfg.get("diagram"), base)
+    try:
+        cfg, base = load_config(model_path, a.config, a.root)
+        lang = a.lang or cfg.get("lang") or "en"
+        # CLI paths are relative to the current directory; em-browser.yaml paths to the model's directory.
+        review_path = cli_or_config_path(a.review, cfg.get("review"), base)
+        if review_path is None:
+            sys.exit("review server needs --review or `review` in em-browser.yaml")
+        review_path = confine(review_path, cfg["_root"])
+        diagram_path = cli_or_config_path(a.diagram, cfg.get("diagram"), base)
+        diagram_path = confine(diagram_path, cfg["_root"]) if diagram_path else None
+    except OutsideProject as exc:
+        sys.exit(str(exc))
     try:
         from review_server import ReviewServer, create_app
     except ImportError:
@@ -382,6 +473,7 @@ def check(argv):
     ap.add_argument("model", help="path to event-model.yaml")
     ap.add_argument("--review", help="Org review file (or `review` in em-browser.yaml)")
     ap.add_argument("-c", "--config", help="config file (default: em-browser.yaml next to the model, if present)")
+    ap.add_argument("--root", help=ROOT_HELP)
     ap.add_argument("--json", action="store_true", help="print the result as JSON")
     a = ap.parse_args(argv)
     model_path = pathlib.Path(a.model).expanduser().resolve()
@@ -389,8 +481,11 @@ def check(argv):
     try:
         if not model_path.exists():
             raise ValueError(f"model not found: {model_path}")
-        cfg, base = load_config(model_path, a.config)
+        cfg, base = load_config(model_path, a.config, a.root)
         data = build_model_data(model_path, cfg, base, "en")
+    except OutsideProject as exc:
+        result["error"] = str(exc)
+        return _report(result, a.json, 2)
     except (OSError, ValueError, TypeError, KeyError, AttributeError, yaml.YAMLError) as exc:
         result["error"] = f"model cannot be loaded: {exc}"
         return _report(result, a.json, 2)
@@ -399,7 +494,11 @@ def check(argv):
     if review_path is None:
         result["ok"] = True
         return _report(result, a.json, 0)
-    review = load_review(review_path, data["slices"])
+    try:
+        review = load_review(confine(review_path, cfg["_root"]), data["slices"])
+    except OutsideProject as exc:
+        result["error"] = str(exc)
+        return _report(result, a.json, 2)
     summary = review["summary"]
     result.update(review=str(review_path), status=review["status"], approved=review["approved"], summary=summary,
                   warnings=review["warnings"],
@@ -443,10 +542,14 @@ def main(argv=None):
         return serve_review(argv[1:])
     if argv and argv[0] == "check":
         sys.exit(check(argv[1:]))
+    if argv and argv[0] in ("inbox", "propose", "revise", "ack", "ask", "flag"):
+        import meeting
+        sys.exit(meeting.cli(argv))
     ap = argparse.ArgumentParser(prog="em-browser", description=__doc__.split("\n\n")[0])
     ap.add_argument("model", nargs="?", default="model/event-model.yaml", help="path to event-model.yaml")
     ap.add_argument("-o", "--output", help="HTML file to write (default: <model>.html next to the model, or `output` in the config)")
     ap.add_argument("-c", "--config", help="config file (default: em-browser.yaml next to the model, if present)")
+    ap.add_argument("--root", help=ROOT_HELP)
     ap.add_argument("--lang", choices=sorted(STRINGS), help="page language (default: `lang` in the config, else en)")
     ap.add_argument("--review", help="Org review file to show in the review gate panel")
     ap.add_argument("--diagram", help="diagram source or SVG path to show with the review")
@@ -456,15 +559,15 @@ def main(argv=None):
     model_path = pathlib.Path(a.model).expanduser().resolve()
     if not model_path.exists():
         sys.exit(f"model not found: {model_path}")
-    cfg, base = load_config(model_path, a.config)
-    lang = a.lang or cfg.get("lang") or "en"
     try:
+        cfg, base = load_config(model_path, a.config, a.root)
+        lang = a.lang or cfg.get("lang") or "en"
         page, n_ch, n_sl = build(model_path, cfg, base, lang, cli_or_config_path(a.review, None, base),
                                  cli_or_config_path(a.diagram, None, base))
+        out = confine(pathlib.Path(a.output).expanduser() if a.output else (
+            base / cfg["output"] if cfg.get("output") else model_path.with_suffix(".html")), cfg["_root"])
     except (ValueError, yaml.YAMLError) as exc:
         sys.exit(str(exc))
-    out = pathlib.Path(a.output).expanduser() if a.output else (
-        base / cfg["output"] if cfg.get("output") else model_path.with_suffix(".html"))
     out.write_text(page)
     print(f"{out}: {n_ch} chapters, {n_sl} slices")
     if a.open:
