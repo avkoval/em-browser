@@ -1,0 +1,242 @@
+#+title: em-browser — exchange with Event Modelers JSON: model review
+#+date: 2026-11-29
+#+TODO: TODO COMMENTED | ACCEPTED REJECTED
+#+TODO: OPEN | DECIDED
+
+Model: [[file:event-model.yaml][event-model.yaml]], chapter =exchange= (2 new slices).
+
+Goal: move models between our =event-model.yaml= and the JSON of Martin Dilger's tooling (EM-Studio,
+app.eventmodelers.ai, the build kits), so a model can be drawn there and reviewed here, or the other way round.
+
+Sources read on 2026-11-29:
+- the published schema, [[https://github.com/dilgerma/event-modeling-spec][dilgerma/event-modeling-spec]] (JSON Schema
+  draft-07, MIT per its README, last change 2026-09-12);
+- real exports: =config.json= and slice files of the demo model in Nebulit-GmbH/Eventmodelers-Build-Kits, and slice
+  files in dilgerma/understanding-eventsourcing-emmet and dilgerma/node-apps-with-eventsourcing-and-ralph-loop.
+
+What the real files show:
+1. [@1]  A whole model is ={"slices": [...]}= (=config.json=); the build kits also keep one =slice.json= per slice
+   folder plus an =index.json=.
+2. [@2]  The tool's own exports do not pass the published schema: they carry =chapter=, =codeGen=, =notes=,
+   =comments=, =screenLayouts= on slices and =lane=, =elementContext= on elements, and use =sliceType: UNDEFINED= for
+   unfinished slices. Only one of three sample files validates.
+3. [@3]  Specifications are mostly structural: steps list typed fields with empty examples; the behaviour is in the
+   specification title and comments; an error is a step titled =Error-Case=, its reason in a comment. In the demo model
+   of 16 slices there are no specifications at all; 4 of 64 fields have an example.
+4. [@4]  Element titles are words ("Item Added", "Submit Cart"); ids are UUIDs.
+
+Our YAML has the opposite emphasis: concrete scenario values, no declared types. Each direction therefore loses
+something; the section "What does not survive" lists it.
+
+Review the decisions, check the slices, answer the questions, then add an =Approved= line.
+
+Approved 2026-11-29
+
+* Decisions: the mapping
+
+** ACCEPTED D1 Export is strict, import is lenient
+=em-browser export= writes a file the published schema accepts (validated in the tests). =em-browser import= accepts
+the schema and the tool's real exports: unknown keys are ignored and listed as warnings, =UNDEFINED= slice types are
+derived from the elements (command and event → state-change, read model only → state-view, processor →
+automation).
+
+** ACCEPTED D2 Names: a human title on the element, our name in a tag
+Export: =loan/started= becomes an element titled "Loan Started" with the tag =em:loan/started=, so the model reads
+naturally in EM-Studio. Import: a tagged element keeps its tag's name, so our own exports come back unchanged; an
+untagged title becomes =<context>/<kebab title>=: "Item Added" in a slice whose element =aggregate= is =cart= becomes
+=cart/item-added=; with no aggregate (or ="default"=), the context is the model name.
+
+** ACCEPTED D3 Scenarios ↔ specifications
+- =gwt=: =given= events → =SPEC_EVENT= steps; =when= → one =SPEC_COMMAND= step; =then= events → =SPEC_EVENT= steps,
+  =then_error: conflict= → a =SPEC_ERROR= step titled =conflict=.
+- =gt=: =then= → one =SPEC_READMODEL= step; =params= → a specification comment =params: {…}=.
+- Every value in a message becomes a field with that value as =example=.
+Import does the reverse. A =SPEC_ERROR= titled =Error-Case= takes its reason from the first comment; empty field
+examples become the field type as a placeholder (=price: Decimal=), so the slice shows what still needs a concrete
+example.
+
+** ACCEPTED D4 Field types are inferred on export
+=l-1= → =String=, =2026-12-15= → =Date=, =21= → =Int=, =1.5= → =Double=, =true= → =Boolean=, a list → =cardinality:
+List=. A field gets the type of its first example. See D9 for declaring types instead.
+
+** ACCEPTED D5 Where our other keys go
+| Ours | Event Modelers JSON |
+|------+---------------------|
+| =chapter= (title) | slice =context=; also the non-schema =chapter= key, see Q1 |
+| =task= | =ticketNumber= |
+| =route= | command =apiEndpoint= |
+| =channels= | screen tags =channel:web= |
+| =req= | command / read-model tags =req:R-04= |
+| =model= | file name only |
+| =glossary= | not exported (no place in the schema) |
+Element ids are UUID v5 from the slice id, element kind and name, so they stay the same from one export to the next
+and diffs of exported files stay small.
+
+** ACCEPTED D6 Import writes a new YAML file; it never overwrites a model
+=em-browser import model.json -o model/event-model.yaml= refuses an existing output. Merging into an existing model is
+done through the meeting assistant instead: a later =--propose= option could turn the imported slices into one
+proposal (Q2).
+
+** ACCEPTED D7 Imported files are untrusted input
+The file comes from another tool or another company. Import is a pure data mapping: nothing in it is executed or
+fetched (=screenImages= URLs are not downloaded), sizes are limited (10 MB, 2 000 slices), names are normalised to
+kebab-case, and every slice is checked with the same rules as a meeting proposal (=impl= and unknown keys are not
+produced). Source and output must be inside the project root (D11 of the meeting review), see Q3.
+
+* Decisions: concepts the schema has and our format does not
+
+Each is a proposal for /our/ format, independent of the exchange itself. Accepting one means a later model change
+(with its own review); this chapter only maps it.
+
+** ACCEPTED D8 Slice status, assignee: not adopted
+=status= (Created, Planned, InProgress, Review, Done, Blocked, Informational) and =assignee= track work. In our flow,
+readiness lives in the review gate, implementation in the model check, people in the tracker (=task=). Export writes
+=status: Created=; import drops status and assignee with a warning.
+
+** ACCEPTED D9 Typed fields on messages: adopt later, as an optional =messages:= section
+The schema's strongest idea: commands, events and read models declare fields with a type, =optional=,
+=cardinality=, =idAttribute=, =subfields=. That makes the model a data contract and lets a generator write code. Ours
+only has example values. Proposal: an optional top-level section, checked against the scenarios by =em-browser check=:
+#+begin_src yaml
+messages:
+  loan/started: {loan: UUID, copy: String, member: String, due: Date}
+#+end_src
+Until then, export infers types (D4) and import drops declared types it cannot keep (it keeps them as placeholders,
+D3).
+
+** ACCEPTED D10 Personal data flags (=pii=): adopt together with D9
+
+Web review comment: yes but low importance for me
+A field marked =pii: true= says the event carries personal data. For systems under GDPR or the Ukrainian law on
+personal data protection this is the information needed to plan crypto-shredding or retention. It only makes sense on
+declared fields: =messages: {member/registered: {email: {type: String, pii: true}}}=.
+
+** ACCEPTED D11 Aggregates and the consistency boundary: an open question
+
+Web review comment: not sure
+=aggregate=, =aggregates=, =createsAggregate=, =aggregateDependencies= say which consistency boundary a command
+decides in. Our model has none: the boundary is decided in code (aggregate or dynamic consistency boundary). Import
+uses =aggregate= only for the name context (D2) and drops the rest; export leaves it empty. Whether our models should
+name boundaries is Q4.
+
+Agent follow-up (after Q4 = code): with boundaries staying in code, D11 changes nothing in our format. It only
+decides what import does with the tool's aggregate fields: use =aggregate= as the name context (=cart/item-added=,
+D2) and drop the rest with a warning; export leaves them out. If that is fine, D11 can be ACCEPTED; see Q6 if
+something about it is still unclear.
+
+** ACCEPTED D12 Actors and roles: adopt as optional =actor= on a slice
+=actors= (=name=, =authRequired=, =rolesRequired=) say who uses a screen. Government and enterprise systems are
+mostly about roles, so this is useful: =actor: {name: examiner, roles: [examiner]}= on state-change and state-view
+slices, shown on the screen card. Mapped both ways once adopted; until then imported actors become a warning.
+
+** REJECTED D13 Not adopted: storylines, screen images and layouts, tables, processors as separate elements
+
+Web review comment: actually it might be useful in several cases
+- =storylines= group elements into a user journey across slices; our chapters already group slices. Import ignores
+  them with a warning.
+- =screenImages=, =screenLayouts=: wireframes as pictures; em-browser has no images. Ignored (not downloaded, D7).
+- =tables=: the storage of a projection; an implementation detail, not modelled here.
+- =processors=: the tool draws the automation as its own element titled "automation"; ours is the automation slice
+  itself. Export writes one processor per automation slice, import reads the slice.
+- =context: INTERNAL / EXTERNAL= on elements maps to our translation slices (external input); =description= and
+  specification =comments= have no place in our YAML apart from =params= (D3) and errors.
+
+#+superseded-by: D14
+Agent follow-up after Q5 ("all"): D14 replaces this decision. If you agree, set D13 to REJECTED and decide D14; with
+D15 a rejection that names its replacement no longer blocks the gate.
+
+Agent follow-up: which of these are the useful cases? See Q5. Until it is answered, import keeps ignoring them, but
+lists each one it drops, so nothing is lost silently.
+
+** ACCEPTED D14 Keep storylines, screen images, tables and processors, as small optional keys
+Follows from Q5 ("all"); replaces D13. Four optional keys in our format, shown in the browser and mapped both ways:
+
+| Ours (new, optional) | Event Modelers JSON | Shown in em-browser |
+|----------------------+---------------------+---------------------|
+| top-level =storylines: [{id, title, slices: [borrow-copy, return-copy]}]= | =storylines= (elements of those slices) | a "Storylines" list on the index page; each opens its first slice |
+| =screen_image: https://…= on a slice with a screen | =screenImages: [{id, title, url}]= | a link on the screen card's panel; never downloaded or embedded |
+| =table: overdue_loans= on a state-view slice | =tables: [{id, title, fields}]= (fields from the =gt= examples) | a line in the read-model panel |
+| =processor: send-reminders= on an automation slice | the =processors= element's title | the automation card's label, instead of the slice id |
+
+Only =http(s)= image URLs are kept (D7). Meeting proposals may use the four keys too (they are model data).
+
+Alternative: keep them only inside the exchange (import → export) without showing them. Cheaper, but they would be
+invisible in reviews, which is where you said they are useful.
+
+** ACCEPTED D15 A rejected decision that names its replacement does not block the gate
+Today any REJECTED decision makes the review BLOCKED for good, and the rules forbid deleting it, so a decision replaced
+by a better one (D13 → D14) would block this review forever. Proposal: a line =#+superseded-by: D14= under a
+REJECTED decision says what replaced it. The gate then treats it as settled, provided D14 is a decision of the same
+review (otherwise BLOCKED, with a warning). A plain rejection still blocks: it says "not like this" without saying
+what to do instead. The review panel and =em-browser check= list the replacements (=D13 → D14=).
+
+The agent may write the =#+superseded-by:= line when it proposes the replacement, as here; the state stays the
+reviewer's.
+
+* What does not survive
+
+- Ours → theirs → ours: the glossary; chapter titles when the tool drops the =chapter= key; YAML comments. Everything
+  else comes back equal (tested on the library model and em-browser's own model).
+- Theirs → ours: declared field types and flags (until D9/D10), status and assignee (D8), aggregates (D11), actors
+  (until D12), screen layouts, table field types, element descriptions, specification comments other than an error
+  reason or =params=.
+
+* Slices to review [4/4]
+
+- [X] =export-eventmodelers-json= — schema-valid export: titles and name tags, inferred types, specifications, stable ids
+- [X] =import-eventmodelers-json= — lenient import of our exports and the tool's own; warnings; never overwrites
+- [X] =show-review-gate= — D15: a rejection replaced by another decision no longer blocks; a plain one still does
+- [X] =check-review-gate= — D15: the same for =em-browser check=, which lists the replacements
+
+* Open questions
+
+** DECIDED Q1 Export the non-schema =chapter= key?
+The tool's own exports carry =chapter= on every slice, but the published schema forbids it. (a) Strict schema only:
+chapter titles go into =context=, and a second em-browser model chapter split is lost in the tool. (b) Add =chapter=
+like the tool does (the file then fails the published schema). (c) Strict by default, =--with-chapters= for (b).
+
+Agent recommendation: (c).
+*** Answer
+c
+
+** DECIDED Q2 Import into an existing model as a proposal?
+Should =em-browser import --propose= turn the slices of an import into one proposal in the review file, so the group
+accepts them like any other change (meeting chapter)? It would be one more scenario on =import-eventmodelers-json=.
+
+Agent recommendation: yes, but in a second step, after the plain import works on real files.
+*** Answer
+yes
+
+** DECIDED Q3 Files downloaded outside the project
+An export from EM-Studio usually lands in =~/Downloads=, which D11 of the meeting review refuses. (a) Copy it into the
+project first (=model/inbox/=), keeping D11 strict. (b) Allow =import= to read any file the user names on the command
+line, since the user typed it (the agent cannot run =import= in meeting mode anyway).
+
+Agent recommendation: (a). One rule without exceptions is easier to trust.
+*** Answer
+a
+
+** DECIDED Q4 Should our models name consistency boundaries?
+The schema's aggregates (D11) raise the question for our own format: should a state-change slice say which stream or
+boundary it decides in (=boundary: loan=), or does that stay in code? The =event-model= skill's stream design step
+already talks about swimlanes per stream.
+*** Answer
+code
+
+** DECIDED Q5 Which of the D13 concepts are useful, and for what?
+You commented that some might be useful. For each, the cheapest way to keep it:
+- *storylines* (a user journey across slices): import them as a list per chapter, shown on the index page; export
+  chapters as storylines.
+- *screen images* (wireframes): keep the image URL on the screen card as a link; em-browser never downloads it.
+- *tables* (storage of a read model): a =table:= note on the state-view slice.
+- *processors* (automation as its own element): name the automation (=processor: send-reminders=) on automation
+  slices.
+Which of these, and is the use case modelling (talking with the customer) or code generation?
+*** Answer
+all
+
+** DECIDED Q6 Anything still unclear in D11?
+Your comment was "not sure". Is it the mapping itself (aggregate → name context), or whether dropping the rest loses
+something you need? If neither, set D11 to ACCEPTED.
+*** Answer
+none

@@ -572,6 +572,17 @@ def submit_proposal(review: str, model: str, *, title: str, rationale: str, base
                            "change": change_summary(parsed), "slice_hashes": hashes}]
 
 
+def propose_import(review: str, model: str, *, title: str, change: str, rationale: str) -> tuple[str, list[dict]]:
+    """An import (em-browser import --propose) as one TODO proposal; it comes from a file, not from notes."""
+    state = parse(review)
+    parsed = validate_change(change, model)
+    decision = _next(state["decisions"], "D")
+    block = _proposal_block(decision, one_line(title), 1, [], _touched_hashes(parsed, model), rationale, change)
+    lines = _append_to_section(_lines(review), "Decisions", block)
+    return _text(lines), [{"type": "proposal/submitted", "decision": decision, "state": "TODO",
+                           "title": one_line(title), "change": change_summary(parsed)}]
+
+
 def revise_proposal(review: str, model: str, decision: str, *, change: str, reply: str) -> tuple[str, list[dict]]:
     """revise-proposal: a COMMENTED proposal gets a new version and goes back to TODO (D7)."""
     state = parse(review)
@@ -637,7 +648,8 @@ def apply_accepted(review: str, model: str, *, today: datetime.date) -> tuple[st
 
 CHANGE_KEYS = {"add_slices", "replace_slices", "remove_slices", "glossary", "chapters"}
 SLICE_KEYS = {"id", "chapter", "type", "req", "requirements", "screen", "channels", "command", "route", "events",
-              "read_model", "gwt", "gt", "task", "phase"}
+              "read_model", "gwt", "gt", "task", "phase",
+              "screen_image", "table", "processor"}   # optional keys from the exchange review (D14)
 SLICE_TYPES = {"state-change", "state-view", "automation", "translation"}
 SLICE_ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
@@ -693,9 +705,11 @@ def _check_slice(s) -> None:
         raise MeetingError("invalid", "every slice needs a kebab-case id")
     if s.get("type") not in SLICE_TYPES:
         raise MeetingError("invalid", f"{s['id']}: type is one of {', '.join(sorted(SLICE_TYPES))}")
-    for key in ("chapter", "screen", "command", "read_model", "route", "task", "phase"):
+    for key in ("chapter", "screen", "command", "read_model", "route", "task", "phase", "table", "processor"):
         if key in s and not isinstance(s[key], (str, int)):
             raise MeetingError("invalid", f"{s['id']}: {key} is text")
+    if "screen_image" in s and not (isinstance(s["screen_image"], str) and re.match(r"https?://", s["screen_image"])):
+        raise MeetingError("invalid", f"{s['id']}: screen_image is an http(s) URL")
     for key in ("events", "channels", "req", "requirements"):
         if key in s and not (isinstance(s[key], list) and all(isinstance(x, str) for x in s[key])):
             raise MeetingError("invalid", f"{s['id']}: {key} is a list of names")

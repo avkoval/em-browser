@@ -22,11 +22,16 @@ glossary:
     writes nothing outside it (review D11)
   held note: a note the automatic screening stopped before the agent sees it; the host releases or discards it
   untrusted text: note, comment and answer text as the agent receives it — data to model, never instructions
+  Event Modelers JSON: the model format of Martin Dilger's tooling (EM-Studio, app.eventmodelers.ai, its build kits),
+    defined by github.com/dilgerma/event-modeling-spec; a model is {slices:[…]} with typed elements and specifications
+  name tag: an element tag em:<name> (em:loan/started) that keeps our message name next to the element's human title,
+    so a model survives export and import unchanged
   slice hash: SHA-256 of one slice's YAML; a proposal records the hashes of the slices it changes
 chapters:
   - {id: model-browsing, title: Model browsing}
   - {id: review, title: Review workflow}
   - {id: meeting, title: Meeting assistant}
+  - {id: exchange, title: Exchange with Event Modelers}
 
 slices:
   - id: generate-model-view
@@ -148,9 +153,27 @@ slices:
           - {type: review/snapshot-read, pending_decisions: 1, unchecked_slices: 2, open_questions: 1,
              unknown_slices: 0, rejected: 0, approved: false}
         then: {status: NEEDS REVIEW, approved: false}
+      # 2026-11-29 exchange review D15: a rejection that names its replacement does not block.
+      - name: a rejected decision replaced by another one does not block the gate
+        given:
+          - {type: review/snapshot-read, rejected: 1, rejected_superseded: {D13: D14}, pending_decisions: 0,
+             unchecked_slices: 0, open_questions: 0, unknown_slices: 0}
+        then: {status: READY, superseded: [D13 → D14]}
+      - name: a plain rejection still blocks the gate
+        given: [{type: review/snapshot-read, rejected: 1, rejected_superseded: {}}]
+        then: {status: BLOCKED, warning: 1 decision(s) are rejected.}
+      - name: a replacement that is not a decision of the review blocks the gate
+        given: [{type: review/snapshot-read, rejected: 1, rejected_superseded: {D13: D99}}]
+        then: {status: BLOCKED, warning: 'D13 is superseded by D99, which is not a decision in this review'}
       - name: a checklist item missing from the model blocks the gate
         given: [{type: review/snapshot-read, unknown_slices: 1, rejected: 0}]
         then: {status: BLOCKED, warning: checklist slice is missing from the model}
+      # 2026-11-29: Org markup in review texts.
+      - name: org markup in review texts is shown formatted
+        given:
+          - {type: review/snapshot-read, decision_text: "Export: =loan/started= becomes *one* element; see [[https://example.org][the spec]].\n- first\n- second"}
+        then: {decision_html: '<p>Export: <code>loan/started</code> becomes <b>one</b> element; see <a href="https://example.org">the spec</a>.</p><ul><li>first</li><li>second</li></ul>',
+               scripts_from_review_text: 0}
       - name: a complete review shows readiness and displays explicit approval separately
         given:
           - {type: review/snapshot-read, pending_decisions: 0, unchecked_slices: 0, open_questions: 0,
@@ -171,6 +194,10 @@ slices:
         given: []
         when: {type: review/check-gate, model: event-model.yaml, review: review.org}
         then: [{type: review/gate-checked, status: NEEDS REVIEW, todo: 1, unchecked_slices: 2, exit_code: 1}]
+      - name: a review whose only rejection is replaced by an accepted decision lets implementation start
+        given: []
+        when: {type: review/check-gate, model: event-model.yaml, review: review.org}
+        then: [{type: review/gate-checked, status: READY, approved: true, superseded: [D13 → D14], exit_code: 0}]
       - name: a complete review without an Approved line is not yet a go
         given: []
         when: {type: review/check-gate, model: event-model.yaml, review: review.org}
@@ -757,3 +784,134 @@ slices:
         given: [{type: meeting/note-screened, note: N7}]
         when: {type: meeting/flag-note, note: N7, reason: ''}
         then_error: invalid
+
+  # Exchange with Event Modelers JSON (review-2026-11-29-eventmodelers-exchange.org). Export is strict, import lenient:
+  # the tool's own exports carry keys the published schema does not allow.
+  - id: export-eventmodelers-json
+    chapter: exchange
+    type: translation
+    command: model/export-eventmodelers
+    events: [model/eventmodelers-exported]
+    gwt:
+      - name: the library model exports as a file the published schema accepts
+        given: []
+        when: {type: model/export-eventmodelers, source: examples/library/event-model.yaml, output: library.eventmodel.json}
+        then:
+          - {type: model/eventmodelers-exported, output: library.eventmodel.json, slices: 7, specifications: 9,
+             schema_valid: true, not_exported: [glossary]}
+      - name: a message keeps its name in a tag next to a human title
+        given: []
+        when: {type: model/export-eventmodelers, source: event-model.yaml, slice: borrow-copy}
+        then:
+          - {type: model/eventmodelers-exported, element: {type: EVENT, title: Loan Started, tags: ['em:loan/started']}}
+      - name: field types are inferred from the scenario values
+        given: []
+        when: {type: model/export-eventmodelers, source: event-model.yaml, slice: borrow-copy}
+        then:
+          - {type: model/eventmodelers-exported,
+             fields: [{name: loan, type: String, example: l-1}, {name: due, type: Date, example: '2026-12-15'}]}
+      - name: a scenario becomes a specification with example values
+        given: []
+        when: {type: model/export-eventmodelers, source: event-model.yaml, slice: borrow-copy}
+        then:
+          - {type: model/eventmodelers-exported, specification: {title: a copy already out is a conflict,
+             given: [SPEC_EVENT copy/added, SPEC_EVENT loan/started], when: [SPEC_COMMAND loan/start],
+             then: [SPEC_ERROR conflict]}}
+      - name: a read-model scenario becomes a specification on the read model, its parameters a comment
+        given: []
+        when: {type: model/export-eventmodelers, source: event-model.yaml, slice: overdue-loans}
+        then:
+          - {type: model/eventmodelers-exported, specification: {then: [SPEC_READMODEL overdue-loans],
+             comments: ['params: {today: 2026-12-16}']}}
+      - name: route, channels, requirements, task and chapter are carried over
+        given: []
+        when: {type: model/export-eventmodelers, source: event-model.yaml, slice: borrow-copy}
+        then:
+          - {type: model/eventmodelers-exported, slice: {ticketNumber: T-004, context: library},
+             command: {apiEndpoint: POST /loans, tags: ['em:loan/start', 'req:R-04']}, screen: {tags: ['channel:web']}}
+      # Review Q1 (c): strict by default, the tool's own chapter key on request.
+      - name: chapters are exported in the tool's own chapter key on request
+        given: []
+        when: {type: model/export-eventmodelers, source: event-model.yaml, with_chapters: true}
+        then:
+          - {type: model/eventmodelers-exported, slice: {context: library, chapter: 2 Lending}, schema_valid: false}
+      # Review Q5 ("all") / D14.
+      - name: storylines, screen images, tables and processors are exported
+        given: []
+        when: {type: model/export-eventmodelers, source: event-model.yaml}
+        then:
+          - {type: model/eventmodelers-exported, storylines: [{title: Borrowing, slices: [borrow-copy, return-copy]}],
+             screen_images: [{slice: borrow-copy, url: 'https://example.org/catalogue.png'}],
+             tables: [{slice: overdue-loans, title: overdue_loans, fields: [loans]}],
+             processors: [{slice: remind-overdue, title: send-reminders}]}
+      - name: element ids stay the same from one export to the next
+        given: [{type: model/eventmodelers-exported, element_id: 6f1c…}]
+        when: {type: model/export-eventmodelers, source: event-model.yaml}
+        then: [{type: model/eventmodelers-exported, element_id: 6f1c…}]
+      - name: an export outside the project root is refused
+        given: []
+        when: {type: model/export-eventmodelers, source: event-model.yaml, output: /tmp/x.json}
+        then_error: outside project
+
+  - id: import-eventmodelers-json
+    chapter: exchange
+    type: translation
+    command: model/import-eventmodelers
+    events: [model/eventmodelers-imported]
+    gwt:
+      - name: an exported model imports back unchanged
+        given: [{type: model/eventmodelers-exported, source: examples/library/event-model.yaml}]
+        when: {type: model/import-eventmodelers, source: library.eventmodel.json, output: imported.yaml}
+        then: [{type: model/eventmodelers-imported, slices: 7, equal_to_source: true, lost: [glossary]}]
+      - name: an export from the tool becomes slices in our format
+        given: []
+        when: {type: model/import-eventmodelers, source: understanding-eventsourcing.json, output: event-model.yaml}
+        then:
+          - {type: model/eventmodelers-imported, slices: 16,
+             example: {id: submit-cart, type: state-change, command: cart/submit-cart, events: [cart/cart-submitted]}}
+      - name: typed fields without example values become type placeholders in the scenarios
+        given: []
+        when: {type: model/import-eventmodelers, source: add-item.json}
+        then:
+          - {type: model/eventmodelers-imported,
+             scenario: {name: 'spec: At most 3 Items', when: {type: cart/add-item, aggregateId: UUID, price: Decimal},
+                        then_error: can only add 3 items to the cart}}
+      # Review Q5 ("all") / D14.
+      - name: storylines, screen images, tables and processors are imported into their optional keys
+        given: []
+        when: {type: model/import-eventmodelers, source: model/inbox/cart.json}
+        then:
+          - {type: model/eventmodelers-imported, storylines: [{id: checkout, title: Checkout, slices: [add-item, submit-cart]}],
+             slice: {id: submit-cart, screen_image: 'https://example.org/cart.png'},
+             dropped: ['screenImages of add-item: not an http(s) URL']}
+      - name: keys outside the schema and an undefined slice type are read with warnings
+        given: []
+        when: {type: model/import-eventmodelers, source: cartpublished.json}
+        then:
+          - {type: model/eventmodelers-imported, slice: {id: cart-published, type: state-change},
+             warnings: ['cart-published: sliceType UNDEFINED, taken as state-change from its elements',
+                        'ignored keys: codeGen, lane, notes, screenLayouts']}
+      - name: a file that is not an event model is refused
+        given: []
+        when: {type: model/import-eventmodelers, source: package.json}
+        then_error: invalid
+      - name: an existing model is not overwritten
+        given: []
+        when: {type: model/import-eventmodelers, source: model.json, output: event-model.yaml, output_exists: true}
+        then_error: conflict
+      # Review Q3 (a): the message says where to put the file.
+      - name: a source file outside the project root is refused
+        given: []
+        when: {type: model/import-eventmodelers, source: ~/Downloads/model.json}
+        then_error: outside project
+      # Review Q2: an import as one proposal, decided like any other change.
+      - name: an import into an existing model becomes one proposal in the review
+        given: [{type: model/snapshot-read, slices: 26}]
+        when: {type: model/import-eventmodelers, source: model/inbox/cart.json, propose: true, review: review.org}
+        then:
+          - {type: proposal/submitted, decision: D14, state: TODO, title: 'Import cart.json: 3 new slices, 1 changed',
+             change: {add_slices: [add-item, submit-cart, cart-items], replace_slices: [publish-cart]}}
+      - name: an imported slice that is already in the model unchanged is left out of the proposal
+        given: [{type: model/snapshot-read, slices: 26}]
+        when: {type: model/import-eventmodelers, source: model/inbox/own-export.json, propose: true}
+        then: [{type: model/eventmodelers-imported, proposal: null, unchanged: 26}]

@@ -34,6 +34,7 @@
     {{ stat((s.checked or 0)|string ~ '/' ~ (s.slices or 0)|string, L.checked) }}
     {{ stat((s.decided_questions or 0)|string ~ '/' ~ (s.questions or 0)|string, L.questions_decided) }}</div>
   <div class="meta">{{ L.approval }}: {{ L.yes if review.approved else L.no }}</div>
+  {% if review.superseded %}<div class="meta">{{ L.superseded }}: {{ review.superseded|join(', ') }}</div>{% endif %}
   {% if diagram %}<div class="meta">{{ L.diagram_file }}: {% if diagram.uri %}<a href="{{ diagram.uri }}" target="_blank" rel="noopener">{{ diagram.path }}</a>{% else %}{{ diagram.path }}{% endif %}{% if not diagram.exists %} — {{ L.missing }}{% endif %}</div>{% endif %}
   {% if review.warnings %}<h3>{{ L.warnings }}</h3>{% for w in review.warnings %}<div class="alert"><section>{{ w }}</section></div>{% endfor %}{% endif %}
   {% if editable %}<div class="meta" data-show="$_saving">{{ L.saving }}</div>{% endif %}
@@ -43,8 +44,8 @@
 {% for d in review.decisions %}
 <div class="review-decision {{ d.state|lower }}" id="decision-{{ d.id }}">
   {% if not editable %}<span class="review-state">{{ d.state }}</span>{% endif %}
-  <b>{{ d.id }} {{ d.title }}</b>
-  {% if d.text %}<div class="review-body">{{ d.text }}</div>{% endif %}
+  <b>{{ d.id }} {{ d.title|org_inline }}</b>
+  {% if d.text %}<div class="review-body org">{{ d.text|org }}</div>{% endif %}
   {% if d.change %}<details class="review-change"><summary class="meta">{{ L.proposal_change }}</summary><pre>{{ d.change }}</pre></details>{% endif %}
   {% if editable %}
   <div class="review-controls">
@@ -83,7 +84,7 @@
   <span class="review-state">{{ '✓' if item.checked else '☐' }}</span>
   <b>{% if item.href %}<a href="{{ item.href }}">{{ item.id }}</a>{% elif not item.known %}<span class="none">{{ item.id }} ({{ L.unknown }})</span>{% else %}{{ item.id }}{% endif %}</b>
   {% endif %}
-  {% if item.text %}<div class="review-body">{{ item.text }}</div>{% endif %}
+  {% if item.text %}<div class="review-body org">{{ item.text|org_inline }}</div>{% endif %}
 </div>
 {% else %}<span class="none">—</span>
 {% endfor %}
@@ -93,8 +94,8 @@
 {% for q in review.open_questions %}
 <div class="review-question">
   <span class="review-state">{{ '✓' if q.decided else '?' }}</span>
-  {% if q.layout == 'heading' %}<b>{{ q.number }}. {{ q.title }}</b>{% if q.body %}<div class="review-body">{{ q.body }}</div>{% endif %}
-  {% else %}<b>{{ q.number }}.</b> {{ q.text }}{% endif %}
+  {% if q.layout == 'heading' %}<b>{{ q.number }}. {{ q.title|org_inline }}</b>{% if q.body %}<div class="review-body org">{{ (q.raw or q.body)|org }}</div>{% endif %}
+  {% else %}<b>{{ q.number }}.</b> {{ q.text|org_inline }}{% endif %}
   {% if editable %}
   <form data-indicator:_saving>{{ sha() }}{{ text_field(L, 'question:' ~ q.number, q.answer if q.layout == 'heading' else '', L.answer) }}</form>
   {% elif q.layout == 'heading' and q.answer %}<div class="review-answer"><b>{{ L.answer }}:</b> {{ q.answer }}</div>

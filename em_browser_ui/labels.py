@@ -7,7 +7,7 @@ LABELS = {
         "review": "Review", "review_status": "Review status",
         "ready": "READY", "needs_review": "NEEDS REVIEW", "blocked": "BLOCKED",
         "accepted": "accepted", "commented": "commented", "todo": "TODO", "rejected_count": "rejected",
-        "checked": "checked", "questions_decided": "questions decided", "approval": "explicit approval",
+        "checked": "checked", "questions_decided": "questions decided", "approval": "explicit approval", "superseded": "rejected and replaced",
         "review_file": "Review file", "diagram_file": "Diagram", "missing": "missing", "warnings": "Warnings",
         "decisions": "Decisions", "checklist": "Slice checklist", "open_questions": "Open questions",
         "yes": "yes", "no": "no", "unknown": "unknown slice", "comment": "Add rationale or comment", "answer": "Answer",
@@ -44,6 +44,7 @@ LABELS = {
         "proposal_replaced": "{d} proposes a change: {a} scenarios now, {b} proposed.",
         "proposal_removal": "{d} proposes removing this slice.", "proposed_scenarios": "Proposed scenarios",
         "proposal": "Proposal", "proposal_change": "Change",
+        "storylines": "Storylines", "screen_image": "Wireframe", "table": "table", "processor": "Processor",
     },
     "uk": {
         "prev": "попередній розділ", "next": "наступний розділ", "search": "Пошук: слайс, подія, команда, вимога … ( / )",
@@ -51,7 +52,7 @@ LABELS = {
         "review": "Перевірка", "review_status": "Стан перевірки",
         "ready": "ГОТОВО", "needs_review": "ПОТРІБНА ПЕРЕВІРКА", "blocked": "ЗАБЛОКОВАНО",
         "accepted": "прийнято", "commented": "коментарі", "todo": "TODO", "rejected_count": "відхилено",
-        "checked": "перевірено", "questions_decided": "питань вирішено", "approval": "явне схвалення",
+        "checked": "перевірено", "questions_decided": "питань вирішено", "approval": "явне схвалення", "superseded": "відхилено й замінено",
         "review_file": "Файл перевірки", "diagram_file": "Діаграма", "missing": "відсутня", "warnings": "Попередження",
         "decisions": "Рішення", "checklist": "Список слайсів", "open_questions": "Відкриті питання",
         "yes": "так", "no": "ні", "unknown": "невідомий слайс", "comment": "Додайте обґрунтування або коментар",
@@ -88,5 +89,7 @@ LABELS = {
         "proposal_replaced": "{d} пропонує зміну: зараз сценаріїв {a}, запропоновано {b}.",
         "proposal_removal": "{d} пропонує вилучити цей слайс.", "proposed_scenarios": "Запропоновані сценарії",
         "proposal": "Пропозиція", "proposal_change": "Зміна",
+        "storylines": "Сценарії користувача", "screen_image": "Макет екрана", "table": "таблиця",
+        "processor": "Обробник",
     },
 }

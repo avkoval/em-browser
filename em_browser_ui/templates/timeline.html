@@ -75,6 +75,13 @@
     <span style="--c:var(--auto)">{{ v.L.auto }}</span><span style="--c:var(--ext)">{{ v.L.external }}</span>
     <span style="--c:var(--rm)">{{ v.L.rm }}</span><span style="--c:var(--ev)">{{ v.L.event }}</span></div>
   <p class="meta">{{ v.L.help }} {{ v.L.source }}: {{ v.data.model }}; {{ v.L.generated }}. em-browser {{ v.data.version }}.</p>
+  {% if v.data.storylines %}
+  <h2>{{ v.L.storylines }}</h2>
+  <ul class="storylines">{% for st in v.data.storylines if st.slices %}
+    <li><a href="{{ v.slice_href(st.slices[0]) }}">{{ st.title }}</a>
+      <span class="meta">{% for sid in st.slices %}{{ sid }}{{ ' → ' if not loop.last }}{% endfor %}</span></li>
+  {% endfor %}</ul>
+  {% endif %}
   {% if v.data.glossary %}
   <h2>{{ v.L.glossary }}</h2>
   <dl>{% for k, text in v.data.glossary.items() %}<dt><b>{{ k }}</b></dt><dd>{{ text }}</dd>{% endfor %}</dl>

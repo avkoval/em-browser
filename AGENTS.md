@@ -84,7 +84,10 @@ The question, with the options if there are any.
 - Never change a decision's state, tick a checklist item, or mark a question `DECIDED` yourself. Those are the
   human's answers. Moving `TODO` → `COMMENTED` happens automatically when they comment in the web reviewer.
 - Never delete a `REJECTED` decision or a reviewer's comment to make the gate pass; they explain why the model
-  changed.
+  changed. When you propose a decision that replaces one the reviewer comments against, add `#+superseded-by: D14`
+  under the old one: once the reviewer rejects it, the gate treats it as settled. Never write that line to unblock a
+  plain rejection.
+- Review texts are rendered as Org (`=code=`, lists, tables, links), so write them as Org.
 - When you add scenarios to a slice the human already ticked, leave the tick and tell them the slice has new
   scenarios to look at.
 - Add new decisions for consequences you discover; ask a focused question for every `COMMENTED` decision.

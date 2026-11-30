@@ -10,7 +10,11 @@ server = ["datastar-py>=1.0,<2", "python-multipart>=0.0.20", "starlette>=0.47", 
 
 [dependency-groups]
 # `uv run pytest` installs these; httpx is what Starlette's TestClient needs.
-dev = ["pytest>=8", "httpx>=0.27"]
+dev = [
+    "pytest>=8",
+    "httpx>=0.27",
+    "jsonschema>=4.26.0",
+]
 
 [project.scripts]
 em-browser = "em_browser:main"
@@ -21,4 +25,4 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 # Top-level modules plus the renderer package (templates, CSS and the vendored Datastar bundle).
-only-include = ["em_browser.py", "meeting.py", "review_editor.py", "review_server.py", "em_browser_ui"]
+only-include = ["em_browser.py", "eventmodelers.py", "meeting.py", "review_editor.py", "review_server.py", "em_browser_ui"]

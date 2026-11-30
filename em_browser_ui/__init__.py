@@ -39,9 +39,109 @@ def fmt(value) -> str:
     return str(value)
 
 
+# --- Org markup in review texts -------------------------------------------------------------------------------------
+# A small subset, enough for review files: paragraphs, lists, tables, src/example blocks, =verbatim= ~code~ *bold*
+# /italic/ and links. Everything is escaped first; only http(s) links become links, file links show their label.
+
+ORG_PRE = r"(^|[\s(\[{'\"])"
+ORG_POST = r"(?=$|[\s.,;:!?)\]}'\"-])"
+ORG_CODE = re.compile(ORG_PRE + r"([=~])(\S|\S.*?\S)\2" + ORG_POST)
+ORG_EMPHASIS = [(re.compile(ORG_PRE + r"\*(\S|\S.*?\S)\*" + ORG_POST), "b"),
+                (re.compile(ORG_PRE + r"/(\S|\S.*?\S)/" + ORG_POST), "i")]
+ORG_LINK = re.compile(r"\[\[([^\]]+)\](?:\[([^\]]+)\])?\]")
+ORG_ITEM = re.compile(r"^(\s*)([-+]|\d+[.)])\s+(?:\[@\d+\]\s*)?(?:\[[ Xx-]\]\s*)?(.*)$")
+
+
+def org_inline(text: str) -> str:
+    """One line of Org as HTML; the text is escaped before any markup is added."""
+    slots: list[str] = []
+
+    def keep(html: str) -> str:
+        slots.append(html)
+        return f"\x00{len(slots) - 1}\x00"
+
+    def link(m):
+        target, label = m.group(1), m.group(2) or m.group(1)
+        if re.match(r"https?://", target):
+            return keep(f'<a href="{escape(target)}" target="_blank" rel="noopener">{escape(label)}</a>')
+        return keep(f'<span class="org-file">{escape(label)}</span>')
+
+    text = ORG_LINK.sub(link, text)
+    text = ORG_CODE.sub(lambda m: m.group(1) + keep(f"<code>{escape(m.group(3))}</code>"), text)
+    text = str(escape(text))
+    for pattern, tag in ORG_EMPHASIS:
+        text = pattern.sub(lambda m: f"{m.group(1)}<{tag}>{m.group(2)}</{tag}>", text)
+    return re.sub("\x00(\\d+)\x00", lambda m: slots[int(m.group(1))], text)
+
+
+def org_html(text: str) -> Markup:
+    """Org text (a decision, question or checklist body) as HTML blocks."""
+    out, paragraph, items, list_tag, rows = [], [], [], None, []
+
+    def flush():
+        nonlocal list_tag
+        if paragraph:
+            out.append(f"<p>{org_inline(' '.join(paragraph))}</p>")
+            paragraph.clear()
+        if items:
+            out.append(f"<{list_tag}>" + "".join(f"<li>{org_inline(i)}</li>" for i in items) + f"</{list_tag}>")
+            items.clear()
+            list_tag = None
+        if rows:
+            header = len(rows) > 1 and rows[1] is None
+            body = [r for r in rows if r is not None]
+            html = "".join("<tr>" + "".join(f"<{'th' if header and n == 0 else 'td'}>{org_inline(c)}"
+                                            f"</{'th' if header and n == 0 else 'td'}>" for c in row) + "</tr>"
+                           for n, row in enumerate(body))
+            out.append(f"<table>{html}</table>")
+            rows.clear()
+
+    lines, i = str(text or "").split("\n"), 0
+    while i < len(lines):
+        line = lines[i]
+        block = re.match(r"^\s*#\+begin_(src|example|quote)\b", line, re.IGNORECASE)
+        if block:
+            flush()
+            end = next((j for j in range(i + 1, len(lines))
+                        if re.match(rf"^\s*#\+end_{block.group(1)}\b", lines[j], re.IGNORECASE)), len(lines))
+            body = "\n".join(re.sub(r"^(\s*),", r"\1", l) for l in lines[i + 1:end])
+            out.append(f"<pre><code>{escape(body)}</code></pre>")
+            i = end + 1
+            continue
+        stripped = line.strip()
+        if not stripped:
+            flush()
+        elif stripped.startswith("#+"):
+            pass
+        elif stripped.startswith("|"):
+            if paragraph or items:
+                flush()
+            rows.append(None if re.match(r"^\|[-+|\s]+\|?$", stripped)
+                        else [c.strip() for c in stripped.strip("|").split("|")])
+        elif item := ORG_ITEM.match(line):
+            if paragraph or rows:
+                flush()
+            tag = "ul" if item.group(2) in "-+" else "ol"
+            if list_tag and tag != list_tag:
+                flush()
+            list_tag = tag
+            items.append(item.group(3))
+        elif items and line.startswith((" ", "\t")):
+            items[-1] = f"{items[-1]} {stripped}"
+        else:
+            if items or rows:
+                flush()
+            paragraph.append(stripped)
+        i += 1
+    flush()
+    return Markup("".join(out))
+
+
 env = Environment(loader=FileSystemLoader(HERE / "templates"), autoescape=True, trim_blocks=True, lstrip_blocks=True)
 env.filters["js"] = js
 env.filters["fmt"] = fmt
+env.filters["org"] = org_html
+env.filters["org_inline"] = lambda text: Markup(org_inline(str(text or "")))
 env.globals["Markup"] = Markup
 
 
@@ -217,7 +317,9 @@ class View:
             comment = ""
             if lines and lines[0].startswith(WEB_COMMENT):
                 comment, lines = lines[0][len(WEB_COMMENT):].strip(), lines[1:]
-            text, change = proposal_text(lines)
+            # only a meeting proposal's YAML block is its change; any other src block is part of the text
+            text, change = (proposal_text(lines) if any(l.startswith("#+proposal:") for l in lines)
+                            else ("\n".join(lines).strip(), ""))
             decisions.append({**d, "comment": comment, "text": text, "change": change})
         checks = [{**item, "href": self.slice_href(item["id"]) if item.get("known") and item["id"] in self.slices else ""}
                   for item in self.review.get("slice_checks") or []]

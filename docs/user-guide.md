@@ -121,6 +121,20 @@ Everything lands in the review file: the notes under `* Discussion`, the proposa
 the questions under `* Open questions`. Notes typed directly in Emacs under `* Discussion` (`** N7 15:30`) are screened
 and answered the same way.
 
+## 5. Exchange with EM-Studio
+
+To work with someone who draws in EM-Studio (Martin Dilger's tool), em-browser exports and imports its JSON format.
+
+- **Send a model**: `em-browser export model/event-model.yaml` writes `model/event-model.eventmodel.json`; add
+  `--with-chapters` if the other side wants the chapters. Titles read naturally there ("Loan Started"), and the file
+  carries our names, so it comes back unchanged.
+- **Receive a model**: copy their file into the project (`model/inbox/`), then either
+  `em-browser import model/inbox/model.json -o model/their-model.yaml` for a new model, or add `--propose --model
+  model/event-model.yaml --review model/review-….org` to turn it into one proposal in your review, which you accept or
+  reject like any other change.
+- Their specifications usually carry field types instead of values; they arrive as placeholders (`price: Decimal`),
+  which is where concrete examples still need to be written. The warnings list everything the import left out.
+
 ## Which mode when
 
 | You want to… | Use |
@@ -129,6 +143,7 @@ and answered the same way.
 | decide, comment, answer questions, track readiness | live reviewer |
 | create or evolve a model with an AI agent | the loop, reviewing in the live reviewer |
 | build or change a model in a meeting, by talking | meeting (mode 4) |
+| exchange a model with someone using EM-Studio | export / import (5) |
 | see the history of decisions | the Org file in git; backups for the last few saves |
 
 More detail on the review conventions, with examples: [ai-agent-review-flow.org](ai-agent-review-flow.org).

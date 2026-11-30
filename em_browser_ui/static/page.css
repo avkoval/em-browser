@@ -160,3 +160,16 @@ svg text { fill: var(--foreground); pointer-events: none; }
 .proposal-note.removal { border-left: 4px solid var(--hi); }
 .review-change { margin-top: 6px; } .review-change pre { font-size: 11.5px; overflow: auto; background: var(--muted);
   padding: 6px 8px; border-radius: 5px; }
+
+/* Org markup in review texts (org_html): paragraphs, lists, tables, code */
+.review-body.org { white-space: normal; }
+.review-body.org > :first-child { margin-top: 0; } .review-body.org > :last-child { margin-bottom: 0; }
+.review-body.org p { margin: 0 0 6px; }
+.review-body.org ul, .review-body.org ol { margin: 0 0 6px; padding-left: 20px; }
+.review-body.org code { font-size: 11.5px; padding: 0 3px; border-radius: 3px; background: var(--muted); color: var(--foreground); }
+.review-body.org pre { margin: 4px 0 6px; padding: 6px 8px; border-radius: 5px; background: var(--muted); overflow: auto; }
+.review-body.org pre code { padding: 0; background: none; }
+.review-body.org table { border-collapse: collapse; margin: 4px 0 6px; font-size: 12px; }
+.review-body.org th, .review-body.org td { border: 1px solid var(--border); padding: 2px 6px; text-align: left; vertical-align: top; }
+.review-body.org .org-file { text-decoration: underline dotted; }
+.storylines { padding-left: 18px; } .storylines li { margin: 2px 0; }

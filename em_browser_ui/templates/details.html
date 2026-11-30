@@ -45,7 +45,7 @@
   {% else %}
   <b>{{ v.L.review }}:</b> {{ v.L.not_reviewed if status == 'unreviewed' else v.L[status] }}
   {% endif %}
-  {% if check and check.text %}<div class="review-body">{{ check.text }}</div>{% endif %}
+  {% if check and check.text %}<div class="review-body org">{{ check.text|org_inline }}</div>{% endif %}
   <div class="actions"><button type="button" class="btn" data-variant="outline" data-size="sm"
     data-on:click="$_reviewtab = 'slices'; $_reviewopen = true; location.hash = $chap">{{ v.L.open_review }}</button></div>
 </div>
@@ -68,9 +68,12 @@
 </section></div>
 {% endif %}
 {% if s.screen %}<h3>{{ v.L.screen_h }}</h3>{{ pills([s.screen]) }} {{ pills(s.channels) }}{% endif %}
+{% if s.screen_image and (s.screen_image|string).startswith(('https://', 'http://')) %}
+<div class="meta">{{ v.L.screen_image }}: <a href="{{ s.screen_image }}" target="_blank" rel="noopener">{{ s.screen_image }}</a></div>{% endif %}
 {% if s.command %}<h3>{{ v.L.automation_h if s.type == 'automation' else v.L.external_h if s.type == 'translation' else v.L.command_h }}</h3>
   {{ pills([s.command]) }}{% if s.route %} <span class="meta">{{ s.route }}</span>{% endif %}{% endif %}
-{% if s.read_model %}<h3>{{ v.L.rm_h }}</h3>{{ pills([s.read_model]) }}{% endif %}
+{% if s.read_model %}<h3>{{ v.L.rm_h }}</h3>{{ pills([s.read_model]) }}{% if s.table %} <span class="meta">{{ v.L.table }}: {{ s.table }}</span>{% endif %}{% endif %}
+{% if s.processor %}<div class="meta">{{ v.L.processor }}: {{ s.processor }}</div>{% endif %}
 <h3>{{ v.L.reads_h if s.type == 'state-view' else v.L.events_h }}</h3>{{ pills(s.events) or Markup('<span class="none">—</span>') }}
 {{ slice_review(v, sid) }}
 {% if s._req %}<h3>{{ v.L.req_h }}</h3>

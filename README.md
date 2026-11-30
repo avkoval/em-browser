@@ -128,6 +128,8 @@ model: library
 glossary: {loan: a copy lent to a member}          # optional
 chapters:                                          # optional: chapter titles (map or list of {id, title})
   - {id: lending, title: 2 Lending}
+storylines:                                        # optional: user journeys across slices, listed on the index
+  - {id: borrowing, title: Borrowing, slices: [borrow-copy, return-copy]}
 slices:
   - id: borrow-copy
     chapter: lending                               # optional; slices without a chapter go to one "Model" page
@@ -138,6 +140,9 @@ slices:
     command: loan/start
     events: [loan/started]                         # state-view: the events the read model reads
     read_model: overdue-loans                      # state-view and automation
+    screen_image: https://example.org/catalogue.png  # optional wireframe link (http/https only, never downloaded)
+    table: overdue_loans                           # optional, state-view: where the read model is stored
+    processor: send-reminders                      # optional, automation: the processor's name on its card
     gwt:                                           # state-change, automation, translation
       - name: an available copy is lent for 21 days
         given: [{type: copy/added, copy: c-001}]
@@ -156,6 +161,33 @@ slices:
 
 Events and commands are flat maps with a `type`. Other keys on a slice (`phase`, `route`, `task`) are shown when present.
 Full examples: [lending library](examples/library/event-model.yaml) and [Em Browser's own workflow](examples/em-browser/event-model.yaml).
+
+## Exchange with Event Modelers (EM-Studio)
+
+em-browser reads and writes the JSON of Martin Dilger's tooling (EM-Studio, [app.eventmodelers.ai](https://app.eventmodelers.ai),
+its build kits), defined by [dilgerma/event-modeling-spec](https://github.com/dilgerma/event-modeling-spec):
+
+```sh
+em-browser export model/event-model.yaml                    # -> model/event-model.eventmodel.json, schema-valid
+em-browser export model/event-model.yaml --with-chapters    # adds the tool's own `chapter` key (not in the schema)
+em-browser import model/inbox/config.json -o model/shop.yaml          # a new model; never overwrites one
+em-browser import model/inbox/config.json --propose --model model/event-model.yaml --review model/review.org
+```
+
+- **Export** is strict: the file validates against the published schema. A message gets a human title ("Loan Started")
+  and keeps our name in a tag (`em:loan/started`); field types are inferred from the scenario values; scenarios become
+  specifications. The glossary has no place in the schema and is not exported.
+- **Import** is lenient: the tool's own exports carry keys the schema does not allow and `sliceType: UNDEFINED`; both
+  are read, with warnings. Typed fields without examples become type placeholders (`price: Decimal`), and an
+  `Error-Case` takes its reason from the specification's comment. Our own exports come back unchanged.
+- `--propose` adds the import to a review as one meeting proposal (new and changed slices, new chapters), decided like
+  any other change. Slices already in the model unchanged are left out.
+- Imported files are untrusted: nothing in them is run or downloaded. Like every file em-browser reads, the source must
+  be inside the project, so copy a download into `model/inbox/` first.
+
+Declared field types, `pii` flags, actors, aggregates, slice status and screen layouts are not carried over yet; the
+review [review-2026-11-29-eventmodelers-exchange.org](examples/em-browser/review-2026-11-29-eventmodelers-exchange.org)
+lists what each direction loses and which of these concepts our format will adopt.
 
 ## Config
 
@@ -178,7 +210,9 @@ The review parser understands headings using the standard states `TODO`, `COMMEN
 checklist entries such as `- [ ] =slice-id= — description`, `OPEN`/`DECIDED` question sub-headings under
 `* Open questions` (answer in an `*** Answer` sub-heading; numbered list items still work), and model
 references such as `[[file:event-model.yaml::id: slice-id][...]]`. Use the **Review** button in the generated page.
-It reports `READY`, `NEEDS REVIEW`, or `BLOCKED`; it never changes the YAML model or the Org review.
+It reports `READY`, `NEEDS REVIEW`, or `BLOCKED`; it never changes the YAML model or the Org review. A REJECTED decision
+blocks, unless a `#+superseded-by: D14` line under it names the decision of the same review that replaces it. Review
+texts are Org: `=code=`, `*bold*`, lists, tables and links are shown formatted.
 
 In server mode, the browser watches both the model YAML and the Org review file over a live connection. Saving the YAML
 updates the timeline, slice details, and search results without reloading the page. The browser keeps displaying the

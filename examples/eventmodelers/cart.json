@@ -1,0 +1,907 @@
+{
+  "slices": [
+    {
+      "id": "s-add",
+      "status": "Planned",
+      "index": 0,
+      "title": "Add Item",
+      "context": "Cart demo",
+      "sliceType": "STATE_CHANGE",
+      "commands": [
+        {
+          "id": "e-add",
+          "tags": [],
+          "lane": "Interaction",
+          "modelContext": "Cart demo",
+          "title": "Add Item",
+          "fields": [
+            {
+              "name": "aggregateId",
+              "type": "UUID",
+              "example": "",
+              "mapping": "",
+              "optional": false,
+              "subfields": [],
+              "cardinality": "Single",
+              "idAttribute": false
+            },
+            {
+              "name": "price",
+              "type": "Decimal",
+              "example": "",
+              "mapping": "",
+              "optional": false,
+              "subfields": [],
+              "cardinality": "Single",
+              "idAttribute": false
+            }
+          ],
+          "type": "COMMAND",
+          "description": "",
+          "aggregate": "cart",
+          "aggregateDependencies": [],
+          "dependencies": [
+            {
+              "id": "e-added",
+              "type": "OUTBOUND",
+              "title": "Item Added",
+              "elementType": "EVENT"
+            }
+          ],
+          "apiEndpoint": "",
+          "createsAggregate": false,
+          "triggers": [],
+          "elementCopy": false,
+          "sketched": false,
+          "linkedId": "e-add"
+        }
+      ],
+      "events": [
+        {
+          "id": "e-added",
+          "tags": [],
+          "lane": "Interaction",
+          "modelContext": "Cart demo",
+          "title": "Item Added",
+          "fields": [
+            {
+              "name": "aggregateId",
+              "type": "UUID",
+              "example": "",
+              "mapping": "",
+              "optional": false,
+              "subfields": [],
+              "cardinality": "Single",
+              "idAttribute": false
+            },
+            {
+              "name": "price",
+              "type": "Decimal",
+              "example": "",
+              "mapping": "",
+              "optional": false,
+              "subfields": [],
+              "cardinality": "Single",
+              "idAttribute": false
+            }
+          ],
+          "type": "EVENT",
+          "description": "",
+          "aggregate": "cart",
+          "aggregateDependencies": [],
+          "dependencies": [],
+          "apiEndpoint": "",
+          "createsAggregate": false,
+          "triggers": [],
+          "elementCopy": false,
+          "sketched": false,
+          "linkedId": "e-added"
+        }
+      ],
+      "readmodels": [],
+      "screens": [
+        {
+          "id": "e-cart",
+          "tags": [],
+          "lane": "Interaction",
+          "modelContext": "Cart demo",
+          "title": "Cart",
+          "fields": [],
+          "type": "SCREEN",
+          "description": "",
+          "aggregate": "default",
+          "aggregateDependencies": [],
+          "dependencies": [
+            {
+              "id": "e-add",
+              "type": "OUTBOUND",
+              "title": "Add Item",
+              "elementType": "COMMAND"
+            }
+          ],
+          "apiEndpoint": "",
+          "createsAggregate": false,
+          "triggers": [],
+          "elementCopy": false,
+          "sketched": false,
+          "linkedId": "e-cart"
+        }
+      ],
+      "screenImages": [
+        {
+          "id": "i-1",
+          "title": "Cart",
+          "url": "https://example.org/cart.png"
+        }
+      ],
+      "screenLayouts": [],
+      "processors": [],
+      "tables": [],
+      "specifications": [
+        {
+          "id": "sp-1",
+          "title": "spec: At most 3 Items",
+          "linkedId": "e-add",
+          "vertical": true,
+          "given": [
+            {
+              "id": "g-0",
+              "title": "Item Added",
+              "type": "SPEC_EVENT",
+              "fields": [
+                {
+                  "name": "aggregateId",
+                  "type": "UUID",
+                  "example": "",
+                  "mapping": "",
+                  "optional": false,
+                  "subfields": [],
+                  "cardinality": "Single",
+                  "idAttribute": false
+                },
+                {
+                  "name": "price",
+                  "type": "Decimal",
+                  "example": "",
+                  "mapping": "",
+                  "optional": false,
+                  "subfields": [],
+                  "cardinality": "Single",
+                  "idAttribute": false
+                }
+              ],
+              "examples": [],
+              "tags": [],
+              "expectEmptyList": false
+            },
+            {
+              "id": "g-1",
+              "title": "Item Added",
+              "type": "SPEC_EVENT",
+              "fields": [
+                {
+                  "name": "aggregateId",
+                  "type": "UUID",
+                  "example": "",
+                  "mapping": "",
+                  "optional": false,
+                  "subfields": [],
+                  "cardinality": "Single",
+                  "idAttribute": false
+                },
+                {
+                  "name": "price",
+                  "type": "Decimal",
+                  "example": "",
+                  "mapping": "",
+                  "optional": false,
+                  "subfields": [],
+                  "cardinality": "Single",
+                  "idAttribute": false
+                }
+              ],
+              "examples": [],
+              "tags": [],
+              "expectEmptyList": false
+            },
+            {
+              "id": "g-2",
+              "title": "Item Added",
+              "type": "SPEC_EVENT",
+              "fields": [
+                {
+                  "name": "aggregateId",
+                  "type": "UUID",
+                  "example": "",
+                  "mapping": "",
+                  "optional": false,
+                  "subfields": [],
+                  "cardinality": "Single",
+                  "idAttribute": false
+                },
+                {
+                  "name": "price",
+                  "type": "Decimal",
+                  "example": "",
+                  "mapping": "",
+                  "optional": false,
+                  "subfields": [],
+                  "cardinality": "Single",
+                  "idAttribute": false
+                }
+              ],
+              "examples": [],
+              "tags": [],
+              "expectEmptyList": false
+            }
+          ],
+          "when": [
+            {
+              "id": "w-1",
+              "title": "Add Item",
+              "type": "SPEC_COMMAND",
+              "fields": [
+                {
+                  "name": "aggregateId",
+                  "type": "UUID",
+                  "example": "",
+                  "mapping": "",
+                  "optional": false,
+                  "subfields": [],
+                  "cardinality": "Single",
+                  "idAttribute": false
+                },
+                {
+                  "name": "price",
+                  "type": "Decimal",
+                  "example": "",
+                  "mapping": "",
+                  "optional": false,
+                  "subfields": [],
+                  "cardinality": "Single",
+                  "idAttribute": false
+                }
+              ],
+              "examples": [],
+              "tags": [],
+              "expectEmptyList": false
+            }
+          ],
+          "then": [
+            {
+              "id": "t-1",
+              "title": "Error-Case",
+              "type": "SPEC_ERROR",
+              "fields": [],
+              "examples": [],
+              "tags": [],
+              "expectEmptyList": false
+            }
+          ],
+          "comments": [
+            {
+              "description": "can only add 3 items to the cart"
+            }
+          ]
+        }
+      ],
+      "storylines": [
+        {
+          "id": "st-1",
+          "title": "Checkout",
+          "elements": [
+            {
+              "id": "e-add",
+              "tags": [],
+              "lane": "Interaction",
+              "modelContext": "Cart demo",
+              "title": "Add Item",
+              "fields": [
+                {
+                  "name": "aggregateId",
+                  "type": "UUID",
+                  "example": "",
+                  "mapping": "",
+                  "optional": false,
+                  "subfields": [],
+                  "cardinality": "Single",
+                  "idAttribute": false
+                },
+                {
+                  "name": "price",
+                  "type": "Decimal",
+                  "example": "",
+                  "mapping": "",
+                  "optional": false,
+                  "subfields": [],
+                  "cardinality": "Single",
+                  "idAttribute": false
+                }
+              ],
+              "type": "COMMAND",
+              "description": "",
+              "aggregate": "cart",
+              "aggregateDependencies": [],
+              "dependencies": [
+                {
+                  "id": "e-added",
+                  "type": "OUTBOUND",
+                  "title": "Item Added",
+                  "elementType": "EVENT"
+                }
+              ],
+              "apiEndpoint": "",
+              "createsAggregate": false,
+              "triggers": [],
+              "elementCopy": false,
+              "sketched": false,
+              "linkedId": "e-add"
+            }
+          ]
+        }
+      ],
+      "chapter": "Shopping",
+      "codeGen": {},
+      "notes": [],
+      "aggregates": []
+    },
+    {
+      "id": "s-submit",
+      "status": "Planned",
+      "index": 0,
+      "title": "Submit Cart",
+      "context": "Cart demo",
+      "sliceType": "STATE_CHANGE",
+      "commands": [
+        {
+          "id": "e-submit",
+          "tags": [],
+          "lane": "Interaction",
+          "modelContext": "Cart demo",
+          "title": "Submit Cart",
+          "fields": [
+            {
+              "name": "aggregateId",
+              "type": "UUID",
+              "example": "",
+              "mapping": "",
+              "optional": false,
+              "subfields": [],
+              "cardinality": "Single",
+              "idAttribute": false
+            }
+          ],
+          "type": "COMMAND",
+          "description": "",
+          "aggregate": "cart",
+          "aggregateDependencies": [],
+          "dependencies": [
+            {
+              "id": "e-submitted",
+              "type": "OUTBOUND",
+              "title": "Cart Submitted",
+              "elementType": "EVENT"
+            }
+          ],
+          "apiEndpoint": "",
+          "createsAggregate": false,
+          "triggers": [],
+          "elementCopy": false,
+          "sketched": false,
+          "linkedId": "e-submit"
+        }
+      ],
+      "events": [
+        {
+          "id": "e-submitted",
+          "tags": [],
+          "lane": "Interaction",
+          "modelContext": "Cart demo",
+          "title": "Cart Submitted",
+          "fields": [
+            {
+              "name": "aggregateId",
+              "type": "UUID",
+              "example": "",
+              "mapping": "",
+              "optional": false,
+              "subfields": [],
+              "cardinality": "Single",
+              "idAttribute": false
+            }
+          ],
+          "type": "EVENT",
+          "description": "",
+          "aggregate": "cart",
+          "aggregateDependencies": [],
+          "dependencies": [],
+          "apiEndpoint": "",
+          "createsAggregate": false,
+          "triggers": [],
+          "elementCopy": false,
+          "sketched": false,
+          "linkedId": "e-submitted"
+        }
+      ],
+      "readmodels": [],
+      "screens": [],
+      "screenImages": [
+        {
+          "id": "i-2",
+          "title": "Cart",
+          "url": "file:///etc/passwd"
+        }
+      ],
+      "screenLayouts": [],
+      "processors": [],
+      "tables": [],
+      "specifications": [
+        {
+          "id": "sp-2",
+          "title": "a cart is submitted",
+          "linkedId": "e-submit",
+          "given": [],
+          "when": [
+            {
+              "id": "w-2",
+              "title": "Submit Cart",
+              "type": "SPEC_COMMAND",
+              "fields": [
+                {
+                  "name": "aggregateId",
+                  "type": "UUID",
+                  "example": "c-1",
+                  "mapping": "",
+                  "optional": false,
+                  "subfields": [],
+                  "cardinality": "Single",
+                  "idAttribute": false
+                }
+              ],
+              "examples": [],
+              "tags": [],
+              "expectEmptyList": false
+            }
+          ],
+          "then": [
+            {
+              "id": "t-2",
+              "title": "Cart Submitted",
+              "type": "SPEC_EVENT",
+              "fields": [
+                {
+                  "name": "aggregateId",
+                  "type": "UUID",
+                  "example": "c-1",
+                  "mapping": "",
+                  "optional": false,
+                  "subfields": [],
+                  "cardinality": "Single",
+                  "idAttribute": false
+                }
+              ],
+              "examples": [],
+              "tags": [],
+              "expectEmptyList": false
+            }
+          ],
+          "comments": []
+        }
+      ],
+      "storylines": [
+        {
+          "id": "st-1",
+          "title": "Checkout",
+          "elements": [
+            {
+              "id": "e-submit",
+              "tags": [],
+              "lane": "Interaction",
+              "modelContext": "Cart demo",
+              "title": "Submit Cart",
+              "fields": [
+                {
+                  "name": "aggregateId",
+                  "type": "UUID",
+                  "example": "",
+                  "mapping": "",
+                  "optional": false,
+                  "subfields": [],
+                  "cardinality": "Single",
+                  "idAttribute": false
+                }
+              ],
+              "type": "COMMAND",
+              "description": "",
+              "aggregate": "cart",
+              "aggregateDependencies": [],
+              "dependencies": [
+                {
+                  "id": "e-submitted",
+                  "type": "OUTBOUND",
+                  "title": "Cart Submitted",
+                  "elementType": "EVENT"
+                }
+              ],
+              "apiEndpoint": "",
+              "createsAggregate": false,
+              "triggers": [],
+              "elementCopy": false,
+              "sketched": false,
+              "linkedId": "e-submit"
+            }
+          ]
+        }
+      ],
+      "chapter": "Shopping",
+      "codeGen": {},
+      "notes": [],
+      "aggregates": []
+    },
+    {
+      "id": "s-items",
+      "status": "Planned",
+      "index": 0,
+      "title": "Cart Items",
+      "context": "Cart demo",
+      "sliceType": "STATE_VIEW",
+      "commands": [],
+      "events": [],
+      "readmodels": [
+        {
+          "id": "e-items",
+          "tags": [],
+          "lane": "Interaction",
+          "modelContext": "Cart demo",
+          "title": "Cart Items",
+          "fields": [
+            {
+              "name": "totalPrice",
+              "type": "Double",
+              "example": "",
+              "mapping": "",
+              "optional": false,
+              "subfields": [],
+              "cardinality": "Single",
+              "idAttribute": false
+            }
+          ],
+          "type": "READMODEL",
+          "description": "",
+          "aggregate": "cart",
+          "aggregateDependencies": [],
+          "dependencies": [
+            {
+              "id": "e-added",
+              "type": "INBOUND",
+              "title": "Item Added",
+              "elementType": "EVENT"
+            }
+          ],
+          "apiEndpoint": "",
+          "createsAggregate": false,
+          "triggers": [],
+          "elementCopy": false,
+          "sketched": false,
+          "linkedId": "e-items"
+        }
+      ],
+      "screens": [],
+      "screenImages": [],
+      "screenLayouts": [],
+      "processors": [],
+      "tables": [
+        {
+          "id": "tb-1",
+          "title": "cart_items",
+          "fields": [
+            {
+              "name": "totalPrice",
+              "type": "Double",
+              "example": "",
+              "mapping": "",
+              "optional": false,
+              "subfields": [],
+              "cardinality": "Single",
+              "idAttribute": false
+            }
+          ]
+        }
+      ],
+      "specifications": [
+        {
+          "id": "sp-3",
+          "title": "two items add up",
+          "linkedId": "e-items",
+          "given": [
+            {
+              "id": "g-9",
+              "title": "Item Added",
+              "type": "SPEC_EVENT",
+              "fields": [
+                {
+                  "name": "aggregateId",
+                  "type": "UUID",
+                  "example": "c-1",
+                  "mapping": "",
+                  "optional": false,
+                  "subfields": [],
+                  "cardinality": "Single",
+                  "idAttribute": false
+                },
+                {
+                  "name": "price",
+                  "type": "Decimal",
+                  "example": "2.5",
+                  "mapping": "",
+                  "optional": false,
+                  "subfields": [],
+                  "cardinality": "Single",
+                  "idAttribute": false
+                }
+              ],
+              "examples": [],
+              "tags": [],
+              "expectEmptyList": false
+            }
+          ],
+          "when": [],
+          "then": [
+            {
+              "id": "t-3",
+              "title": "Cart Items",
+              "type": "SPEC_READMODEL",
+              "fields": [
+                {
+                  "name": "totalPrice",
+                  "type": "Double",
+                  "example": "2.5",
+                  "mapping": "",
+                  "optional": false,
+                  "subfields": [],
+                  "cardinality": "Single",
+                  "idAttribute": false
+                }
+              ],
+              "examples": [],
+              "tags": [],
+              "expectEmptyList": false
+            }
+          ],
+          "comments": []
+        }
+      ],
+      "storylines": [],
+      "chapter": "Shopping",
+      "codeGen": {},
+      "notes": [],
+      "aggregates": []
+    },
+    {
+      "id": "s-published",
+      "status": "Planned",
+      "index": 0,
+      "title": "Cart Published",
+      "context": "Cart demo",
+      "sliceType": "UNDEFINED",
+      "commands": [
+        {
+          "id": "e-publish",
+          "tags": [],
+          "lane": "Interaction",
+          "modelContext": "Cart demo",
+          "title": "Publish Cart",
+          "fields": [
+            {
+              "name": "aggregateId",
+              "type": "UUID",
+              "example": "",
+              "mapping": "",
+              "optional": false,
+              "subfields": [],
+              "cardinality": "Single",
+              "idAttribute": false
+            }
+          ],
+          "type": "COMMAND",
+          "description": "",
+          "aggregate": "cart",
+          "aggregateDependencies": [],
+          "dependencies": [
+            {
+              "id": "e-pub",
+              "type": "OUTBOUND",
+              "title": "Cart Published",
+              "elementType": "EVENT"
+            }
+          ],
+          "apiEndpoint": "",
+          "createsAggregate": false,
+          "triggers": [],
+          "elementCopy": false,
+          "sketched": false,
+          "linkedId": "e-publish"
+        }
+      ],
+      "events": [
+        {
+          "id": "e-pub",
+          "tags": [],
+          "lane": "Interaction",
+          "modelContext": "Cart demo",
+          "title": "Cart Published",
+          "fields": [
+            {
+              "name": "aggregateId",
+              "type": "UUID",
+              "example": "",
+              "mapping": "",
+              "optional": false,
+              "subfields": [],
+              "cardinality": "Single",
+              "idAttribute": false
+            }
+          ],
+          "type": "EVENT",
+          "description": "",
+          "aggregate": "cart",
+          "aggregateDependencies": [],
+          "dependencies": [],
+          "apiEndpoint": "",
+          "createsAggregate": false,
+          "triggers": [],
+          "elementCopy": false,
+          "sketched": false,
+          "linkedId": "e-pub"
+        }
+      ],
+      "readmodels": [],
+      "screens": [],
+      "screenImages": [],
+      "screenLayouts": [],
+      "processors": [],
+      "tables": [],
+      "specifications": [],
+      "storylines": [],
+      "chapter": "Shopping",
+      "codeGen": {},
+      "notes": [],
+      "aggregates": []
+    },
+    {
+      "id": "s-publisher",
+      "status": "Planned",
+      "index": 0,
+      "title": "Publish Carts",
+      "context": "Cart demo",
+      "sliceType": "AUTOMATION",
+      "commands": [
+        {
+          "id": "e-publish2",
+          "tags": [],
+          "lane": "Interaction",
+          "modelContext": "Cart demo",
+          "title": "Publish Cart",
+          "fields": [
+            {
+              "name": "aggregateId",
+              "type": "UUID",
+              "example": "",
+              "mapping": "",
+              "optional": false,
+              "subfields": [],
+              "cardinality": "Single",
+              "idAttribute": false
+            }
+          ],
+          "type": "COMMAND",
+          "description": "",
+          "aggregate": "cart",
+          "aggregateDependencies": [],
+          "dependencies": [],
+          "apiEndpoint": "",
+          "createsAggregate": false,
+          "triggers": [],
+          "elementCopy": false,
+          "sketched": false,
+          "linkedId": "e-publish2"
+        }
+      ],
+      "events": [
+        {
+          "id": "e-pub2",
+          "tags": [],
+          "lane": "Interaction",
+          "modelContext": "Cart demo",
+          "title": "Cart Published",
+          "fields": [
+            {
+              "name": "aggregateId",
+              "type": "UUID",
+              "example": "",
+              "mapping": "",
+              "optional": false,
+              "subfields": [],
+              "cardinality": "Single",
+              "idAttribute": false
+            }
+          ],
+          "type": "EVENT",
+          "description": "",
+          "aggregate": "cart",
+          "aggregateDependencies": [],
+          "dependencies": [],
+          "apiEndpoint": "",
+          "createsAggregate": false,
+          "triggers": [],
+          "elementCopy": false,
+          "sketched": false,
+          "linkedId": "e-pub2"
+        }
+      ],
+      "readmodels": [
+        {
+          "id": "e-todo",
+          "tags": [],
+          "lane": "Interaction",
+          "modelContext": "Cart demo",
+          "title": "Carts To Publish",
+          "fields": [
+            {
+              "name": "aggregateId",
+              "type": "UUID",
+              "example": "",
+              "mapping": "",
+              "optional": false,
+              "subfields": [],
+              "cardinality": "Single",
+              "idAttribute": false
+            }
+          ],
+          "type": "READMODEL",
+          "description": "",
+          "aggregate": "cart",
+          "aggregateDependencies": [],
+          "dependencies": [],
+          "apiEndpoint": "",
+          "createsAggregate": false,
+          "triggers": [],
+          "elementCopy": false,
+          "sketched": false,
+          "linkedId": "e-todo"
+        }
+      ],
+      "screens": [],
+      "screenImages": [],
+      "screenLayouts": [],
+      "processors": [
+        {
+          "id": "e-proc",
+          "tags": [],
+          "lane": "Interaction",
+          "modelContext": "Cart demo",
+          "title": "Cart Publisher",
+          "fields": [],
+          "type": "AUTOMATION",
+          "description": "",
+          "aggregate": "cart",
+          "aggregateDependencies": [],
+          "dependencies": [],
+          "apiEndpoint": "",
+          "createsAggregate": false,
+          "triggers": [],
+          "elementCopy": false,
+          "sketched": false,
+          "linkedId": "e-proc"
+        }
+      ],
+      "tables": [],
+      "specifications": [],
+      "storylines": [],
+      "chapter": "Shopping",
+      "codeGen": {},
+      "notes": [],
+      "aggregates": []
+    }
+  ]
+}

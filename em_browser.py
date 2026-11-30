@@ -161,8 +161,9 @@ def load_review(review_path, model_slice_ids):
         end = next((heading_match.start() for heading_match in all_headings if heading_match.start() > match.start()), len(text))
         body = text[match.end():end]
         body = body.strip()
+        superseded = re.search(r"^#\+superseded-by:\s*(\S+)", body, re.MULTILINE)
         result["decisions"].append({"id": match.group(2), "state": match.group(1).upper(), "title": match.group(3),
-                                    "body": body})
+                                    "body": body, "superseded_by": superseded.group(1) if superseded else None})
 
     checklist = re.compile(r"^\s*-\s+\[([ Xx])\]\s+=([^=]+)=\s*(?:—|-)?\s*(.*)$")
     current = None
@@ -177,7 +178,7 @@ def load_review(review_path, model_slice_ids):
             current = None
 
     result["open_questions"] = [
-        {key: q.get(key, "") for key in ("number", "title", "body", "text", "decided", "answer", "layout")}
+        {key: q.get(key, "") for key in ("number", "title", "body", "raw", "text", "decided", "answer", "layout")}
         for q in parse_questions(lines)
     ]
 
@@ -200,6 +201,20 @@ def load_review(review_path, model_slice_ids):
 
     counts = {state.lower(): sum(d["state"] == state for d in result["decisions"])
               for state in ("ACCEPTED", "COMMENTED", "TODO", "REJECTED")}
+    # A rejection that names the decision replacing it is settled; a plain rejection blocks (review D15, 2026-11-29).
+    decision_ids = {d["id"] for d in result["decisions"]}
+    result["superseded"], blocking_rejections = [], 0
+    for d in result["decisions"]:
+        if d["state"] != "REJECTED":
+            continue
+        if d["superseded_by"] in decision_ids and d["superseded_by"] != d["id"]:
+            result["superseded"].append(f"{d['id']} → {d['superseded_by']}")
+        elif d["superseded_by"]:
+            blocking_rejections += 1
+            result["warnings"].append(f"{d['id']} is superseded by {d['superseded_by']}, which is not a decision in "
+                                      f"this review")
+        else:
+            blocking_rejections += 1
     checked = sum(item["checked"] for item in result["slice_checks"] if item["known"])
     undecided_questions = [q for q in result["open_questions"] if not q["decided"]]
     result["summary"] = {"decisions": len(result["decisions"]), "accepted": counts["accepted"],
@@ -207,14 +222,15 @@ def load_review(review_path, model_slice_ids):
                           "slices": len(result["slice_checks"]), "checked": checked,
                           "questions": len(result["open_questions"]),
                           "decided_questions": len(result["open_questions"]) - len(undecided_questions)}
-    if counts["rejected"] or unknown_checks or unknown_refs:
+    if blocking_rejections or unknown_checks or unknown_refs:
         result["status"] = "BLOCKED"
     elif counts["todo"] or counts["commented"] or any(not item["checked"] for item in result["slice_checks"]) or undecided_questions:
         result["status"] = "NEEDS REVIEW"
     else:
         result["status"] = "READY"
-    if counts["rejected"]:
-        result["warnings"].append(f"{counts['rejected']} decision(s) are rejected.")
+    plain = sum(d["state"] == "REJECTED" and not d["superseded_by"] for d in result["decisions"])
+    if plain:
+        result["warnings"].append(f"{plain} decision(s) are rejected.")
     if counts["todo"] or counts["commented"]:
         result["warnings"].append(f"{counts['todo'] + counts['commented']} decision(s) still need review.")
     unchecked = sum(not item["checked"] for item in result["slice_checks"])
@@ -261,7 +277,9 @@ def layout(chapter, title_of, slices, producer_chapter, S):
             node(f"sc-{sid}", "screen", cx, lane_y[0] + GAP, s["screen"], ", ".join(s.get("channels") or []), sid)
         if s.get("command"):
             k = kind if kind in ("automation", "translation") else "state-change"
-            node(f"cmd-{sid}", k, cx, lane_y[1] + GAP, s["command"], S[k], sid)
+            # an automation card shows its processor's name, when the model gives one (exchange review D14)
+            sub = s.get("processor") if kind == "automation" and s.get("processor") else S[k]
+            node(f"cmd-{sid}", k, cx, lane_y[1] + GAP, s["command"], sub, sid)
             if s.get("screen"):
                 edges.append({"a": f"sc-{sid}", "b": f"cmd-{sid}", "rel": "trigger", "slice": sid})
         if s.get("read_model"):
@@ -357,6 +375,10 @@ def build_model_data(model_path, cfg, base, lang, *, source=None, proposals=None
         "model": model_path.name,
         "modelRevision": hashlib.sha256(source).hexdigest(),
         "glossary": model.get("glossary") or {},
+        # user journeys across slices (exchange review D14); unknown slice ids are left out
+        "storylines": [{"id": str(st.get("id") or st.get("title")), "title": str(st.get("title") or st.get("id")),
+                        "slices": [sid for sid in st.get("slices") or [] if sid in {s["id"] for s in slices}]}
+                       for st in model.get("storylines") or [] if isinstance(st, dict)],
     }
 
 
@@ -501,7 +523,7 @@ def check(argv):
         return _report(result, a.json, 2)
     summary = review["summary"]
     result.update(review=str(review_path), status=review["status"], approved=review["approved"], summary=summary,
-                  warnings=review["warnings"],
+                  warnings=review["warnings"], superseded=review.get("superseded", []),
                   open={"decisions": [d["id"] for d in review["decisions"] if d["state"] in ("TODO", "COMMENTED")],
                         "slices": [s["id"] for s in review["slice_checks"] if not s["checked"]],
                         "questions": [q["number"] for q in review["open_questions"] if not q["decided"]]})
@@ -528,6 +550,8 @@ def _report(result, as_json, code):
             print(f"  decisions: {s['accepted']} accepted, {s['commented']} commented, {s['todo']} TODO, "
                   f"{s['rejected']} rejected; slices: {s['checked']}/{s['slices']} checked; "
                   f"questions: {s['decided_questions']}/{s['questions']} decided")
+            if result.get("superseded"):
+                print(f"  superseded: {', '.join(result['superseded'])}")
             for kind, ids in result["open"].items():
                 if ids:
                     print(f"  open {kind}: {', '.join(ids)}")
@@ -542,6 +566,9 @@ def main(argv=None):
         return serve_review(argv[1:])
     if argv and argv[0] == "check":
         sys.exit(check(argv[1:]))
+    if argv and argv[0] in ("export", "import"):
+        import eventmodelers
+        sys.exit(eventmodelers.cli(argv))
     if argv and argv[0] in ("inbox", "propose", "revise", "ack", "ask", "flag"):
         import meeting
         sys.exit(meeting.cli(argv))

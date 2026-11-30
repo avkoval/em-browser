@@ -75,6 +75,77 @@ class EveryViewIsRendered(unittest.TestCase):
         self.assertIn("$route == '!review'", page)
 
 
+class OrgMarkup(unittest.TestCase):
+    """Review texts are Org: rendered as HTML, escaped first, so a review file cannot inject markup or scripts."""
+
+    def test_org_markup_in_review_texts_is_shown_formatted(self):
+        from em_browser_ui import org_html
+        html = str(org_html("Export: =loan/started= becomes *one* element; see [[https://example.org][the spec]].\n"
+                            "- first\n- second"))
+        self.assertEqual(html, '<p>Export: <code>loan/started</code> becomes <b>one</b> element; see '
+                               '<a href="https://example.org" target="_blank" rel="noopener">the spec</a>.</p>'
+                               '<ul><li>first</li><li>second</li></ul>')
+
+    def test_wrapped_lines_join_and_blank_lines_split_paragraphs(self):
+        from em_browser_ui import org_html
+        self.assertEqual(str(org_html("one\ntwo\n\nthree")), "<p>one two</p><p>three</p>")
+
+    def test_lists_tables_blocks_and_emphasis(self):
+        from em_browser_ui import org_html
+        html = str(org_html("1. [@1]  First /idea/ and ~code~.\n   continued\n2. [@2]  Second\n\n"
+                            "| Ours | Theirs |\n|------+--------|\n| =task= | ticketNumber |\n\n"
+                            "#+begin_src yaml\nmessages:\n  a/b: {x: Int}\n#+end_src\n"
+                            "a path /api/review stays, and [[file:event-model.yaml][the model]] is a label"))
+        self.assertIn("<ol><li>First <i>idea</i> and <code>code</code>. continued</li><li>Second</li></ol>", html)
+        self.assertIn("<table><tr><th>Ours</th><th>Theirs</th></tr><tr><td><code>task</code></td>"
+                      "<td>ticketNumber</td></tr></table>", html)
+        self.assertIn("<pre><code>messages:\n  a/b: {x: Int}</code></pre>", html)
+        self.assertIn("a path /api/review stays, and <span class=\"org-file\">the model</span> is a label", html)
+
+    def test_a_src_block_in_an_ordinary_decision_stays_in_its_text(self):
+        from em_browser_ui import View
+        review = {"decisions": [{"id": "D9", "state": "TODO", "title": "Typed fields",
+                                 "body": "Proposal:\n#+begin_src yaml\nmessages: {}\n#+end_src\nUntil then."}],
+                  "slice_checks": []}
+        data = {"slices": {}, "chapters": []}
+        decision = View(data, review).review_view()["decisions"][0]
+        self.assertEqual(decision["change"], "")
+        self.assertIn("#+begin_src yaml", decision["text"])
+
+    def test_a_review_text_cannot_inject_html_or_script_links(self):
+        from em_browser_ui import org_html
+        html = str(org_html("<script>alert(1)</script> [[javascript:alert(1)][click]] =<b>x</b>="))
+        self.assertNotIn("<script", html)
+        self.assertNotIn("javascript:", html.replace("[[javascript", ""))
+        self.assertNotIn('href="javascript', html)
+        self.assertIn("<code>&lt;b&gt;x&lt;/b&gt;</code>", html)
+
+
+class OptionalKeysFromTheExchange(unittest.TestCase):
+    """Exchange review D14: storylines, screen images, tables and processors are shown in the browser."""
+
+    def test_storylines_screen_images_tables_and_processors_are_shown(self):
+        text = EXAMPLES[0][0].read_text(encoding="utf-8")
+        text = text.replace("slices:\n", "storylines:\n  - {id: borrowing, title: Borrowing, slices: [borrow-copy, "
+                                          "return-copy]}\n\nslices:\n", 1)
+        text = text.replace("    command: loan/start\n", "    command: loan/start\n"
+                                                         "    screen_image: https://example.org/catalogue.png\n")
+        text = text.replace("    command: loan/return\n", "    command: loan/return\n"
+                                                          "    screen_image: javascript:alert(1)\n")
+        text = text.replace("    read_model: overdue-loans\n    events:", "    read_model: overdue-loans\n"
+                                                                          "    table: overdue_loans\n    events:")
+        text = text.replace("    command: reminder/send\n", "    command: reminder/send\n    processor: send-reminders\n")
+        with tempfile.TemporaryDirectory() as directory:
+            model = Path(directory) / "event-model.yaml"
+            model.write_text(text, encoding="utf-8")
+            page = generate(model)
+        self.assertIn('href="#lending/sc-borrow-copy"', page.split('class="storylines"')[1].split("</ul>")[0])
+        self.assertIn('<a href="https://example.org/catalogue.png" target="_blank" rel="noopener">', page)
+        self.assertNotIn('href="javascript:alert(1)"', page)
+        self.assertIn("overdue_loans", page)
+        self.assertIn(">send-reminders</text>", page)
+
+
 class CheckCommand(unittest.TestCase):
     """`em-browser check`: exit 0 approved and READY, 1 needs work or approval, 2 BLOCKED or unloadable."""
 
@@ -105,6 +176,38 @@ class CheckCommand(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn('"D1"', out)
         self.assertEqual(self.run_check(done.replace("borrow-copy", "no-such-slice"))[0], 2)
+
+    SUPERSEDED = ("* Decisions\n\n** REJECTED D13 Not adopted\n#+superseded-by: D14\n\n** ACCEPTED D14 Keep them\n\n"
+                  "* Slices\n\n- [X] =borrow-copy= — ok\n\nApproved 2026-11-29\n")
+
+    def test_a_review_whose_only_rejection_is_replaced_by_an_accepted_decision_lets_implementation_start(self):
+        code, out = self.run_check(self.SUPERSEDED)
+        self.assertEqual(code, 0)
+        self.assertIn('"D13 → D14"', out)
+
+    def test_a_rejected_decision_replaced_by_another_one_does_not_block_the_gate(self):
+        review = em_browser.load_review(self.review_file(self.SUPERSEDED), {"borrow-copy": {}})
+        self.assertEqual((review["status"], review["superseded"]), ("READY", ["D13 → D14"]))
+        self.assertNotIn("1 decision(s) are rejected.", review["warnings"])
+
+    def test_a_plain_rejection_still_blocks_the_gate(self):
+        review = em_browser.load_review(self.review_file(self.SUPERSEDED.replace("#+superseded-by: D14\n", "")),
+                                        {"borrow-copy": {}})
+        self.assertEqual(review["status"], "BLOCKED")
+        self.assertIn("1 decision(s) are rejected.", review["warnings"])
+
+    def test_a_replacement_that_is_not_a_decision_of_the_review_blocks_the_gate(self):
+        review = em_browser.load_review(self.review_file(self.SUPERSEDED.replace("by: D14", "by: D99")),
+                                        {"borrow-copy": {}})
+        self.assertEqual(review["status"], "BLOCKED")
+        self.assertIn("D13 is superseded by D99, which is not a decision in this review", review["warnings"])
+
+    def review_file(self, text):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name) / "review.org"
+        path.write_text(text, encoding="utf-8")
+        return path
 
     def test_unloadable_model(self):
         with tempfile.TemporaryDirectory() as directory:

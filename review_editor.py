@@ -51,7 +51,7 @@ def parse_questions(lines: list[str]) -> list[dict]:
             question = None
         match = QUESTION_HEADING.match(line)
         if match:
-            question = {"number": match.group(4), "title": match.group(5), "text": match.group(5), "body": "",
+            question = {"number": match.group(4), "title": match.group(5), "text": match.group(5), "body": "", "raw": "",
                         "decided": match.group(2).upper() == "DECIDED", "answer": "", "layout": "heading",
                         "line": index, "answer_line": None, "end": index + 1, "level": len(match.group(1).strip())}
             questions.append(question)
@@ -63,11 +63,13 @@ def parse_questions(lines: list[str]) -> list[dict]:
                 question["answer_line"], in_answer = index, True
             elif line.startswith("#+"):
                 continue  # keyword lines such as the meeting assistant's #+notes: are metadata, not question text
-            elif line.strip():
-                key = "answer" if in_answer else "body"
-                question[key] = f"{question[key]} {line.strip()}".strip()
-                if key == "body":
+            elif not in_answer:
+                question["raw"] = f"{question['raw']}\n{line}" if question["raw"] else line
+                if line.strip():
+                    question["body"] = f"{question['body']} {line.strip()}".strip()
                     question["text"] = f"{question['title']} {question['body']}"
+            elif line.strip():
+                question["answer"] = f"{question['answer']} {line.strip()}".strip()
             continue
         match = QUESTION_LINE.match(raw)
         if match:
