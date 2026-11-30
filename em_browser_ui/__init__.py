@@ -143,6 +143,7 @@ env.filters["fmt"] = fmt
 env.filters["org"] = org_html
 env.filters["org_inline"] = lambda text: Markup(org_inline(str(text or "")))
 env.globals["Markup"] = Markup
+env.globals["card_key"] = lambda kind, name: card_key({kind: name})
 
 
 def wrap(text: str, width: int) -> list[str]:
@@ -158,6 +159,12 @@ def wrap(text: str, width: int) -> list[str]:
 
 def clip(text: str, width: int) -> str:
     return text if len(text) <= width else text[:width - 1] + "…"
+
+
+def card_key(about: dict) -> str:
+    """An HTML id part for a card: ``slice-borrow-copy``, ``screen-catalogue``."""
+    kind, name = next(iter(about.items()))
+    return f"{kind}-" + re.sub(r"[^A-Za-z0-9_-]+", "-", name)
 
 
 def edge_id(edge: dict) -> str:
@@ -184,6 +191,23 @@ class View:
         self.checks = {item["id"]: item for item in (review or {}).get("slice_checks") or []}
         self.nodes = {n["id"]: (c, n) for c in self.chapters for n in c["nodes"]}
         self.edges = {edge_id(e): (c, e) for c in self.chapters for e in c["edges"]}
+
+    # --- card discussion (review server only) ------------------------------------------------------------------
+    def discussion(self, kind: str, name: str):
+        state = self.data.get("meetingState")
+        if not (self.editable and state is not None):
+            return None
+        import datetime
+
+        import meeting
+        return meeting.card_discussion(state, {kind: name}, datetime.date.today())
+
+    def waiting(self) -> dict:
+        state = self.data.get("meetingState")
+        if not (self.editable and state is not None):
+            return {}
+        import meeting
+        return meeting.waiting_counts(state)
 
     # --- routing ---------------------------------------------------------------------------------------------
     def slice_target(self, sid: str) -> str:
@@ -241,16 +265,25 @@ class View:
             neighbours[b["id"]].add(a["id"])
             touching[a["id"]].add(eid)
             touching[b["id"]].add(eid)
-            edges.append({"id": eid, "d": d, "a": a["id"], "b": b["id"]})
+            edges.append({"id": eid, "d": d, "a": a["id"], "b": b["id"],
+                          "ends": [a["id"], b["id"], *(f"screen:{x['label']}" for x in (a, b) if x["kind"] == "screen")]})
+        # a screen card opens its screen (screen:<name>, review 2026-11-30 D7); other cards open themselves
+        target = {n["id"]: f"screen:{n['label']}" if n["kind"] == "screen" else n["id"] for n in chapter["nodes"]}
+        # notes waiting for the agent: on the screen card, or on the slice's first command / read-model card
+        waiting, marked = self.waiting(), set()
         nodes = []
         for n in chapter["nodes"]:
             sid = n["slice"]
             nodes.append({
-                **n, "lines": wrap(n["label"], 24), "sub_text": clip(n["sub"], 32),
+                **n, "lines": wrap(n["label"], 24), "sub_text": clip(n["sub"], 32), "target": target[n["id"]],
                 # a selection keeps this card when it is the card, a neighbour, or an arrow touching it
-                "keep": sorted({n["id"], *neighbours[n["id"]], *touching[n["id"]]}),
+                "keep": sorted({n["id"], target[n["id"]], *neighbours[n["id"]], *(target[m] for m in neighbours[n["id"]]),
+                                *touching[n["id"]]}),
                 "near": sorted(neighbours[n["id"]]),
                 "review": sid in self.statuses, "known": sid in self.checks,
+                "waiting": (waiting.get(("screen", n["label"]), 0) if n["kind"] == "screen" else
+                            0 if n["kind"] == "event" or n["ghost"] or sid in marked or marked.add(sid)
+                            else waiting.get(("slice", sid), 0)),
             })
         lanes = []
         for lane in chapter["lanes"]:
@@ -419,7 +452,7 @@ def render_model_fragments(data: dict, review: dict | None, *, lang: str, editab
     view = View(data, review, editable=editable, lang=lang)
     timeline = env.get_template("timeline.html").module
     return [str(timeline.canvas(view)), str(timeline.index(view)), str(timeline.search(view)),
-            str(timeline.chapter_select(view))]
+            str(timeline.chapter_select(view)), str(env.get_template("screens.html").module.all(view))]
 
 
 def render_review_body(data: dict, review: dict, *, lang: str, editable: bool = True) -> str:
@@ -441,3 +474,22 @@ def render_note_form(meeting: dict, *, lang: str) -> str:
     Sent with mode "replace": a morph would keep the text the browser already has in the textarea.
     """
     return str(env.get_template("meeting.html").module.note_form(LABELS.get(lang, LABELS["en"]), meeting, True))
+
+
+def render_card_notes(data: dict, review: dict | None, *, lang: str) -> list[str]:
+    """The notes lists of the screen pop-ups' discussions, patched after every change (slice panels re-fetch)."""
+    view = View(data, review, editable=True, lang=lang)
+    module = env.get_template("meeting.html").module
+    result = []
+    for s in data.get("screenViews") or []:
+        d = view.discussion("screen", s["name"])
+        if d is not None:
+            result.append(str(module.card_notes(view.L, d, card_key({"screen": s["name"]}))))
+    return result
+
+
+def render_card_form(data: dict, review: dict | None, about: dict, *, lang: str) -> str:
+    """A fresh, empty Discuss form for one card, after its note was added."""
+    view = View(data, review, editable=True, lang=lang)
+    kind, name = next(iter(about.items()))
+    return str(env.get_template("meeting.html").module.card_form(view.L, view.discussion(kind, name), card_key(about)))

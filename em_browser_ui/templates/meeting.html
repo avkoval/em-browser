@@ -18,7 +18,7 @@
 {% endmacro %}
 
 {% macro body(L, m) %}
-<div class="alert meeting-notice"><section>{{ L.notice }}</section></div>
+<div class="meeting-notice" role="note"><span class="meeting-notice-mark" aria-hidden="true">ⓘ</span>{{ L.notice }}</div>
 {% if m.consent %}
 <div class="meta">{{ L.consent }}: {{ m.consent }}</div>
 {% else %}
@@ -34,6 +34,7 @@
 {% set kind = n.status.split(':')[0].split(' ')[0] %}
 <div class="meeting-note {{ kind }}" id="note-{{ n.note }}">
   <b>{{ n.note }}</b> <span class="meta">{{ n.time }} · {{ n.status }}</span>
+  {% if n.about %}<span class="meta"> · {% if n.link %}<a href="{{ n.link }}">{{ n.about }}</a>{% else %}{{ n.about }}{% endif %}</span>{% endif %}
   <div class="review-body">{{ n.text }}</div>
   {% if n.actions %}<div class="meeting-actions">{{ held_action(L, n, 'release', L.release, 'outline') }}{{ held_action(L, n, 'discard', L.discard, 'destructive') }}</div>{% endif %}
 </div>
@@ -47,5 +48,43 @@
   {{ note_form(L, m) }}
   <div id="meeting-panel-body">{{ body(L, m) }}</div>
   <div class="actions"><button type="button" class="btn" data-variant="outline" data-size="sm" data-on:click="$_meetingopen = false">{{ L.close }}</button></div>
+</div>
+{% endmacro %}
+
+{#- Card discussion (review 2026-11-30, card discussion): the notes about one slice or screen, in its own panel. -#}
+{#- The form is never morphed (someone may be typing); the server replaces it, empty, after its note was added. -#}
+{% macro card_form(L, d, key) %}
+{% set kind, name = (d.about.items()|list)[0] %}
+<form id="discuss-form-{{ key }}" class="discuss-form" data-ignore-morph
+  data-on:submit__prevent="@post('/api/meeting/note', {contentType: 'form'})">
+  <input type="hidden" name="about" value="{{ kind }}:{{ name }}">
+  {#- enabled by the $_consent signal, which every review change updates: the form itself is never morphed -#}
+  <textarea class="textarea" name="text" rows="3" placeholder="{{ L.discuss_placeholder }}"{{ ' disabled' if not d.note_field }}
+    data-attr:disabled="!$_consent"
+    data-on:keydown="evt.ctrlKey && evt.key == 'Enter' && (evt.preventDefault(), el.form.requestSubmit())"
+    data-on:keydown__window="evt.key == 'd' && !evt.ctrlKey && !evt.metaKey && !evt.altKey
+      && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) && el.checkVisibility()
+      && (evt.preventDefault(), el.focus())"></textarea>
+  <button type="submit" class="btn" data-size="sm"{{ ' disabled' if not d.note_field }} data-attr:disabled="!$_consent">{{ L.add_note }}</button>
+  <span class="meta">{{ L.discuss_keys }}</span>
+  <div class="meta" data-show="!$_consent">{{ L.discuss_needs_consent }}</div>
+</form>
+{% endmacro %}
+
+{% macro card_notes(L, d, key) %}
+<div id="discuss-notes-{{ key }}" class="discuss-notes">
+  {% for p in d.proposals %}<div class="meta">{{ L['proposal_kind_' ~ p.kind] }}: <a href="#!review" data-on:click="$_reviewtab = 'decisions'">{{ p.decision }}</a> {{ p.title }}</div>{% endfor %}
+  {% for n in d.notes %}
+  <div class="meeting-note {{ n.status.split(':')[0].split(' ')[0] }}"><b>{{ n.note }}</b> <span class="meta">{{ n.time }} · {{ n.status }}</span>
+    <div class="review-body">{{ n.text }}</div></div>
+  {% endfor %}
+</div>
+{% endmacro %}
+
+{% macro card(L, d, key) %}
+<div class="discuss" id="discuss-{{ key }}">
+  <h3>{{ L.discuss }}</h3>
+  {{ card_form(L, d, key) }}
+  {{ card_notes(L, d, key) }}
 </div>
 {% endmacro %}

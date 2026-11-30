@@ -26,6 +26,7 @@ from watchfiles import awatch
 import meeting
 from em_browser import (
     build,
+    card_places,
     build_model_data,
     diagram_info,
     load_review,
@@ -34,6 +35,9 @@ from em_browser import (
     yaml,
 )
 from em_browser_ui import (
+    card_key,
+    render_card_form,
+    render_card_notes,
     render_detail,
     render_meeting_body,
     render_model_fragments,
@@ -49,8 +53,10 @@ logger = logging.getLogger(__name__)
 
 
 class ReviewServer(Server):
-    def __init__(self, app: Starlette, host: str, port: int):
-        super().__init__(Config(app, host=host, port=port))
+    def __init__(self, app: Starlette, host: str, port: int, verbose: bool = False):
+        # Quiet unless verbose: warnings and errors only, no line per request (review 2026-11-30 D1).
+        super().__init__(Config(app, host=host, port=port, log_level="info" if verbose else "warning",
+                                access_log=verbose))
         self.app = app
 
     async def shutdown(self, sockets=None):
@@ -90,10 +96,15 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
         """The current model (with open meeting proposals drawn in) and review, read from disk, as the page renders."""
         model_data = preview_proposals(model_path, cfg, base, lang, current_model(), review_path)
         review = load_review(review_path, model_data["slices"])
-        return page_data(model_data, review, diagram), review
+        return page_data(model_data, review, diagram, cfg.get("_root"), files.state()), review
 
-    def meeting_view():
-        return meeting.discussion(files.state(), datetime.date.today())
+    def meeting_view(data=None):
+        places = card_places(data or preview_proposals(model_path, cfg, base, lang, current_model(), review_path))
+        return meeting.discussion(files.state(), datetime.date.today(), places)
+
+    def card_signature():
+        """What the timeline shows of the meeting: the waiting-note markers per card."""
+        return json.dumps(sorted(map(list, meeting.waiting_counts(files.state()).items())), default=str)
 
     def process():
         """The meeting automations (screen new notes, apply accepted proposals) after every change."""
@@ -110,8 +121,10 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
         """Patches after the Org file changed: the review panel, card statuses, and the revision the forms send."""
         return [
             SSE.patch_elements(render_review_body(data, review, lang=lang)),
-            SSE.patch_elements(render_meeting_body(meeting_view(), lang=lang)),
+            SSE.patch_elements(render_meeting_body(meeting_view(data), lang=lang)),
+            *(SSE.patch_elements(html) for html in render_card_notes(data, review, lang=lang)),
             SSE.patch_signals({"_sha": review.get("sha256") or "", "_reviewrev": review.get("sha256") or "",
+                               "_consent": meeting.today_consent(files.state(), datetime.date.today()) is not None,
                                "_status": data["reviewStatuses"],
                                "_dirty": {field: False for field in saved_fields},
                                "_saved": {field: True for field in saved_fields}}),
@@ -135,13 +148,23 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
         chapter, _, target = str(signals.get("route") or "").partition("/")
         ids = [c["id"] for c in data["chapters"]]
         html = render_detail(data, review, target, lang=lang, editable=True) if chapter in ids and target else ""
-        return DatastarResponse(SSE.patch_elements(html, selector="#detail", mode="inner"))
+        # morphed, so a note field someone is typing in (data-ignore-morph) survives a refresh
+        return DatastarResponse(SSE.patch_elements(f'<div id="detail-body">{html}</div>'))
 
     async def review_api(request: Request):
         if request.method == "GET":
             return JSONResponse(load_review(review_path, current_model()["slices"]))
         try:
             payload = await _request_payload(request)
+            if payload.get("approve"):
+                # approval only for a READY review (review 2026-11-30 D12)
+                current = load_review(review_path, current_model()["slices"])
+                if current["status"] != "READY":
+                    still = current.get("still_open") or []
+                    raise ReviewEditError("not READY: " + (f"{', '.join(still[:5])}{' …' if len(still) > 5 else ''} "
+                                                           f"{'is' if len(still) == 1 else 'are'} still open" if still
+                                                           else f"the review is {current['status']}"))
+                payload["approve"] = datetime.date.today().isoformat()
             result = editor.apply(payload)
             process()       # an ACCEPTED proposal is written into the model right away
         except (ReviewEditError, ValueError) as exc:
@@ -165,8 +188,12 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
             if (request.client.host if request.client else "") not in app.state.local_hosts:
                 raise meeting.MeetingError("forbidden", "notes are added only on the computer running the server")
             if action == "note":
+                kind, _, name = str(form.get("about") or "").partition(":")
+                about = {kind: name} if kind in ("slice", "screen") and name else None
+                places = card_places(preview_proposals(model_path, cfg, base, lang, current_model(), review_path))
                 files.run(lambda review, model: meeting.add_note(review, str(form.get("text") or ""),
-                                                                 now=datetime.datetime.now()))
+                                                                 now=datetime.datetime.now(), about=about,
+                                                                 cards=places))
             elif action == "consent":
                 files.run(lambda review, model: meeting.record_consent(review, str(form.get("participants") or ""),
                                                                        today=datetime.date.today()))
@@ -186,9 +213,14 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
         if not _is_datastar(request):
             return JSONResponse({"ok": True})
         data, review = snapshot()
-        return DatastarResponse([*review_events(data, review), *model_events(data, review),
-                                 SSE.patch_elements(render_note_form(meeting_view(), lang=lang),
-                                                    selector="#meeting-note-form", mode="replace")])
+        events = [*review_events(data, review), *model_events(data, review)]
+        if action == "note" and about:   # a fresh, empty field for the card the note came from
+            events.append(SSE.patch_elements(render_card_form(data, review, about, lang=lang),
+                                             selector=f"#discuss-form-{card_key(about)}", mode="replace"))
+        else:
+            events.append(SSE.patch_elements(render_note_form(meeting_view(data), lang=lang),
+                                             selector="#meeting-note-form", mode="replace"))
+        return DatastarResponse(events)
 
     async def review_stream(request: Request):
         """Publish model YAML and Org review changes over one live connection."""
@@ -202,6 +234,7 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
                 last_hash = _review_hash(review_path)
                 last_revision = request.query_params.get("model_revision", model["modelRevision"])
                 last_proposals = proposals_signature()
+                last_cards = card_signature()
                 async for changes in awatch(
                     *watch_paths,
                     # macOS can report /var and /private/var as different spellings of the same path.
@@ -223,16 +256,17 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
                     data, review = snapshot()
                     revision, current_hash = data["modelRevision"], _review_hash(review_path)
                     proposals = proposals_signature()
+                    cards = card_signature()
                     if current_hash == last_hash and revision == last_revision:
                         if not changes:
                             yield ": keep-alive\n\n"
                         continue
-                    if revision != last_revision or proposals != last_proposals:
+                    if revision != last_revision or proposals != last_proposals or cards != last_cards:
                         for event in model_events(data, review):
                             yield event
                     for event in review_events(data, review):
                         yield event
-                    last_hash, last_revision, last_proposals = current_hash, revision, proposals
+                    last_hash, last_revision, last_proposals, last_cards = current_hash, revision, proposals, cards
             finally:
                 review_watchers.discard(stop_event)
 
@@ -278,6 +312,8 @@ async def _request_payload(request: Request) -> dict:
             update["state"] = states[item]
         decisions.append(update)
     return {
+        "approve": form.get("approve") == "1",
+        "withdraw": form.get("withdraw") == "1",
         "expected_sha256": form.get("expected_sha256"),
         "decisions": decisions,
         "slices": [{"id": key, "checked": checked} for key, checked in slices.items()],

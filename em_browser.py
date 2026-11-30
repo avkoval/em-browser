@@ -182,7 +182,9 @@ def load_review(review_path, model_slice_ids):
         for q in parse_questions(lines)
     ]
 
-    result["approved"] = bool(re.search(r"^\s*Approved(?:\s+\d{4}-\d{2}-\d{2})?\s*$", text, re.IGNORECASE | re.MULTILINE))
+    approved = re.search(r"^\s*Approved(?:\s+(\d{4}-\d{2}-\d{2}))?\s*$", text, re.IGNORECASE | re.MULTILINE)
+    result["approved"] = bool(approved)
+    result["approved_on"] = approved.group(1) if approved else None
     result["sha256"] = hashlib.sha256(review_path.read_bytes()).hexdigest()
     result["references"] = sorted(set(re.findall(r"::id:\s*([A-Za-z0-9_.:/-]+)", text)))
     model_slice_ids = set(model_slice_ids)
@@ -238,6 +240,9 @@ def load_review(review_path, model_slice_ids):
         result["warnings"].append(f"{unchecked} slice checklist item(s) are unchecked.")
     if undecided_questions:
         result["warnings"].append(f"{len(undecided_questions)} open question(s) are not marked DECIDED.")
+    result["still_open"] = ([d["id"] for d in result["decisions"] if d["state"] in ("TODO", "COMMENTED")]
+                            + [s["id"] for s in result["slice_checks"] if not s["checked"]]
+                            + [q["number"] for q in undecided_questions])
     return result
 
 
@@ -376,6 +381,12 @@ def build_model_data(model_path, cfg, base, lang, *, source=None, proposals=None
         "modelRevision": hashlib.sha256(source).hexdigest(),
         "glossary": model.get("glossary") or {},
         # user journeys across slices (exchange review D14); unknown slice ids are left out
+        # screens: mockups and images by screen name (review 2026-11-30 D8); proposed mockups for the preview
+        "screensSection": model.get("screens") if isinstance(model.get("screens"), dict) else {},
+        "proposedScreens": {name: {"by": p["decision"], **entry} for p in proposals or []
+                            for name, entry in ((p["change"].get("screens") or {}).items())
+                            if isinstance(entry, dict)},
+        "modelDir": str(model_path.parent),
         "storylines": [{"id": str(st.get("id") or st.get("title")), "title": str(st.get("title") or st.get("id")),
                         "slices": [sid for sid in st.get("slices") or [] if sid in {s["id"] for s in slices}]}
                        for st in model.get("storylines") or [] if isinstance(st, dict)],
@@ -410,10 +421,26 @@ def diagram_info(diagram_file):
             "exists": diagram_file.exists()}
 
 
-def page_data(model_data, review, diagram):
-    """Model data plus what the page shows next to it: review statuses per slice, the diagram, the version."""
+def card_places(model_data):
+    """The cards a note can be about, with their chapter: ``{"slice": {id: chapter}, "screen": {name: chapter}}``."""
+    places = {"slice": {}, "screen": {}}
+    for s in model_data["slices"].values():
+        if s.get("_proposal", {}).get("kind") == "proposed":
+            continue                       # a proposed slice is not in the model yet
+        places["slice"][s["id"]] = s["_chapter"]
+        if s.get("screen"):
+            places["screen"].setdefault(s["screen"], s["_chapter"])
+    for name in model_data.get("screensSection") or {}:
+        places["screen"].setdefault(name, next(iter(places["slice"].values()), "model"))
+    return places
+
+
+def page_data(model_data, review, diagram, root=None, meeting_state=None):
+    """Model data plus what the page shows next to it: review statuses per slice, the diagram, the screens (with
+    rendered mockups), the meeting state for card discussions (review server only), the version."""
+    import screens
     return {**model_data, "reviewStatuses": slice_review_statuses(model_data["slices"], review), "diagram": diagram,
-            "version": __version__}
+            "screenViews": screens.views(model_data, root), "meetingState": meeting_state, "version": __version__}
 
 
 def build(model_path, cfg, base, lang, review_path=None, diagram_path=None, review_editable=False, *, model_data=None):
@@ -426,23 +453,24 @@ def build(model_path, cfg, base, lang, review_path=None, diagram_path=None, revi
     model_data = preview_proposals(model_path, cfg, base, lang, model_data, review_file)
     review = load_review(review_file, model_data["slices"]) if review_file else None
     diagram = diagram_info(confine(resolve_path(configured_diagram, base), root)) if configured_diagram else None
-    data = page_data(model_data, review, diagram)
     editable = review_editable and bool(review and review.get("exists"))
-    meeting_view = None
+    meeting_view = meeting_state = None
     if editable:            # the meeting panel needs the review server: notes are posted to it
         import datetime
 
         import meeting
-        meeting_view = meeting.discussion(meeting.parse(review_file.read_text(encoding="utf-8")),
-                                          datetime.date.today())
+        meeting_state = meeting.parse(review_file.read_text(encoding="utf-8"))
+        meeting_view = meeting.discussion(meeting_state, datetime.date.today(), card_places(model_data))
+    data = page_data(model_data, review, diagram, root, meeting_state)
     page = render_page(data, review, lang=lang, editable=editable, meeting=meeting_view,
                        stream_url=f"/api/review/stream?model_revision={data['modelRevision']}" if editable else "")
     return page, len(data["chapters"]), len(model_data["slices"])
 
 
 def serve_review(argv):
+    import server_control
     ap = argparse.ArgumentParser(prog="em-browser review", description="serve an interactive local Org review")
-    ap.add_argument("model", help="path to event-model.yaml")
+    ap.add_argument("model", nargs="?", help="path to event-model.yaml (not needed for --stop / --status)")
     ap.add_argument("--review", help="Org review file to edit (or `review` in em-browser.yaml)")
     ap.add_argument("--diagram", help="diagram source or SVG path to show with the review")
     ap.add_argument("-c", "--config", help="config file (default: em-browser.yaml next to the model, if present)")
@@ -451,7 +479,18 @@ def serve_review(argv):
     ap.add_argument("--host", default="127.0.0.1", help="bind address (default: 127.0.0.1)")
     ap.add_argument("--port", type=int, default=8765, help="bind port (default: 8765)")
     ap.add_argument("--open", action="store_true", help="open the local reviewer in the default browser")
+    ap.add_argument("--verbose", action="store_true", help="also log every request")
+    ap.add_argument("--background", action="store_true",
+                    help="detach; log to .em-browser/review-PORT.log in the project")
+    ap.add_argument("--stop", action="store_true", help="stop the background server on --port")
+    ap.add_argument("--status", action="store_true", help="list the background servers of the project")
     a = ap.parse_args(argv)
+    if a.stop or a.status:
+        anchor = pathlib.Path(a.model).expanduser().resolve() if a.model else pathlib.Path.cwd() / "event-model.yaml"
+        root = project_root(anchor, a.root)
+        return server_control.stop(root, a.port) if a.stop else server_control.status(root)
+    if not a.model:
+        ap.error("the model is required (or use --stop / --status)")
     model_path = pathlib.Path(a.model).expanduser().resolve()
     if not model_path.exists():
         sys.exit(f"model not found: {model_path}")
@@ -471,18 +510,28 @@ def serve_review(argv):
         from review_server import ReviewServer, create_app
     except ImportError:
         sys.exit("review server needs Starlette and Uvicorn; install with `uv sync --extra server`")
+    root = cfg["_root"]
+    if a.background:
+        return server_control.start_background(["review", *argv], root, a.host, a.port, review_path, model_path)
+    if not server_control.port_free(a.host, a.port):
+        sys.exit(server_control.port_in_use_message(root, a.host, a.port))
     url = f"http://{a.host}:{a.port}/"
+    print(f"em-browser review: {url} (Ctrl+C stops)", flush=True)
     if a.open:
         import threading
 
-        threading.Timer(0.8, webbrowser.open, args=(url,)).start()
+        threading.Timer(0.8, server_control.open_browser, args=(url,)).start()
     try:
         app = create_app(model_path, cfg, base, lang, review_path, diagram_path)
-        ReviewServer(app, host=a.host, port=a.port).run()
+        ReviewServer(app, host=a.host, port=a.port, verbose=a.verbose).run()
     except (ValueError, yaml.YAMLError) as exc:
         sys.exit(str(exc))
     except KeyboardInterrupt:
         pass
+    finally:
+        import os
+        server_control.remove_record(root, a.port, os.getpid())   # a background server cleans up after itself
+    return 0
 
 
 def check(argv):
@@ -563,7 +612,7 @@ def _report(result, as_json, code):
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if argv and argv[0] == "review":
-        return serve_review(argv[1:])
+        sys.exit(serve_review(argv[1:]))
     if argv and argv[0] == "check":
         sys.exit(check(argv[1:]))
     if argv and argv[0] in ("export", "import"):

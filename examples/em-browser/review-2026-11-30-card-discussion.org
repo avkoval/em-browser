@@ -1,0 +1,83 @@
+#+title: em-browser — discussing a card in the meeting: model review
+#+date: 2026-11-30
+#+TODO: TODO COMMENTED | ACCEPTED REJECTED
+#+TODO: OPEN | DECIDED
+#+consent: 2026-11-30 yes
+
+Model: [[file:event-model.yaml][event-model.yaml]], chapter =meeting=: one new slice (=show-card-discussion=) and new
+scenarios on three existing ones.
+
+Today the Meeting panel is global: a note has no context, so the agent has to guess which part of the model the group
+means. In practice the group mostly talks about a card that is already on the screen. Proposal: the slice panel and the
+screen pop-up get their own discussion; a note added there records what it is about, and the agent receives that card
+from the model together with the note. The general Meeting panel stays for notes about the system as a whole.
+
+Everything else stays as approved in the meeting review: consent, notes only from this computer, screening, the
+agent's security review, proposals decided by the group.
+
+Review the decisions, check the slices, answer the questions, then approve.
+
+Approved 2026-11-30
+
+* Decisions
+
+** ACCEPTED D1 A note can be about a slice or a screen
+A note added from a slice's panel or a screen's pop-up carries =#+about: slice borrow-copy= or =#+about: screen
+catalogue= in the review file. The card must exist in the model (=not-found= otherwise). Notes from the general Meeting
+panel have no =#+about= and mean the system as a whole.
+
+** ACCEPTED D2 The slice panel and the screen pop-up get a *Discuss* section
+In the review server, below the slice's scenarios (and in the screen pop-up): a note field, the notes about this card
+with their status (newest first), and the open proposals that touch it, each linking to its decision. The field
+follows the same rules as the Meeting panel: disabled until today's consent line is recorded, saying why. The static
+file has no discussion (there is nobody to send notes to).
+
+** ACCEPTED D3 The agent receives the card with the note
+In =em-browser inbox=, a note about a card has an =about= part:
+- a slice: its id, chapter, its YAML as the model has it now, and the open proposals that touch it;
+- a screen: the slices that use it and its mockup (if any).
+This part comes from the model file, not from people, so it is not =untrusted_text=; the note itself still is (D13 of
+the meeting review). If the card has left the model since (a removal was accepted), =about= says =missing: true=.
+
+** ACCEPTED D4 The card is context, not a limit
+A note about =borrow-copy= may still lead to a proposal that changes =return-copy= too; the agent decides what the
+discussion needs. em-browser does not restrict the proposal to the card.
+
+** ACCEPTED D5 The general Meeting panel shows each note's card
+The list in the Meeting panel shows =borrow-copy= or =screen catalogue= next to each note that has one, as a link
+that opens the card.
+
+** ACCEPTED D6 Cards with unanswered notes are marked on the timeline
+A slice's cards show a small speech-bubble marker with the number of its notes the agent has not answered yet
+(waiting for agent), so the group sees where the agent is still working.
+
+* Slices to review [0/4]
+
+- [X] =show-card-discussion= — new: the Discuss section in the slice panel and the screen pop-up; proposals touching the card; the marker
+- [X] =add-discussion-note= — new scenarios: a note about a slice or a screen; an unknown card is refused
+- [X] =read-agent-inbox= — new scenarios: the card's model, the screen's slices and mockup, a card that has left the model
+- [X] =show-discussion= — new scenario: each note's card shown as a link
+
+* Scenario added after the answers
+
+Q2: =show-card-discussion= — the =d= key puts the cursor in the open card's Discuss field; Ctrl+Enter sends.
+
+* Open questions
+
+** DECIDED Q1 Which cards can be discussed?
+(a) Slices and screens only. (b) Also events and read models (an event's panel: notes about that event, with the
+slices that produce and read it). (c) Also arrows (a connection's scenarios).
+
+Agent recommendation: (a) first. A note about an event is in practice about one of the slices that produce or read it,
+and the slice panel is one click away.
+*** Answer
+ok lets talk about (a)
+
+** DECIDED Q2 Keyboard
+Should Ctrl+Enter in the Discuss field send the note (as in the Meeting panel), and should a key open the Discuss
+field of the card that is open (e.g. =d=)?
+
+Agent recommendation: Ctrl+Enter yes; the =d= key yes, since during a meeting the mouse is often on someone else's
+screen.
+*** Answer
+fine!

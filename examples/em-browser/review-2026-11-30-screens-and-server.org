@@ -1,0 +1,165 @@
+#+title: em-browser — screens with mockups; running the reviewer: model review
+#+date: 2026-11-30
+#+TODO: TODO COMMENTED | ACCEPTED REJECTED
+#+TODO: OPEN | DECIDED
+
+Model: [[file:event-model.yaml][event-model.yaml]], chapters =server= (3 new slices) and =screens= (2 new slices).
+
+Two changes in one review:
+1. [@1]  *Running the reviewer.* =em-browser review= runs in the foreground, but the terminal fills with output that
+   is not em-browser's: the browser started by =--open= writes its own messages ("Opening in existing browser
+   session", Chromium =zygote= errors), and the web server logs a line per request. Proposal: quiet in the
+   foreground, a log file in the background, never another program's output.
+2. [@2]  *Screens.* A screen card is too small to show a screen. Clicking it opens a pop-up for the screen as a whole
+   (several slices share one screen) with a mockup in PlantUML Salt, or, without one, a sketch em-browser draws from
+   the model: the forms of the commands the screen sends and the tables of the read models it shows.
+
+Checked on 2026-11-30: PlantUML 1.2026.8 is installed here; a small Salt mockup renders to SVG in about 0.4 s, about
+6 KB, without scripts, so it can be inlined in the offline page.
+
+Review the decisions, check the slices, answer the questions, then add an =Approved= line.
+
+Approved 2026-11-30
+
+* Decisions: running the reviewer
+
+** ACCEPTED D1 The foreground is quiet
+After start, the terminal shows one line, =em-browser review: http://127.0.0.1:8765/ (Ctrl+C stops)=, then only
+warnings and errors (a review file that cannot be read, a save refused). The per-request lines of the web server
+appear only with =--verbose=.
+
+** ACCEPTED D2 The browser never writes into em-browser's terminal
+=--open= starts the browser with its output thrown away and in its own session, so its messages do not appear and
+stopping the server does not affect the browser.
+
+** ACCEPTED D3 =--background= detaches and logs to a file
+=em-browser review … --background= starts the server as a separate process, waits until it answers (at most 5 s),
+prints the address, the process id and the log file, and returns the terminal. If the server does not come up, it
+prints the last lines of the log and exits with 1.
+
+** ACCEPTED D4 Logs and process ids live in =.em-browser/= at the project root
+=.em-browser/review-8765.log= and =.em-browser/review-8765.pid= (the pid file also records the review and the model).
+The folder contains its own =.gitignore= with =*=, so it never shows up in =git status= and em-browser does not edit
+the project's =.gitignore=. It is inside the project root, as D11 of the meeting review requires.
+
+** ACCEPTED D5 =--stop= and =--status= work by port and never stop another program
+=em-browser review --stop --port 8765= stops the server recorded for that port, after checking that the process is
+still an em-browser review server for that port; otherwise it refuses (=conflict=) and leaves the process alone. A
+pid file whose process is gone is removed. =--status= lists the background servers of the project.
+
+** ACCEPTED D6 A port in use is a message, not a traceback
+If the port is taken by a background server of this project, the message names it and the command that stops it;
+otherwise it says the port is in use and suggests =--port=.
+
+* Decisions: screens
+
+** ACCEPTED D7 A screen opens a pop-up of its own
+Clicking a screen card opens a wide pop-up over the timeline (the side panel is too narrow for a mockup), with its own
+address (=#lending/screen:catalogue=), closed by Escape or a click outside. It shows the mockup or the sketch, the
+channels, an image link if there is one, and what the screen does: the commands it sends and the read models it
+shows, each with a link to its slice. The slice stays reachable from its command or read-model card, its column head,
+and these links.
+
+** ACCEPTED D8 Mockups live in a top-level =screens:= section of the model
+A screen is shared by slices, so its description belongs to the screen, not to a slice:
+#+begin_src yaml
+screens:
+  catalogue:
+    mockup: |
+      @startsalt
+      {+
+        <b>Catalogue
+        Search | "pragmatic   "
+        {# Book | Copies | Available | .
+           The Pragmatic Programmer | 1 | 0 | [Borrow] }
+      }
+      @endsalt
+    image: https://example.org/catalogue.png      # optional link, as screen_image on a slice
+#+end_src
+The same text renders in Org mode (=#+begin_src plantuml=). =screen_image= on a slice (exchange review) keeps working
+and is shown as the screen's image when =screens= has none. See Q1 for separate =.puml= files.
+
+** ACCEPTED D9 Mockups are rendered by the local PlantUML only, cached, cleaned and time-limited
+When the page is generated (static file and server), em-browser runs =plantuml -tsvg -pipe=; never a PlantUML server
+on the network, because mockups describe the customer's system. The SVG is cached in =.em-browser/cache/= by the hash
+of the mockup text, so only changed mockups are rendered again. Before it is inlined, scripts, event handlers,
+=foreignObject= and outside links are removed. A run longer than 10 s is stopped. Without PlantUML, or when the text
+does not parse, the pop-up shows the mockup source with the reason; the page is still generated.
+
+** ACCEPTED D10 Without a mockup, em-browser draws a sketch from the model
+- every command the screen sends becomes a form: one field per key of its scenarios' =when= messages (a date becomes
+  a date field, a number a number field, true/false a checkbox), and a button named after the command;
+- every read model it shows becomes a table (when its =then= values are lists of records), a list, or label/value
+  pairs, from the scenarios' =then=.
+The sketch is HTML in em-browser's own style, read-only. It needs no writing and always matches the model: a new field
+in a scenario appears in the form. With a mockup, the sketch is still available (Q4).
+
+** ACCEPTED D11 Agent instructions are written with the implementation
+=AGENTS.md= gets two parts once this is built: how to write Salt mockups for em-browser (the syntax that works, and
+the traps: a row starting with =Title= becomes the diagram heading because =title= is a PlantUML keyword), and how an
+agent starts, checks and stops a background reviewer and reads its log.
+
+* Decisions: approval
+
+** ACCEPTED D12 Approval from the review screen
+Today the =Approved YYYY-MM-DD= line can only be typed into the Org file. Proposal: the review panel's overview shows
+an *Approve* button while the gate is READY and the review is not approved. It writes =Approved 2026-11-30= (today)
+after the review's introduction, before the first heading, with the same backup and outdated-file check as every
+other save. While the gate is not READY the button is disabled and says what is still open. An approved review shows
+the line's date and a *Withdraw approval* button, which removes the line. =em-browser check= and agents read the line
+as before; agents still never write it unless asked.
+
+* Slices to review [0/6]
+
+- [X] =start-review-server= — quiet foreground, =--verbose=, =--background= with log and pid file, port in use
+- [X] =stop-review-server= — by port; stale pid files; never another program
+- [X] =show-server-status= — background servers of the project
+- [X] =render-screen-mockup= — Salt → SVG, cache, no PlantUML, syntax errors, cleaning, time limit
+- [X] =approve-review= — Approve button while READY; disabled otherwise; outdated file refused
+- [X] =withdraw-approval= — Withdraw approval removes the line
+- [X] =show-screen= — the pop-up: sends / shows, sketch, mockup, image link, offline, closing
+
+* Scenarios added after the answers
+
+The answers added scenarios to slices you already ticked; the ticks stay:
+- Q1: =render-screen-mockup= renders =mockup_file:= inside the project and refuses one outside it.
+- Q2: =submit-proposal= (meeting chapter) accepts a =screens= change; =show-proposal-preview= shows a proposed mockup
+  as a first tab in the screen pop-up.
+- Q3: =start-review-server= appends to the log and moves it to =review-8765.log.1= past 1 MB.
+- Q4: =show-screen= has the tabs *Mockup* and *From the model*.
+
+* Open questions
+
+** DECIDED Q1 Mockups in separate =.puml= files too?
+(a) Only inline in the model (one file, one diff, the agent edits one file). (b) Also =mockup_file:
+screens/catalogue.puml=, inside the project, for mockups shared with Org documents or edited in a PlantUML editor.
+
+Agent recommendation: (b): inline is the default; the file form costs one path check.
+*** Answer
+makes sense
+
+** DECIDED Q2 May the meeting agent propose mockups?
+Proposals today change slices, the glossary and chapters. Adding =screens= to what a proposal may change lets the agent
+sketch a screen while people talk ("the search box goes above the table"), and the group sees the rendered mockup in
+the preview before accepting it.
+
+Agent recommendation: yes. It is the drawing you said you want to avoid doing yourself.
+*** Answer
+sure of course
+
+** DECIDED Q3 Keep old logs?
+(a) Each start empties the log. (b) Append; when the log passes 1 MB it moves to =review-8765.log.1= (one old file
+kept).
+
+Agent recommendation: (b).
+*** Answer
+yes
+
+** DECIDED Q4 Sketch next to a mockup?
+When a screen has a mockup, should the pop-up also offer the generated sketch (two tabs, *Mockup* and *From the
+model*)? Comparing them shows where the mockup and the model disagree, for example a field the form needs but the
+mockup lacks.
+
+Agent recommendation: yes.
+*** Answer
+yes

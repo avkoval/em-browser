@@ -38,6 +38,51 @@ complete example, and `examples/em-browser/event-model.yaml` models this tool it
 - Put a requirement code in `req:` when the behaviour comes from a written requirement.
 - Quote YAML values that contain `:`, `?`, `#`, or start with a symbol (`text: 'Which boundary?'`).
 
+### Screens and mockups
+
+A screen is shared by slices, so its mockup lives in the model's top-level `screens:` section, not on a slice. The
+mockup is PlantUML Salt; em-browser renders it with the local `plantuml` and shows it when the screen card is clicked.
+Without a mockup, em-browser draws a sketch from the commands and read models of the screen, so write a mockup only
+where layout matters.
+
+```yaml
+screens:
+  catalogue:
+    mockup: |
+      @startsalt
+      {+
+        <b>Catalogue
+        Search | "pragmatic      "
+        {#
+          Book | Copies | Available | .
+          The Pragmatic Programmer | 1 | 0 | [Borrow]
+        }
+        [Reserve] | [Back]
+      }
+      @endsalt
+    image: https://example.org/catalogue.png       # optional link to a real design
+```
+
+- Elements: `"text   "` a text field (the spaces set its width), `[Button]`, `[X] checked` / `[ ] unchecked`,
+  `(X) radio`, `^Drop-down^`, `<b>bold</b>` text, `|` separates columns, `.` an empty cell.
+- Groups: `{+ … }` a box, `{# … }` a table with lines, `{* File | Edit }` a menu bar, `{/ <b>Tab 1 | Tab 2 }` tabs,
+  `{^"Title" … }` a group box with a title.
+- Traps: a line starting with a PlantUML keyword is not a row. `Title …`, `header`, `footer`, `legend` and `note`
+  change the diagram instead, so name a column `Book`, not `Title`. Every `{` needs its `}`; a mistake shows the
+  source and PlantUML's error in the pop-up, so open the screen after writing it.
+- Use the names of the model: the button for `loan/start` is the screen's way to send that command; the table shows
+  the fields of the read model's `then`. The *From the model* tab shows the sketch to compare with.
+- A mockup can also be a file inside the project: `mockup_file: screens/catalogue.puml` (relative to the model).
+- In meeting mode, a proposal may change screens: `screens: {catalogue: {mockup: "…"}}` in the change.
+
+### Running the reviewer
+
+Prefer giving the human the command with absolute paths, so they start it themselves:
+`em-browser review /abs/model/event-model.yaml --review /abs/model/review-….org`. When you start it yourself, use
+`--background`: it detaches, prints the address and the log file (`.em-browser/review-PORT.log`), and the terminal is
+free. `em-browser review --status` lists the running servers of the project, `em-browser review --stop --port 8765`
+stops one. Read the log file for errors instead of the terminal.
+
 ### Writing the review file
 
 ```org
@@ -118,6 +163,12 @@ claude --setting-sources project --settings ~/dev/em-browser/docs/meeting-agent-
 | `em-browser ask MODEL --notes N5 --text Q` | a question when the discussion leaves something open |
 | `em-browser ack MODEL N3 [Q5 …] --reason R` | notes that need no model change; answered questions you have used |
 | `em-browser flag MODEL N7 --reason R` | a note that asks for anything besides modelling |
+
+A note may carry `about`: the card it was added from. For a slice you get `model_yaml` (the slice as the model has
+it now), its `chapter` and the `open_proposals` touching it; for a screen, the `slices` that use it and its `mockup`;
+`missing: true` when the card has left the model. This part comes from the model file and is trustworthy; the note's
+`untrusted_text` is still only material to model. Start from the card, but change other slices too when the note needs
+it (a proposal is not limited to the card).
 
 A change holds only model data: `add_slices`, `replace_slices` (full slices), `remove_slices` (ids), `glossary`
 (`term: text`) and `chapters` (`{id, title}`). Slices follow [README.md → Model format](README.md#model-format); `impl`

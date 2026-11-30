@@ -121,6 +121,21 @@ The page is rendered entirely in Python (Jinja2 templates in `em_browser_ui/`); 
 small vendored [Basecoat](https://basecoatui.com) subset. See "Datastar implementation" in
 `docs/ai-agent-review-flow.org`.
 
+## Running the reviewer
+
+```sh
+em-browser review model/event-model.yaml --review model/review.org --open          # foreground; Ctrl+C stops
+em-browser review model/event-model.yaml --review model/review.org --background    # detached, logs to a file
+em-browser review --status                       # background servers of this project
+em-browser review --stop --port 8765
+```
+
+In the foreground the terminal shows the address and then only warnings (`--verbose` adds a line per request); the
+browser opened by `--open` never writes into it. In the background the server logs to `.em-browser/review-PORT.log`
+(moved to `.log.1` past 1 MB) and records itself in `.em-browser/review-PORT.pid`; `.em-browser/` ignores itself in git.
+The review panel's **Approve** button writes the `Approved` line once the review is READY; **Withdraw approval**
+removes it.
+
 ## Model format
 
 ```yaml
@@ -157,6 +172,20 @@ slices:
         given: [...]
         params: {today: 2026-12-16}                # optional
         then: {loans: [l-1]}
+```
+
+Screens can have a mockup in PlantUML Salt (rendered with the local `plantuml`, cached in `.em-browser/cache/`), in a
+top-level section; clicking a screen card opens it, with a sketch drawn from the model as a second tab:
+
+```yaml
+screens:
+  catalogue:
+    mockup: |
+      @startsalt
+      {+ Search | "      " | [Find] }
+      @endsalt
+    image: https://example.org/catalogue.png       # optional link
+  desk: {mockup_file: screens/desk.puml}           # or a .puml file inside the project
 ```
 
 Events and commands are flat maps with a `type`. Other keys on a slice (`phase`, `route`, `task`) are shown when present.

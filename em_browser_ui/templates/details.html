@@ -52,6 +52,12 @@
 {% endif %}
 {% endmacro %}
 
+{%- import 'meeting.html' as mt -%}
+{% macro discuss(v, kind, name) %}
+{% set d = v.discussion(kind, name) %}
+{% if d is not none %}{{ mt.card(v.L, d, card_key(kind, name)) }}{% endif %}
+{% endmacro %}
+
 {% macro detail(v, kind, c) %}
 {% if kind == 'slice' %}
 {% set sid = c.sid %}{% set s = v.slices[sid] %}
@@ -82,6 +88,7 @@
 {% for sc in s.gwt or [] %}{{ scenario(v, sc, 'gwt') }}{% endfor %}
 {% for sc in s.gt or [] %}{{ scenario(v, sc, 'gt') }}{% endfor %}
 {% if not n %}<span class="none">{{ v.L.none }}</span>{% endif %}
+{% if not s._proposal or s._proposal.kind != 'proposed' %}{{ discuss(v, 'slice', sid) }}{% endif %}
 {% if s._proposal and s._proposal.kind == 'replaced' %}{% set after = s._proposal.after %}
 <h3>{{ v.L.proposed_scenarios }} ({{ s._proposal.by }})</h3>
 {% for sc in after.gwt or [] %}{{ scenario(v, sc, 'gwt') }}{% endfor %}

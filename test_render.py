@@ -251,7 +251,7 @@ class ReviewServerFragments(unittest.TestCase):
         response = self.client.get("/fragments/detail", params={"datastar": '{"route": "review/s:read-review"}'},
                                    headers={"Datastar-Request": "true"})
         self.assertIn("event: datastar-patch-elements", response.text)
-        self.assertIn("selector #detail", response.text)
+        self.assertIn('<div id="detail-body">', response.text)   # morphed into #detail
         self.assertIn("<h2>read-review</h2>", response.text)
 
     def test_a_form_save_answers_with_fragment_patches(self):

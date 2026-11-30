@@ -2,6 +2,7 @@
 {%- import 'details.html' as dt -%}
 {%- import 'review.html' as rv -%}
 {%- import 'meeting.html' as mt -%}
+{%- import 'screens.html' as sc -%}
 <!doctype html>
 <html lang="{{ v.lang }}">
 <head>
@@ -19,7 +20,7 @@
 </head>
 {#- Signals: route = URL hash; chap/target are derived from it. Names starting with "_" stay in the browser. -#}
 <body data-signals='{{ {"route": "", "_hover": "", "_zoom": 1, "_theme": "", "_q": "", "_searchopen": false,
-                        "_reviewopen": false, "_meetingopen": false, "_reviewtab": "overview", "_saving": false, "_sha": (review or {}).sha256 or "",
+                        "_reviewopen": false, "_meetingopen": false, "_screentab": "", "_consent": (meeting or {}).note_input or false, "_reviewtab": "overview", "_saving": false, "_sha": (review or {}).sha256 or "",
                         "_status": v.statuses, "_dirty": v.text_flags(), "_saved": v.text_flags(),
                         "_modelrev": d.modelRevision, "_reviewrev": (review or {}).sha256 or "",
                         "_chapters": v.chapter_ids}|js }}'
@@ -28,7 +29,7 @@
       data-init="$route = decodeURIComponent(location.hash.slice(1));
                  $_zoom = +localStorage.getItem('em-zoom') || 1;
                  $_theme = localStorage.getItem('em-theme') || ''"
-      data-on:hashchange__window="$route = decodeURIComponent(location.hash.slice(1))"
+      data-on:hashchange__window="$route = decodeURIComponent(location.hash.slice(1)); $_screentab = ''"
       data-on:keydown__window="evt.key == 'Escape' && ($_searchopen = false, $_reviewopen = false, $_meetingopen = false, location.hash = $chap)"
       data-effect="$route == '!review' && ($_reviewopen = true, $_meetingopen = false); $route == '!meeting' && ($_meetingopen = true, $_reviewopen = false)">
 {#- Theme and zoom are per-viewer preferences: remembered in this browser, never sent to a server. -#}
@@ -66,7 +67,7 @@
   <button type="button" class="btn" data-variant="outline" data-size="icon-sm" title="{{ L.theme }}"
     data-on:click="$_theme = ($_theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) == 'dark' ? 'light' : 'dark'">◐</button>
 </header>
-<main id="main" data-class:nopanel="!$target && !$_reviewopen && !$_meetingopen">
+<main id="main" data-class:nopanel="(!$target || $target.startsWith('screen:')) && !$_reviewopen && !$_meetingopen">
   <div id="canvas">
     {{ tl.index(v) }}
     {{ tl.canvas(v) }}
@@ -74,7 +75,7 @@
   <aside id="side">
     {% if editable %}
     {#- The review server renders the open detail on request (and again after a model change). -#}
-    <div id="detail" data-effect="$route; $_modelrev; $_reviewrev; @get('/fragments/detail')"></div>
+    <div id="detail" data-effect="$route; $_modelrev; $_reviewrev; @get('/fragments/detail')"><div id="detail-body"></div></div>
     {% else %}
     {% for targets, kind, context in v.details() %}
     <div class="detail" data-show='{{ targets|js }}.includes($target)'>{{ dt.detail(v, kind, context) }}</div>
@@ -84,6 +85,7 @@
     {% if meeting %}{{ mt.panel(L, meeting) }}{% endif %}
   </aside>
 </main>
+{{ sc.all(v) }}
 {% if stream_url %}<div hidden data-init="@get('{{ stream_url }}')"></div>{% endif %}
 </body>
 </html>

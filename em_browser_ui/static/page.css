@@ -4,7 +4,7 @@
 :root {
   --screen: #ffffff; --cmd: #a7c7e7; --auto: #c9ccd1; --ext: #fff59d; --rm: #c5e8a0; --ev: #f5a65b;
   --lane: var(--muted); --edge: var(--muted-foreground); --hi: var(--destructive);
-  --ok: #16a34a; --warn: #ca8a04;
+  --ok: #16a34a; --warn: #ca8a04; --info: #2563eb;
 }
 .dark { --screen: #2b2f33; --cmd: #3d5a7a; --auto: #4a4e54; --ext: #6b6430; --rm: #48653a; --ev: #8a5a2c; }
 * { box-sizing: border-box; }
@@ -173,3 +173,37 @@ svg text { fill: var(--foreground); pointer-events: none; }
 .review-body.org th, .review-body.org td { border: 1px solid var(--border); padding: 2px 6px; text-align: left; vertical-align: top; }
 .review-body.org .org-file { text-decoration: underline dotted; }
 .storylines { padding-left: 18px; } .storylines li { margin: 2px 0; }
+
+/* screen pop-up (review 2026-11-30 D7) */
+.screen-popup { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; }
+.screen-backdrop { position: absolute; inset: 0; background: color-mix(in oklab, var(--foreground) 35%, transparent); }
+.screen-dialog { position: relative; width: min(960px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto;
+  background: var(--card); color: var(--card-foreground, var(--foreground)); border: 1px solid var(--border);
+  border-radius: 10px; padding: 14px 18px; box-shadow: 0 12px 40px rgba(0,0,0,.25); }
+.screen-dialog h2 { margin: 2px 0 8px; font-size: 18px; }
+.screen-dialog h3 { font-size: 12px; margin: 12px 0 4px; color: var(--muted-foreground); text-transform: uppercase; }
+.screen-tabs { margin: 6px 0 10px; }
+.mockup { overflow: auto; padding: 8px; background: #fff; border: 1px solid var(--border); border-radius: 6px; }
+.mockup svg { max-width: 100%; height: auto; }
+.mockup-source { font-size: 12px; background: var(--muted); padding: 8px; border-radius: 6px; overflow: auto; }
+.sketch { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.sketch-form, .sketch-view { border: 1px dashed var(--border); border-radius: 8px; padding: 10px 12px; }
+.sketch-field { display: grid; gap: 2px; font-size: 12.5px; margin: 4px 0; }
+.sketch-form .btn { margin-top: 6px; }
+.sketch-view table { border-collapse: collapse; font-size: 12.5px; margin-top: 4px; }
+.sketch-view th, .sketch-view td { border: 1px solid var(--border); padding: 2px 8px; text-align: left; }
+.screen-uses code, .sketch code { font-size: 12px; }
+.review-approval { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+.review-approval form { display: flex; gap: 8px; align-items: center; }
+
+/* card discussion */
+.discuss { margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--border); }
+.discuss-form { display: grid; gap: 6px; grid-template-columns: auto 1fr; align-items: center; }
+.discuss-form textarea, .discuss-form > .meta:last-child { grid-column: 1 / -1; }
+.discuss-form textarea { font-size: 13px; resize: vertical; }
+.waiting-badge rect { fill: var(--warn); } .waiting-badge text { fill: #fff; font-size: 10px; font-weight: 700; text-anchor: middle; }
+/* the AI notice reads as information, not as another field */
+.meeting-notice { display: flex; gap: 8px; align-items: baseline; margin: 6px 0 10px; padding: 7px 10px; font-size: 12.5px;
+  color: var(--foreground); background: color-mix(in oklab, var(--info) 12%, var(--card));
+  border: 0; border-left: 3px solid var(--info); border-radius: 0 6px 6px 0; }
+.meeting-notice-mark { font-weight: 700; color: var(--info); }

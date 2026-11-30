@@ -215,8 +215,14 @@ def _note(lines, index, match) -> dict:
     keys = _keywords(body)
     screen_status, reasons = _status(keys["screen"][0]) if "screen" in keys else (None, [])
     text = "\n".join(unescape(line) for line in body if not KEYWORD.match(line)).strip()
+    about = None
+    if keys.get("about"):
+        kind, _, name = keys["about"][0].partition(" ")
+        if kind in ("slice", "screen") and name.strip():
+            about = {kind: name.strip()}
     return {"id": match.group(1), "time": match.group(2) or "", "text": text, "screen": screen_status,
-            "reasons": reasons, "flagged": (keys.get("flagged") or [None])[0], "ack": (keys.get("ack") or [None])[0]}
+            "reasons": reasons, "flagged": (keys.get("flagged") or [None])[0], "ack": (keys.get("ack") or [None])[0],
+            "about": about}
 
 
 def _proposal(lines, index, match) -> dict | None:
@@ -282,38 +288,137 @@ def today_consent(state: dict, today: datetime.date) -> dict | None:
     return next((c for c in reversed(state["consent"]) if c["date"] == today.isoformat()), None)
 
 
-def discussion(state: dict, today: datetime.date) -> dict:
-    """The meeting panel (show-discussion): notice, consent, and every note with what became of it."""
+def note_status(nid: str, n: dict, covered: dict) -> tuple[str, list[str]]:
+    """What became of a note, and what the host can do with it."""
+    if n["screen"] == "discarded":
+        return "discarded: " + ", ".join(n["reasons"]), []
+    if n["screen"] == "held":
+        return "held: " + ", ".join(n["reasons"]), ["release", "discard"]
+    if n["flagged"]:
+        return f"flagged by agent: {n['flagged']}", []
+    if nid in covered:
+        return ", ".join(covered[nid]), []
+    if n["ack"]:
+        return f"no change: {n['ack']}", []
+    return ("screening" if n["screen"] is None else "waiting for agent"), []
+
+
+def _by_number(notes: dict):
+    return sorted(notes.items(), key=lambda item: int(item[0][1:]))
+
+
+def about_label(about: dict | None) -> str | None:
+    if not about:
+        return None
+    kind, name = next(iter(about.items()))
+    return name if kind == "slice" else f"screen {name}"
+
+
+def about_link(about: dict | None, places: dict | None) -> str | None:
+    """``#chapter/s:slice`` or ``#chapter/screen:name`` for a note's card; None when the card is not in the model."""
+    if not about or not places:
+        return None
+    kind, name = next(iter(about.items()))
+    chapter = (places.get(kind) or {}).get(name)
+    if chapter is None:
+        return None
+    return f"#{chapter}/s:{name}" if kind == "slice" else f"#{chapter}/screen:{name}"
+
+
+def discussion(state: dict, today: datetime.date, places: dict | None = None) -> dict:
+    """The meeting panel (show-discussion): notice, consent, and every note with what became of it and its card.
+
+    ``places`` maps the model's cards to their chapter (``{"slice": {id: chapter}, "screen": {name: chapter}}``).
+    """
     consent = today_consent(state, today)
     covered = _coverage(state)
     notes = []
-    for nid, n in sorted(state["notes"].items(), key=lambda item: int(item[0][1:])):
-        actions = []
-        if n["screen"] == "discarded":
-            status = "discarded: " + ", ".join(n["reasons"])
-        elif n["screen"] == "held":
-            status, actions = "held: " + ", ".join(n["reasons"]), ["release", "discard"]
-        elif n["flagged"]:
-            status = f"flagged by agent: {n['flagged']}"
-        elif nid in covered:
-            status = ", ".join(covered[nid])
-        elif n["ack"]:
-            status = f"no change: {n['ack']}"
-        elif n["screen"] is None:
-            status = "screening"
-        else:
-            status = "waiting for agent"
-        notes.append({"note": nid, "time": n["time"], "text": n["text"], "status": status, "actions": actions})
+    for nid, n in _by_number(state["notes"]):
+        status, actions = note_status(nid, n, covered)
+        notes.append({"note": nid, "time": n["time"], "text": n["text"], "status": status, "actions": actions,
+                      "about": about_label(n.get("about")), "link": about_link(n.get("about"), places)})
     return {"notice": NOTICE, "consent": f"{consent['date']}, {consent['participants']}" if consent else None,
             "note_input": consent is not None, "notes": notes}
 
 
-def inbox(state: dict) -> dict:
-    """What the agent still has to answer (read-agent-inbox). Human-written text only as ``untrusted_text`` (D13)."""
+def _touches(proposal: dict, about: dict) -> str | None:
+    """How an open proposal touches a card: new, change, removal, mockup; None when it does not."""
+    try:
+        change = parse_change(proposal["change"])
+    except MeetingError:
+        return None
+    kind, name = next(iter(about.items()))
+    if kind == "screen":
+        return "mockup" if name in (change.get("screens") or {}) else None
+    if name in [s["id"] for s in change.get("add_slices") or []]:
+        return "new"
+    if name in [s["id"] for s in change.get("replace_slices") or []]:
+        return "change"
+    if name in (change.get("remove_slices") or []):
+        return "removal"
+    return None
+
+
+def _open(state: dict) -> list[dict]:
+    return [p for p in state["proposals"].values() if p["state"] in ("TODO", "COMMENTED") and not p["applied"]]
+
+
+def card_discussion(state: dict, about: dict, today: datetime.date) -> dict:
+    """show-card-discussion: the notes about one slice or screen, newest first, and the open proposals touching it."""
     covered = _coverage(state)
-    new_notes = [{"note": nid, "time": n["time"], "untrusted_text": sanitize(n["text"])}
-                 for nid, n in sorted(state["notes"].items(), key=lambda item: int(item[0][1:]))
-                 if usable(n) and not n["ack"] and nid not in covered]
+    notes = []
+    for nid, n in reversed(_by_number(state["notes"])):
+        if n.get("about") == about:
+            status, _ = note_status(nid, n, covered)
+            notes.append({"note": nid, "time": n["time"], "text": n["text"], "status": status})
+    proposals = [{"decision": p["id"], "kind": kind, "title": p["title"]} for p in _open(state)
+                 if (kind := _touches(p, about))]
+    consent = today_consent(state, today) is not None
+    return {"about": about, "notes": notes, "proposals": proposals, "note_field": consent,
+            "reason": None if consent else "record that the participants were told (Meeting panel)"}
+
+
+def waiting_counts(state: dict) -> dict[tuple[str, str], int]:
+    """Notes per card that wait for the agent, for the marker on the timeline."""
+    covered, counts = _coverage(state), {}
+    for nid, n in state["notes"].items():
+        if n.get("about") and usable(n) and not n["ack"] and nid not in covered:
+            key = next(iter(n["about"].items()))
+            counts[key] = counts.get(key, 0) + 1
+    return counts
+
+
+def card_context(about: dict, state: dict, model: str | None) -> dict:
+    """The card a note is about, from the model file (not people's text): a slice's YAML and the open proposals
+    touching it, or the slices that use a screen and its mockup; ``missing`` when it has left the model."""
+    kind, name = next(iter(about.items()))
+    data = _model_dict(model) if model else {}
+    slices = data.get("slices") or []
+    if kind == "slice":
+        s = next((s for s in slices if s.get("id") == name), None)
+        if s is None:
+            return {"slice": name, "missing": True}
+        return {"slice": name, "chapter": s.get("chapter"), "model_yaml": "\n".join(_render_slice(s, "")),
+                "open_proposals": [p["id"] for p in _open(state) if _touches(p, about)]}
+    users = [s["id"] for s in slices if s.get("screen") == name]
+    entry = (data.get("screens") or {}).get(name) if isinstance(data.get("screens"), dict) else None
+    if not users and entry is None:
+        return {"screen": name, "missing": True}
+    return {"screen": name, "slices": users, "mockup": (entry or {}).get("mockup"),
+            "open_proposals": [p["id"] for p in _open(state) if _touches(p, about)]}
+
+
+def inbox(state: dict, model: str | None = None) -> dict:
+    """What the agent still has to answer (read-agent-inbox). Human-written text only as ``untrusted_text`` (D13);
+    a note about a card also carries that card from the model (card discussion D3)."""
+    covered = _coverage(state)
+    new_notes = []
+    for nid, n in _by_number(state["notes"]):
+        if usable(n) and not n["ack"] and nid not in covered:
+            entry = {"note": nid, "time": n["time"], "untrusted_text": sanitize(n["text"])}
+            if n.get("about"):
+                entry["about"] = card_context(n["about"], state, model)
+            new_notes.append(entry)
     commented = [{"decision": p["id"], "title": p["title"], "version": p["version"],
                   "untrusted_text": "\n".join(sanitize(c) for c in p["comments"]), "change": p["change"]}
                  for p in state["proposals"].values() if p["state"] == "COMMENTED"]
@@ -419,18 +524,30 @@ def _usable_notes(state: dict, based_on) -> list[str]:
 
 # --- commands -----------------------------------------------------------------------------------------------------
 
-def add_note(review: str, text: str, *, now: datetime.datetime) -> tuple[str, list[dict]]:
-    """add-discussion-note. Append-only, so it never fails on a stale revision (D8); needs today's consent (D9)."""
+def add_note(review: str, text: str, *, now: datetime.datetime, about: dict | None = None,
+             cards: dict | None = None) -> tuple[str, list[dict]]:
+    """add-discussion-note. Append-only, so it never fails on a stale revision (D8); needs today's consent (D9).
+
+    ``about`` ({"slice": id} or {"screen": name}) is the card the note was added from; it must be one of ``cards``
+    ({"slice": ids, "screen": names}) — card discussion D1.
+    """
     if not sanitize(text):
         raise MeetingError("invalid", "a note needs text")
+    if about:
+        kind, name = next(iter(about.items()))
+        if kind not in ("slice", "screen") or name not in (cards or {}).get(kind, ()):
+            raise MeetingError("not-found", f"no {kind} {name} in the model")
     state = parse(review)
     if not today_consent(state, now.date()):
         raise MeetingError("consent missing", "record that the participants were told before adding notes")
     nid = _next(state["notes"], "N")
     body = visible(text.strip("\n"))
-    lines = _append_to_section(_lines(review), "Discussion", [f"** {nid} {now:%H:%M}", *escape_lines(body)])
-    return _text(lines), [{"type": "meeting/note-added", "note": nid, "text": text.strip(),
-                           "at": now.isoformat(timespec="minutes")}]
+    head = [f"** {nid} {now:%H:%M}"] + ([f"#+about: {kind} {name}"] if about else [])
+    lines = _append_to_section(_lines(review), "Discussion", [*head, *escape_lines(body)])
+    event = {"type": "meeting/note-added", "note": nid, "text": text.strip(), "at": now.isoformat(timespec="minutes")}
+    if about:
+        event["about"] = {kind: name}
+    return _text(lines), [event]
 
 
 def record_consent(review: str, participants: str, *, today: datetime.date) -> tuple[str, list[dict]]:
@@ -646,7 +763,9 @@ def apply_accepted(review: str, model: str, *, today: datetime.date) -> tuple[st
 
 # --- the change block: whole slices, glossary and chapter entries (D3, D4, D15) ----------------------------------
 
-CHANGE_KEYS = {"add_slices", "replace_slices", "remove_slices", "glossary", "chapters"}
+CHANGE_KEYS = {"add_slices", "replace_slices", "remove_slices", "glossary", "chapters", "screens"}
+SCREEN_KEYS = {"mockup", "image"}       # a proposal may add or change a screen's mockup (review 2026-11-30 Q2)
+MAX_MOCKUP = 20_000
 SLICE_KEYS = {"id", "chapter", "type", "req", "requirements", "screen", "channels", "command", "route", "events",
               "read_model", "gwt", "gt", "task", "phase",
               "screen_image", "table", "processor"}   # optional keys from the exchange review (D14)
@@ -689,6 +808,14 @@ def parse_change(text: str) -> dict:
                                                  and all(isinstance(v, str) for v in c.values()) for c in chapters):
         raise MeetingError("invalid", "chapters are {id, title} entries")
     change["chapters"] = chapters
+    screens = change.get("screens", {})
+    if not isinstance(screens, dict) or not all(
+            isinstance(name, str) and isinstance(entry, dict) and set(entry) <= SCREEN_KEYS and entry
+            and (not isinstance(entry.get("mockup"), str) or len(entry["mockup"]) <= MAX_MOCKUP)
+            and all(isinstance(v, str) for v in entry.values())
+            and (not entry.get("image") or re.match(r"https?://", entry["image"]))
+            for name, entry in screens.items()):
+        raise MeetingError("invalid", "screens are name: {mockup: Salt text, image: http(s) link}")
     ids = [s["id"] for key in ("add_slices", "replace_slices") for s in change.get(key) or []] + removed
     if len(ids) != len(set(ids)):
         raise MeetingError("invalid", "a slice appears twice in the change")
@@ -730,6 +857,8 @@ def change_summary(change: dict) -> dict:
         summary["glossary"] = sorted(change["glossary"])
     if change.get("chapters"):
         summary["chapters"] = [c["id"] for c in change["chapters"]]
+    if change.get("screens"):
+        summary["screens"] = sorted(change["screens"])
     return summary
 
 
@@ -746,10 +875,16 @@ def slice_hashes(model: str) -> dict[str, str]:
     return {s["id"]: _hash(s) for s in _model_dict(model).get("slices") or []}
 
 
+def screen_hashes(model: str) -> dict[str, str]:
+    screens = _model_dict(model).get("screens") or {}
+    return {f"screen:{name}": _hash(entry) for name, entry in screens.items()} if isinstance(screens, dict) else {}
+
+
 def _touched_hashes(change: dict, model: str) -> dict[str, str]:
-    current = slice_hashes(model)
-    return {sid: current[sid] for sid in [s["id"] for s in change.get("replace_slices") or []]
-            + list(change.get("remove_slices") or []) if sid in current}
+    current = {**slice_hashes(model), **screen_hashes(model)}
+    touched = [s["id"] for s in change.get("replace_slices") or []] + list(change.get("remove_slices") or [])
+    touched += [f"screen:{name}" for name in change.get("screens") or {}]
+    return {key: current[key] for key in touched if key in current}
 
 
 def validate_change(change_text: str, model: str) -> dict:
@@ -785,7 +920,7 @@ def _loads(model: str) -> None:
 
 
 def _apply_checked(model: str, change: dict, hashes: dict) -> str:
-    current = slice_hashes(model)
+    current = {**slice_hashes(model), **screen_hashes(model)}
     for sid, digest in hashes.items():
         if sid not in current:
             raise MeetingError("conflict", f"{sid} no longer exists")
@@ -899,6 +1034,8 @@ def apply_change(model: str, change: dict) -> str:
     if change.get("glossary"):
         lines = _add_entries(lines, "glossary", [f"{_dump_entry(k)}: {_dump_entry(v)}"
                                                  for k, v in change["glossary"].items()], data.get("glossary"))
+    if change.get("screens"):
+        lines = _set_screens(lines, data, change["screens"])
     if change.get("chapters"):
         current = data.get("chapters")
         entries = ([f"{_dump_entry(c['id'])}: {_dump_entry(c['title'])}" for c in change["chapters"]]
@@ -908,6 +1045,26 @@ def apply_change(model: str, change: dict) -> str:
     result = "\n".join(lines)
     yaml.load(result, _loader())
     return result
+
+
+def _set_screens(lines: list[str], data: dict, screens: dict) -> list[str]:
+    """Merge proposed screens into the top-level ``screens:`` block; the block is rewritten, the rest stays."""
+    merged = {name: dict(entry) for name, entry in (data.get("screens") or {}).items() if isinstance(entry, dict)}
+    for name, entry in screens.items():
+        merged[name] = {**merged.get(name, {}), **entry}
+    block = ["screens:"]
+    for name, entry in merged.items():
+        block.append(f"  {_dump_entry(name)}:")
+        for key, value in entry.items():
+            if isinstance(value, str) and "\n" in value:
+                block += [f"    {key}: |", *(f"      {line}" if line else "" for line in value.rstrip("\n").split("\n"))]
+            else:
+                block.append(f"    {key}: {_dump_entry(value)}")
+    found = _top_level(lines, "screens")
+    if found:
+        return lines[:found[0]] + block + lines[found[1]:]
+    at = next((i for i, l in enumerate(lines) if l.startswith("slices:")), len(lines))
+    return lines[:at] + block + [""] + lines[at:]
 
 
 def _add_entries(lines: list[str], key: str, entries: list[str], current) -> list[str]:
@@ -1055,7 +1212,7 @@ def cli(argv: list[str]) -> int:
             deadline = time.monotonic() + a.timeout if a.timeout is not None else None
             while True:
                 files.process()
-                box = inbox(files.state())
+                box = inbox(files.state(), files.model.read_text(encoding="utf-8"))
                 if not a.wait or not inbox_empty(box):
                     print(json.dumps(box, ensure_ascii=False, indent=2))
                     return 0

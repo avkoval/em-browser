@@ -14,6 +14,8 @@ glossary:
   note: a chunk of meeting discussion pasted into the meeting panel (e.g. from voice-to-clipboard); numbered N1, N2 …
   proposal: a model change suggested by the AI agent, kept as a review decision (D7 …) with its change block; the
     model file is not touched until the decision is ACCEPTED
+  card discussion: the notes about one slice or one screen, added from that slice's panel or that screen's pop-up;
+    each records what it is about (#+about), so the agent gets the card's model with the note
   agent inbox: what the agent still has to answer — notes not covered by a proposal or an acknowledgement,
     COMMENTED proposals, and accepted proposals that could not be applied
   consent line: "a '#+consent: DATE who' line in the review file; the host confirms that the participants know their
@@ -26,12 +28,22 @@ glossary:
     defined by github.com/dilgerma/event-modeling-spec; a model is {slices:[…]} with typed elements and specifications
   name tag: an element tag em:<name> (em:loan/started) that keeps our message name next to the element's human title,
     so a model survives export and import unchanged
+  screen: a screen of the system being modelled, by name (catalogue); several slices can use one screen, so its
+    description (mockup, image) lives in the model's top-level screens section, not on a slice
+  mockup: a PlantUML Salt text describing a screen's layout; rendered to SVG when the page is generated, and the same
+    text renders in Org mode (#+begin_src plantuml)
+  sketch: the wireframe em-browser draws for a screen without a mockup, from the model alone — a form with the fields
+    of the commands the screen sends, a table or list of the read models it shows
+  background server: em-browser review --background; the server detaches, logs to .em-browser/review-PORT.log and
+    keeps its process id in .em-browser/review-PORT.pid
   slice hash: SHA-256 of one slice's YAML; a proposal records the hashes of the slices it changes
 chapters:
   - {id: model-browsing, title: Model browsing}
   - {id: review, title: Review workflow}
   - {id: meeting, title: Meeting assistant}
   - {id: exchange, title: Exchange with Event Modelers}
+  - {id: server, title: Running the reviewer}
+  - {id: screens, title: Screens}
 
 slices:
   - id: generate-model-view
@@ -264,6 +276,49 @@ slices:
         when: {type: review/change-decision, decision: D1, state: ACCEPTED, expected_revision: hash-a}
         then_error: review file changed
 
+  # Review 2026-11-30 D12: approval from the review screen.
+  - id: approve-review
+    chapter: review
+    type: state-change
+    screen: review-overview
+    command: review/approve
+    events: [review/approved]
+    gwt:
+      - name: a READY review is approved with one click
+        given: [{type: review/snapshot-read, revision: hash-a, status: READY, approved: false}]
+        when: {type: review/approve, expected_revision: hash-a, today: '2026-11-30'}
+        then:
+          - {type: review/approved, line: Approved 2026-11-30, placed: after the introduction, revision: hash-b,
+             backup_created: true}
+      - name: a review that is not READY cannot be approved
+        given: [{type: review/snapshot-read, revision: hash-a, status: NEEDS REVIEW, open_decisions: [D3]}]
+        when: {type: review/approve, expected_revision: hash-a}
+        then_error: 'not READY: D3 is still open'
+      - name: an approval based on an outdated file is refused
+        given: [{type: review/snapshot-read, revision: hash-b, status: READY}]
+        when: {type: review/approve, expected_revision: hash-a}
+        then_error: review file changed
+      - name: approving an approved review changes nothing
+        given: [{type: review/approved, line: Approved 2026-11-29, revision: hash-b}]
+        when: {type: review/approve, expected_revision: hash-b, today: '2026-11-30'}
+        then: []
+
+  - id: withdraw-approval
+    chapter: review
+    type: state-change
+    screen: review-overview
+    command: review/withdraw-approval
+    events: [review/approval-withdrawn]
+    gwt:
+      - name: an approval is withdrawn by removing its line
+        given: [{type: review/approved, line: Approved 2026-11-30, revision: hash-b}]
+        when: {type: review/withdraw-approval, expected_revision: hash-b}
+        then: [{type: review/approval-withdrawn, removed: Approved 2026-11-30, revision: hash-c}]
+      - name: a review without an approval has nothing to withdraw
+        given: [{type: review/snapshot-read, revision: hash-a, approved: false}]
+        when: {type: review/withdraw-approval, expected_revision: hash-a}
+        then_error: not-found
+
   - id: check-review-slice
     chapter: review
     type: state-change
@@ -363,6 +418,20 @@ slices:
           - {type: meeting/note-added, note: N3, text: 'Members should be able to cancel a reservation before pickup.',
              at: '2026-11-29T14:05', revision: hash-b, backup_created: true}
       # Review D8: notes are append-only, so a note pasted during a meeting is never lost to a stale revision.
+      # Review 2026-11-30 (card discussion) D1.
+      - name: a note added from a slice's panel records which slice it is about
+        given: [{type: review/snapshot-read, revision: hash-a, notes: 2}]
+        when: {type: meeting/add-note, text: 'Members should see when the copy is due back.', about: {slice: borrow-copy}}
+        then:
+          - {type: meeting/note-added, note: N3, about: {slice: borrow-copy}, org_line: '#+about: slice borrow-copy'}
+      - name: a note added from a screen's pop-up records which screen it is about
+        given: [{type: review/snapshot-read, revision: hash-a}]
+        when: {type: meeting/add-note, text: 'The search box goes above the table.', about: {screen: catalogue}}
+        then: [{type: meeting/note-added, note: N1, about: {screen: catalogue}}]
+      - name: a note about a card that is not in the model is refused
+        given: [{type: review/snapshot-read, revision: hash-a}]
+        when: {type: meeting/add-note, text: 'x', about: {slice: no-such-slice}}
+        then_error: not-found
       - name: a note is appended even when the review file changed meanwhile
         given:
           - {type: review/snapshot-read, revision: hash-a, notes: 2}
@@ -404,6 +473,9 @@ slices:
             - {note: N1, status: 'proposal D7'}
             - {note: N2, status: 'proposal D7'}
             - {note: N3, status: 'no change: not about the model'}
+      - name: a note about a card shows the card and links to it
+        given: [{type: meeting/note-added, note: N3, about: {slice: borrow-copy}}]
+        then: {notes: [{note: N3, about: borrow-copy, link: '#lending/s:borrow-copy'}]}
       - name: a new note shows that the agent has not answered yet
         given: [{type: meeting/note-added, note: N4, text: 'Staff can cancel too.'}]
         then: {notes: [{note: N4, status: waiting for agent}]}
@@ -451,6 +523,30 @@ slices:
           - {type: proposal/submitted, decision: D7, based_on: [N1]}
         params: {cli: 'em-browser inbox --json'}
         then: {new_notes: [N2], commented_proposals: [], failed_proposals: []}
+      # Review 2026-11-30 (card discussion) D3.
+      - name: a note about a slice comes with that slice as the model has it now
+        given:
+          - {type: meeting/note-added, note: N3, about: {slice: borrow-copy}}
+          - {type: meeting/note-screened, note: N3}
+          - {type: proposal/submitted, decision: D7, change: {replace_slices: [borrow-copy]}, state: TODO}
+        then:
+          new_notes:
+            - {note: N3, untrusted_text: 'Members should see when the copy is due back.',
+               about: {slice: borrow-copy, chapter: lending, model_yaml: '- id: borrow-copy …',
+                       open_proposals: [D7]}}
+      - name: a note about a screen comes with the slices that use it and its mockup
+        given:
+          - {type: meeting/note-added, note: N1, about: {screen: catalogue}}
+          - {type: meeting/note-screened, note: N1}
+        then:
+          new_notes:
+            - {note: N1, about: {screen: catalogue, slices: [borrow-copy, catalogue-view], mockup: '@startsalt …'}}
+      - name: a note about a card that has since left the model says so
+        given:
+          - {type: meeting/note-added, note: N4, about: {slice: remind-overdue}}
+          - {type: meeting/note-screened, note: N4}
+          - {type: proposal/applied, decision: D8, change: {remove_slices: [remind-overdue]}}
+        then: {new_notes: [{note: N4, about: {slice: remind-overdue, missing: true}}]}
       - name: a commented proposal comes back with the reviewers' comment
         given:
           - {type: proposal/submitted, decision: D7, based_on: [N1]}
@@ -521,6 +617,12 @@ slices:
         then:
           - {type: proposal/submitted, decision: D7, state: TODO, based_on: [N1], change: {add_slices: [cancel-reservation]},
              slice_hashes: {}, model_changed: false}
+      # Review 2026-11-30 Q2: the agent may propose screens and their mockups.
+      - name: a proposal may add or change a screen's mockup
+        given: [{type: meeting/note-added, note: N2, text: 'The search box goes above the table.'}]
+        when: {type: proposal/submit, title: Search above the catalogue table, based_on: [N2],
+               change: {screens: {catalogue: {mockup: "@startsalt\n{+ Search | \"  \" }\n@endsalt"}}}}
+        then: [{type: proposal/submitted, decision: D9, change: {screens: [catalogue]}}]
       - name: changing an existing slice records that slice's hash
         given:
           - {type: meeting/note-added, note: N4}
@@ -620,6 +722,10 @@ slices:
       - name: a slice proposed for removal is crossed out
         given: [{type: proposal/submitted, decision: D9, change: {remove_slices: [remind-overdue]}}]
         then: {cards: {remind-overdue: 'removal proposed (D9)'}}
+      - name: a proposed mockup is shown in the screen pop-up before it is accepted
+        given: [{type: proposal/submitted, decision: D9, change: {screens: {catalogue: {mockup: '…'}}}}]
+        params: {screen: catalogue}
+        then: {tabs: ['Proposed (D9)', Mockup, From the model], shown: 'Proposed (D9)'}
       - name: a revised proposal replaces its previous preview
         given:
           - {type: proposal/submitted, decision: D7, change: {add_slices: [cancel-reservation]}}
@@ -915,3 +1021,221 @@ slices:
         given: [{type: model/snapshot-read, slices: 26}]
         when: {type: model/import-eventmodelers, source: model/inbox/own-export.json, propose: true}
         then: [{type: model/eventmodelers-imported, proposal: null, unchanged: 26}]
+
+  # Running the reviewer (review-2026-11-30-screens-and-server.org): quiet in the foreground, logs in a file in the
+  # background, never another program's output in the terminal.
+  - id: start-review-server
+    chapter: server
+    type: state-change
+    screen: terminal
+    command: server/start
+    events: [server/started]
+    gwt:
+      - name: in the foreground the terminal shows the address and then only warnings
+        given: []
+        when: {type: server/start, model: model/event-model.yaml, review: model/review.org, open: true}
+        then:
+          - {type: server/started, mode: foreground, url: 'http://127.0.0.1:8765/',
+             console: ['em-browser review: http://127.0.0.1:8765/ (Ctrl+C stops)'], request_lines: 0,
+             browser_output: discarded}
+      - name: with verbose every request is logged too
+        given: []
+        when: {type: server/start, model: model/event-model.yaml, review: model/review.org, verbose: true}
+        then: [{type: server/started, mode: foreground, request_lines: per request}]
+      - name: in the background the server detaches and logs to a file
+        given: []
+        when: {type: server/start, model: model/event-model.yaml, review: model/review.org, background: true}
+        then:
+          - {type: server/started, mode: background, url: 'http://127.0.0.1:8765/', pid: 41872,
+             log: .em-browser/review-8765.log, pid_file: .em-browser/review-8765.pid, terminal_returned: true}
+      - name: a port already in use is reported, not a traceback
+        given: [{type: server/started, mode: background, port: 8765, pid: 41872}]
+        when: {type: server/start, model: model/event-model.yaml, review: model/review.org, port: 8765}
+        then_error: 'port 8765 is in use (em-browser review, pid 41872); em-browser review --stop --port 8765'
+      # Review 2026-11-30 Q3: old logs are kept.
+      - name: the log is appended and moved aside when it passes 1 MB
+        given: [{type: server/started, mode: background, log: .em-browser/review-8765.log, log_bytes: 1048600}]
+        when: {type: server/start, background: true, port: 8765}
+        then: [{type: server/started, log: .em-browser/review-8765.log, rotated_to: .em-browser/review-8765.log.1}]
+      - name: the log file stays inside the project
+        given: []
+        when: {type: server/start, background: true, project_root: /home/u/dev/library}
+        then: [{type: server/started, log: /home/u/dev/library/.em-browser/review-8765.log, gitignored: true}]
+
+  - id: stop-review-server
+    chapter: server
+    type: state-change
+    screen: terminal
+    command: server/stop
+    events: [server/stopped]
+    gwt:
+      - name: a background server is stopped by its port
+        given: [{type: server/started, mode: background, port: 8765, pid: 41872}]
+        when: {type: server/stop, port: 8765}
+        then: [{type: server/stopped, port: 8765, pid: 41872, pid_file_removed: true, log_kept: true}]
+      - name: a stale pid file is cleaned up
+        given: [{type: server/started, mode: background, port: 8765, pid: 41872, process_alive: false}]
+        when: {type: server/stop, port: 8765}
+        then: [{type: server/stopped, port: 8765, stale: true, pid_file_removed: true}]
+      - name: stopping a port with no em-browser server is refused
+        given: []
+        when: {type: server/stop, port: 8765}
+        then_error: not-found
+      - name: a process that is not em-browser is never stopped
+        given: [{type: server/started, mode: background, port: 8765, pid: 41872, process_now: firefox}]
+        when: {type: server/stop, port: 8765}
+        then_error: conflict
+
+  - id: show-server-status
+    chapter: server
+    type: state-view
+    screen: terminal
+    read_model: running-servers
+    events: [server/started, server/stopped]
+    gt:
+      - name: the status lists the background servers of the project
+        given:
+          - {type: server/started, mode: background, port: 8765, pid: 41872, review: model/review.org}
+          - {type: server/started, mode: background, port: 8766, pid: 41901, review: model/review-exchange.org}
+          - {type: server/stopped, port: 8766}
+        params: {cli: em-browser review --status}
+        then: {servers: [{port: 8765, pid: 41872, url: 'http://127.0.0.1:8765/', review: model/review.org,
+                          log: .em-browser/review-8765.log}]}
+      - name: no running server is said plainly
+        given: []
+        params: {cli: em-browser review --status}
+        then: {servers: [], message: no em-browser review server is running in this project}
+
+  # Screens (review-2026-11-30-screens-and-server.org): a screen opens its own pop-up with a mockup or a sketch.
+  - id: render-screen-mockup
+    chapter: screens
+    type: automation
+    screen: model-timeline
+    read_model: screens-with-mockups
+    command: screen/render-mockup
+    events: [screen/mockup-rendered, screen/mockup-failed]
+    gwt:
+      - name: a Salt mockup is rendered to SVG when the page is generated
+        given: []
+        when: {type: screen/render-mockup, screen: catalogue, mockup: "@startsalt\n{+ Search | \"   \" }\n@endsalt"}
+        then: [{type: screen/mockup-rendered, screen: catalogue, svg_bytes: 5719, cached: false}]
+      # Review 2026-11-30 Q1: a mockup may also be a .puml file inside the project.
+      - name: a mockup file in the project is rendered like an inline mockup
+        given: []
+        when: {type: screen/render-mockup, screen: catalogue, mockup_file: model/screens/catalogue.puml}
+        then: [{type: screen/mockup-rendered, screen: catalogue, source: model/screens/catalogue.puml}]
+      - name: a mockup file outside the project is refused
+        given: []
+        when: {type: screen/render-mockup, screen: catalogue, mockup_file: ../shared/catalogue.puml}
+        then: [{type: screen/mockup-failed, screen: catalogue, error: outside project}]
+      - name: an unchanged mockup comes from the cache
+        given: [{type: screen/mockup-rendered, screen: catalogue, source_hash: m-1}]
+        when: {type: screen/render-mockup, screen: catalogue, source_hash: m-1}
+        then: [{type: screen/mockup-rendered, screen: catalogue, cached: true, plantuml_called: false}]
+      - name: without PlantUML the mockup source is shown instead
+        given: []
+        when: {type: screen/render-mockup, screen: catalogue, plantuml: missing}
+        then: [{type: screen/mockup-failed, screen: catalogue, shown: source, warning: 'PlantUML not found (Arch: pacman -S plantuml)'}]
+      - name: a mockup PlantUML cannot read shows its error next to the source
+        given: []
+        when: {type: screen/render-mockup, screen: catalogue, mockup: "@startsalt\n{+ [Borrow\n@endsalt"}
+        then: [{type: screen/mockup-failed, screen: catalogue, shown: source, error: 'Syntax Error? (line 2)'}]
+      - name: a rendered mockup carries no scripts or outside links
+        given: []
+        when: {type: screen/render-mockup, screen: catalogue, svg_contains: [script, onclick, 'href=https://x.example']}
+        then: [{type: screen/mockup-rendered, screen: catalogue, scripts: 0, event_handlers: 0, outside_links: 0}]
+      - name: a mockup that takes too long is stopped
+        given: []
+        when: {type: screen/render-mockup, screen: catalogue, plantuml_seconds: 30}
+        then: [{type: screen/mockup-failed, screen: catalogue, shown: source, error: PlantUML took longer than 10 s}]
+
+  - id: show-screen
+    chapter: screens
+    type: state-view
+    screen: screen-popup
+    read_model: screen-detail
+    events: [model/viewer-generated, screen/mockup-rendered, screen/mockup-failed]
+    gt:
+      - name: clicking a screen card opens the screen, not the slice
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {click: 'card sc-borrow-copy (screen catalogue)'}
+        then: {popup: screen, screen: catalogue, url: 'viewer.html#lending/screen:catalogue'}
+      - name: a screen used by several slices shows what it sends and what it shows
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {screen: catalogue}
+        then: {sends: [{command: loan/start, slice: borrow-copy}],
+               shows: [{read_model: titles-with-availability, slice: catalogue-view}],
+               channels: [web, mobile]}
+      - name: a screen without a mockup gets a sketch drawn from the model
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {screen: catalogue, mockup: null}
+        then: {sketch: {form: {command: loan/start, inputs: [loan, copy, member, 'on (date)'], button: Loan Start},
+                        table: {read_model: titles-with-availability, columns: [isbn, copies, available]}}}
+      # Review 2026-11-30 Q4: the sketch stays one click away.
+      - name: a Salt mockup is shown first and the sketch is a second tab
+        given: [{type: screen/mockup-rendered, screen: catalogue}]
+        params: {screen: catalogue}
+        then: {tabs: [Mockup, From the model], shown: Mockup}
+      - name: an image link is shown next to the mockup or the sketch
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {screen: catalogue, image: 'https://example.org/catalogue.png'}
+        then: {image_link: 'https://example.org/catalogue.png', image_embedded: false}
+      - name: the static file shows screens offline
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {network: false, server: false, screen: catalogue}
+        then: {popup: screen, mockup_inline: true}
+      - name: Escape or clicking outside closes the pop-up
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {open: 'screen:catalogue', key: Escape}
+        then: {popup: null, url: 'viewer.html#lending'}
+
+  # Card discussion (review-2026-11-30-card-discussion.org): talk about the card that is open.
+  - id: show-card-discussion
+    chapter: meeting
+    type: state-view
+    screen: slice-detail
+    read_model: card-discussion
+    events: [meeting/note-added, meeting/note-held, meeting/note-flagged, meeting/notes-acknowledged,
+             proposal/submitted, proposal/applied, question/asked]
+    gt:
+      - name: a slice's panel shows its discussion with a field for the next note
+        given:
+          - {type: meeting/note-added, note: N3, about: {slice: borrow-copy}}
+          - {type: meeting/note-added, note: N4, about: {slice: return-copy}}
+          - {type: proposal/submitted, decision: D7, based_on: [N3]}
+        params: {open: 'slice borrow-copy', server: true}
+        then: {discussion: {notes: [{note: N3, status: 'proposal D7'}], note_field: true, about: {slice: borrow-copy}}}
+      - name: open proposals that touch the slice are listed with it
+        given:
+          - {type: proposal/submitted, decision: D7, change: {replace_slices: [borrow-copy]}}
+          - {type: proposal/submitted, decision: D8, change: {add_slices: [cancel-reservation]}}
+        params: {open: 'slice borrow-copy'}
+        then: {proposals: [{decision: D7, kind: change}]}
+      - name: the screen pop-up has the same discussion for the screen
+        given: [{type: meeting/note-added, note: N1, about: {screen: catalogue}}]
+        params: {open: 'screen catalogue', server: true}
+        then: {discussion: {notes: [{note: N1}], note_field: true, about: {screen: catalogue}}}
+      - name: without consent the field is disabled and says why
+        given: []
+        params: {open: 'slice borrow-copy', consent: null}
+        then: {discussion: {note_field: false, reason: record that the participants were told (Meeting panel)}}
+      # 2026-11-30: found in use; consent recorded after the page was opened left the fields disabled.
+      - name: recording consent enables every Discuss field without reloading the page
+        given:
+          - {type: meeting/consent-recorded, date: '2026-11-30', participants: all participants}
+        params: {page_opened: before the consent, open: 'screen model-timeline'}
+        then: {discussion: {note_field: true}, reload_needed: false}
+      - name: a card with notes the agent has not answered shows a marker on the timeline
+        given:
+          - {type: meeting/note-added, note: N3, about: {slice: borrow-copy}}
+          - {type: meeting/note-screened, note: N3}
+        then: {cards: {borrow-copy: {waiting_notes: 1}}}
+      # Review 2026-11-30 (card discussion) Q2.
+      - name: the d key puts the cursor in the Discuss field of the open card
+        given: [{type: meeting/consent-recorded, date: '2026-11-30', participants: all participants}]
+        params: {open: 'slice borrow-copy', key: d, focus: page}
+        then: {focus: 'discuss field of borrow-copy', ctrl_enter: sends the note}
+      - name: the static file shows no discussion
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {server: false}
+        then: {discussion: null}

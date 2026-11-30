@@ -1,0 +1,70 @@
+{#- Screen pop-ups (review 2026-11-30 D7): one per screen, shown when the route's target is screen:<name>. -#}
+{#- Pre-rendered in the static file and in the server page alike, so they work offline; patched after model changes. -#}
+{% macro form(L, f) %}
+<div class="sketch-form"><div class="meta">{{ L.sketch_form }} <code>{{ f.command }}</code></div>
+  {% for i in f.inputs %}
+  <label class="sketch-field">{{ i.name }}
+    {% if i.kind == 'checkbox' %}<input type="checkbox" disabled>
+    {% else %}<input class="input" type="{{ {'number': 'number', 'date': 'date'}.get(i.kind, 'text') }}" disabled
+      placeholder="{{ i.name }}{{ ' (list)' if i.kind == 'list' else '' }}">{% endif %}</label>
+  {% else %}<div class="none">{{ L.no_fields }}</div>
+  {% endfor %}
+  <button type="button" class="btn" data-size="sm" disabled>{{ f.button }}</button>
+</div>
+{% endmacro %}
+
+{% macro view(L, v) %}
+<div class="sketch-view"><div class="meta">{{ L.sketch_view }} <code>{{ v.read_model }}</code></div>
+  {% if v.kind == 'list' %}<ul>{% for r in v.rows %}<li>{{ r[0] }}</li>{% else %}<li class="none">—</li>{% endfor %}</ul>
+  {% elif v.columns %}<table><tr>{% for c in v.columns %}<th>{{ c }}</th>{% endfor %}</tr>
+    {% for r in v.rows %}<tr>{% for cell in r %}<td>{{ cell }}</td>{% endfor %}</tr>{% endfor %}</table>
+  {% else %}<div class="none">{{ L.no_fields }}</div>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro mockup(L, m) %}
+{% if m.svg %}<div class="mockup">{{ Markup(m.svg) }}</div>
+{% else %}<div class="alert" data-variant="destructive"><section>{{ m.error }}</section></div>
+  {% if m.source %}<pre class="mockup-source">{{ m.source }}</pre>{% endif %}{% endif %}
+{% endmacro %}
+
+{%- import 'meeting.html' as mt -%}
+{% macro popup(v, s) %}
+{% set L = v.L %}
+<div class="screen-popup" id="screen-{{ s.name }}" data-show='$target == {{ s.target|js }}'>
+  <div class="screen-backdrop" data-on:click="location.hash = $chap"></div>
+  <div class="screen-dialog" role="dialog" aria-label="{{ L.screen_h }} {{ s.name }}">
+    <div class="meta">{{ L.screen_h }}{% for c in s.channels %} <span class="pill">{{ c }}</span>{% endfor %}</div>
+    <h2>{{ s.name }}</h2>
+    <div class="tabs screen-tabs"><nav role="tablist">
+      {% for tab in s.tabs %}
+      <button type="button" role="tab" data-on:click="$_screentab = '{{ tab }}'"
+        data-attr:aria-selected="($_screentab || '{{ s.tabs[0] }}') == '{{ tab }}' ? 'true' : 'false'">
+        {{- L['tab_' ~ tab] if tab != 'proposed' else L.tab_proposed.replace('{d}', s.proposal.by) -}}</button>
+      {% endfor %}
+    </nav></div>
+    {% if s.proposal %}<div data-show="($_screentab || '{{ s.tabs[0] }}') == 'proposed'">{{ mockup(L, s.proposal) }}</div>{% endif %}
+    {% if s.mockup %}<div data-show="($_screentab || '{{ s.tabs[0] }}') == 'mockup'">{{ mockup(L, s.mockup) }}</div>{% endif %}
+    <div class="sketch" data-show="($_screentab || '{{ s.tabs[0] }}') == 'sketch'">
+      {% for f in s.sketch.forms %}{{ form(L, f) }}{% endfor %}
+      {% for vw in s.sketch.views %}{{ view(L, vw) }}{% endfor %}
+      {% if not s.sketch.forms and not s.sketch.views %}<div class="none">{{ L.no_sketch }}</div>{% endif %}
+    </div>
+    {% if s.image %}<div class="meta">{{ L.screen_image }}: <a href="{{ s.image }}" target="_blank" rel="noopener">{{ s.image }}</a></div>{% endif %}
+    {% set d = v.discussion('screen', s.name) %}
+    {% if d is not none %}{{ mt.card(v.L, d, card_key('screen', s.name)) }}{% endif %}
+    <div class="screen-uses">
+      {% if s.sends %}<h3>{{ L.screen_sends }}</h3>
+        {% for x in s.sends %}<div><code>{{ x.command }}</code> <a href="{{ v.slice_href(x.slice) }}">{{ x.slice }}</a></div>{% endfor %}{% endif %}
+      {% if s.shows %}<h3>{{ L.screen_shows }}</h3>
+        {% for x in s.shows %}<div><code>{{ x.read_model }}</code> <a href="{{ v.slice_href(x.slice) }}">{{ x.slice }}</a></div>{% endfor %}{% endif %}
+    </div>
+    <div class="actions"><button type="button" class="btn" data-variant="outline" data-size="sm"
+      data-on:click="location.hash = $chap">{{ L.close }}</button></div>
+  </div>
+</div>
+{% endmacro %}
+
+{% macro all(v) %}
+<div id="screens">{% for s in v.data.screenViews or [] %}{{ popup(v, s) }}{% endfor %}</div>
+{% endmacro %}

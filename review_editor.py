@@ -14,6 +14,7 @@ DECISION_STATES = {"TODO", "COMMENTED", "ACCEPTED", "REJECTED"}
 DECISION_HEADING = re.compile(r"^(\*+\s+)(TODO|COMMENTED|ACCEPTED|REJECTED)(\s+)(\S+)(.*?)(\r?\n)?$", re.IGNORECASE)
 CHECKLIST_LINE = re.compile(r"^(\s*-\s+\[)([ Xx])(\]\s+=)([^=]+)(=.*)$")
 KEPT_BACKUPS = 5  # newest Emacs numbered backups kept next to the review file
+APPROVED_LINE = re.compile(r"^\s*Approved(?:\s+\d{4}-\d{2}-\d{2})?\s*$", re.IGNORECASE)
 QUESTION_LINE = re.compile(r"^(\s*)(\d+)([.)]\s+)(.*?)(\r?\n)?$")
 
 
@@ -214,7 +215,36 @@ class ReviewEditor:
                 line = line.rstrip("\r\n") + f" DECIDED: {answer}" + ("\n" if line.endswith("\n") else "")
             lines[question["line"]] = line
 
+        if payload.get("approve"):
+            lines = self._approve(lines, str(payload["approve"]))
+        if payload.get("withdraw"):
+            lines = self._withdraw(lines)
         return "".join(lines)
+
+    @staticmethod
+    def _approve(lines: list[str], date: str) -> list[str]:
+        """``Approved DATE`` after the introduction, before the first heading; nothing when already approved."""
+        if any(APPROVED_LINE.match(line) for line in lines):
+            return lines
+        at = next((i for i, line in enumerate(lines) if ANY_HEADING.match(line)), len(lines))
+        block = ([] if at == 0 or not lines[at - 1].strip() else ["\n"]) + [f"Approved {date}\n", "\n"]
+        if at == len(lines) and lines and not lines[-1].endswith("\n"):
+            lines[-1] += "\n"
+        return lines[:at] + block + lines[at:]
+
+    @staticmethod
+    def _withdraw(lines: list[str]) -> list[str]:
+        """Remove the approval line (and the blank line it leaves)."""
+        if not any(APPROVED_LINE.match(line) for line in lines):
+            raise ReviewEditError("not-found: the review has no Approved line")
+        kept = []
+        for line in lines:
+            if APPROVED_LINE.match(line):
+                continue
+            if not line.strip() and kept and not kept[-1].strip():
+                continue
+            kept.append(line)
+        return kept
 
     @staticmethod
     def _decision_lines(lines: list[str]) -> dict[str, int]:

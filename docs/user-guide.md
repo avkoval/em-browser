@@ -59,6 +59,23 @@ From a terminal, in CI, or for an agent: `em-browser check model/event-model.yam
 the gate and what is still open, and exits 0 only when the review is READY and approved (1: still open, 2: blocked
 or the model does not load).
 
+### Screens
+
+Click a screen card to open the screen: what it sends and shows, with links to those slices, and a picture of it. If
+the model has a mockup for the screen (PlantUML Salt, see the README), that is the first tab; *From the model* shows
+the sketch em-browser draws from the commands and read models, a form per command and a table per read model, so
+every screen has a picture even before anyone draws one. Escape or a click outside closes it.
+
+### Approving
+
+When the gate shows READY, the **Approve** button on the review overview writes `Approved 2026-11-30` into the review
+file. **Withdraw approval** takes it back.
+
+### Starting and stopping
+
+`em-browser review … --background` runs the reviewer without holding the terminal; it prints the address and its log
+file. `em-browser review --status` lists running reviewers, `--stop --port 8765` stops one.
+
 ## 3. With an AI agent: the modelling loop
 
 The two files are designed so an AI coding agent and a person can work on them in turns. The agent rules are in
@@ -109,6 +126,12 @@ AI agent turns the discussion into model changes that the group accepts or rejec
    (`event-model.yaml.~N~`); **REJECTED** keeps the proposal as a record; a **comment** sends it back to the agent,
    which answers with a new version.
 5. **Answer questions** the agent asks in the Questions tab; the answer goes back to the agent.
+
+**Discussing a card.** Most of the time the group talks about a card that is already there. Open it (a slice's
+card, or a screen) and use its **Discuss** field: press `d` to jump into it, Ctrl+Enter to send. The note records which
+card it is about, the agent receives that card from the model with it, and the card's panel lists its notes and the
+open proposals that touch it. A ✎ marker on the timeline counts the notes the agent has not answered yet. The Meeting
+panel shows all notes, each with a link to its card.
 
 **Safety.** Notes are only accepted from the computer running the reviewer. Every note is screened first: a note with a
 shell command, a URL, a file path outside the project, an instruction aimed at the agent ("ignore your

@@ -33,7 +33,21 @@
     {{ stat(s.todo or 0, L.todo) }}{{ stat(s.rejected or 0, L.rejected_count) }}
     {{ stat((s.checked or 0)|string ~ '/' ~ (s.slices or 0)|string, L.checked) }}
     {{ stat((s.decided_questions or 0)|string ~ '/' ~ (s.questions or 0)|string, L.questions_decided) }}</div>
-  <div class="meta">{{ L.approval }}: {{ L.yes if review.approved else L.no }}</div>
+  <div class="review-approval">
+    <span class="meta">{{ L.approval }}: {{ (L.approved_on ~ ' ' ~ review.approved_on) if review.approved_on else L.yes if review.approved else L.no }}</span>
+    {% if editable %}
+    <form data-indicator:_saving>{{ sha() }}
+      {% if review.approved %}<input type="hidden" name="withdraw" value="1">
+      <button type="button" class="btn" data-variant="outline" data-size="sm"
+        data-on:click="@post('/api/review', {contentType: 'form'})">{{ L.withdraw_approval }}</button>
+      {% else %}<input type="hidden" name="approve" value="1">
+      <button type="button" class="btn" data-size="sm"{{ ' disabled' if status != 'READY' }}
+        data-on:click="@post('/api/review', {contentType: 'form'})">{{ L.approve }}</button>
+      {% if status != 'READY' and review.still_open %}<span class="meta">{{ L.still_open }}: {{ review.still_open[:6]|join(', ') }}{{ ' …' if review.still_open|length > 6 }}</span>{% endif %}
+      {% endif %}
+    </form>
+    {% endif %}
+  </div>
   {% if review.superseded %}<div class="meta">{{ L.superseded }}: {{ review.superseded|join(', ') }}</div>{% endif %}
   {% if diagram %}<div class="meta">{{ L.diagram_file }}: {% if diagram.uri %}<a href="{{ diagram.uri }}" target="_blank" rel="noopener">{{ diagram.path }}</a>{% else %}{{ diagram.path }}{% endif %}{% if not diagram.exists %} — {{ L.missing }}{% endif %}</div>{% endif %}
   {% if review.warnings %}<h3>{{ L.warnings }}</h3>{% for w in review.warnings %}<div class="alert"><section>{{ w }}</section></div>{% endfor %}{% endif %}

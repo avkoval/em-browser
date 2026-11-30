@@ -25,4 +25,4 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 # Top-level modules plus the renderer package (templates, CSS and the vendored Datastar bundle).
-only-include = ["em_browser.py", "eventmodelers.py", "meeting.py", "review_editor.py", "review_server.py", "em_browser_ui"]
+only-include = ["em_browser.py", "eventmodelers.py", "meeting.py", "review_editor.py", "review_server.py", "server_control.py", "em_browser_ui"]
