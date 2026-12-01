@@ -16,6 +16,9 @@ glossary:
     model file is not touched until the decision is ACCEPTED
   card discussion: the notes about one slice or one screen, added from that slice's panel or that screen's pop-up;
     each records what it is about (#+about), so the agent gets the card's model with the note
+  agent runner: em-browser's background process that answers the agent inbox by running Claude Code headless
+    (claude -p) once per batch, with the meeting agent's locked-down permissions and the user's own Claude Code login
+  agent run: one claude -p call for one batch of inbox items; it answers with em-browser's meeting commands and ends
   agent inbox: what the agent still has to answer — notes not covered by a proposal or an acknowledgement,
     COMMENTED proposals, and accepted proposals that could not be applied
   consent line: "a '#+consent: DATE who' line in the review file; the host confirms that the participants know their
@@ -44,6 +47,7 @@ chapters:
   - {id: exchange, title: Exchange with Event Modelers}
   - {id: server, title: Running the reviewer}
   - {id: screens, title: Screens}
+  - {id: agent, title: Agent runner}
 
 slices:
   - id: generate-model-view
@@ -1239,3 +1243,124 @@ slices:
         given: [{type: model/viewer-generated, output: viewer.html}]
         params: {server: false}
         then: {discussion: null}
+
+
+  # Agent runner (review-2026-11-30-agent-runner.org): em-browser starts the meeting agent itself.
+  - id: start-agent
+    chapter: agent
+    type: state-change
+    screen: meeting-panel
+    command: agent/start
+    events: [agent/started]
+    gwt:
+      - name: the host starts the agent from the Meeting panel
+        given: [{type: meeting/consent-recorded, date: '2026-11-30', participants: all participants}]
+        when: {type: agent/start, from: meeting-panel}
+        then:
+          - {type: agent/started, pid: 51230, log: .em-browser/agent.log, model: default,
+             claude_version: 2.1.289}
+      - name: the agent is started from the command line too
+        given: [{type: meeting/consent-recorded, date: '2026-11-30', participants: all participants}]
+        when: {type: agent/start, cli: 'em-browser agent model/event-model.yaml --review model/review.org --start'}
+        then: [{type: agent/started, pid: 51230, detached: true}]
+      - name: without Claude Code the start is refused and says what is missing
+        given: [{type: meeting/consent-recorded, date: '2026-11-30'}]
+        when: {type: agent/start, claude: missing}
+        then_error: 'Claude Code (claude) not found; install it or start the agent yourself (AGENTS.md, meeting mode)'
+      - name: the agent does not start before the participants were told
+        given: []
+        when: {type: agent/start}
+        then_error: consent missing
+      - name: a second agent for the same review is refused
+        given: [{type: agent/started, pid: 51230, review: model/review.org}]
+        when: {type: agent/start, review: model/review.org}
+        then_error: conflict
+      - name: starting the agent from another computer is refused
+        given: [{type: meeting/consent-recorded, date: '2026-11-30'}]
+        when: {type: agent/start, client: 192.0.2.7}
+        then_error: forbidden
+
+  - id: stop-agent
+    chapter: agent
+    type: state-change
+    screen: meeting-panel
+    command: agent/stop
+    events: [agent/stopped]
+    gwt:
+      - name: the host stops the agent and a run in progress ends
+        given:
+          - {type: agent/started, pid: 51230}
+          - {type: agent/run-started, notes: [N3]}
+        when: {type: agent/stop}
+        then: [{type: agent/stopped, pid: 51230, run_interrupted: true, notes_back_in_inbox: [N3]}]
+      - name: stopping an agent that is not running is refused
+        given: []
+        when: {type: agent/stop}
+        then_error: not-found
+
+  - id: run-agent-on-inbox
+    chapter: agent
+    type: automation
+    read_model: agent-inbox
+    command: agent/run
+    events: [agent/run-started, agent/run-finished, agent/run-failed]
+    gwt:
+      - name: new notes start one run with the locked-down permissions
+        given:
+          - {type: agent/started, pid: 51230}
+          - {type: meeting/note-screened, note: N3}
+        when: {type: agent/run, items: [N3]}
+        then:
+          - {type: agent/run-started, notes: [N3],
+             command: 'claude -p --permission-mode dontAsk --setting-sources project --settings docs/meeting-agent-settings.json
+                       --strict-mcp-config --mcp-config {"mcpServers":{}} --no-session-persistence --max-budget-usd 0.50',
+             stdin: inbox JSON, cwd: project root}
+          - {type: agent/run-finished, answered: [N3], seconds: 21}
+      - name: notes that arrive during a run wait for the next run
+        given:
+          - {type: agent/run-started, notes: [N3]}
+          - {type: meeting/note-screened, note: N4}
+        when: {type: agent/run, items: [N4]}
+        then: [{type: agent/run-started, notes: [N4], after: run of N3}]
+      - name: a note the run did not answer is tried once more, then shown as unanswered
+        given:
+          - {type: agent/run-finished, answered: [], unanswered: [N5], attempts: {N5: 2}}
+        when: {type: agent/run, items: [N5]}
+        then: [{type: agent/run-failed, notes: [N5], reason: the agent did not answer N5 twice; see .em-browser/agent.log}]
+      - name: a run that takes too long is stopped
+        given: [{type: agent/run-started, notes: [N3]}]
+        when: {type: agent/run, items: [N3], seconds: 300}
+        then: [{type: agent/run-failed, notes: [N3], reason: the run took longer than 180 s}]
+      - name: too many runs in an hour pause the agent
+        given: [{type: agent/run-finished, runs_this_hour: 30}]
+        when: {type: agent/run, items: [N9]}
+        then: [{type: agent/run-failed, reason: 30 runs this hour; the agent pauses until the next hour or a restart}]
+      - name: comments, failed applies and answers start a run like notes
+        given:
+          - {type: agent/started, pid: 51230}
+          - {type: review/decision-changed, decision: D7, state: COMMENTED, origin: comment}
+        when: {type: agent/run, items: [D7]}
+        then: [{type: agent/run-started, commented_proposals: [D7]}]
+
+  - id: show-agent-status
+    chapter: agent
+    type: state-view
+    screen: meeting-panel
+    read_model: agent-status
+    events: [agent/started, agent/stopped, agent/run-started, agent/run-finished, agent/run-failed]
+    gt:
+      - name: the Meeting panel shows whether the agent is listening or working
+        given:
+          - {type: agent/started, pid: 51230}
+          - {type: agent/run-started, notes: [N3, N4], at: '14:05'}
+        then: {agent: 'working on N3, N4 (since 14:05)', buttons: [Stop agent]}
+      - name: an agent that is not running offers to start it
+        given: []
+        then: {agent: not running, buttons: [Start agent]}
+      - name: the last failure is shown until the next good run
+        given: [{type: agent/run-failed, reason: the run took longer than 180 s}]
+        then: {agent: 'listening; last run failed: the run took longer than 180 s', log: .em-browser/agent.log}
+      - name: the status is also on the command line
+        given: [{type: agent/started, pid: 51230}]
+        params: {cli: em-browser agent --status}
+        then: {agent: listening, pid: 51230, runs_today: 4, log: .em-browser/agent.log}

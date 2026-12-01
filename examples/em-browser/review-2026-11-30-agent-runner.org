@@ -1,0 +1,92 @@
+#+title: em-browser — the agent runner: model review
+#+date: 2026-11-30
+#+TODO: TODO COMMENTED | ACCEPTED REJECTED
+#+TODO: OPEN | DECIDED
+
+Model: [[file:event-model.yaml][event-model.yaml]], new chapter =agent= (4 slices).
+
+Today the meeting agent is a Claude Code session the host starts by hand in a second terminal. Proposal: em-browser
+starts it itself, with a *Start agent* button in the Meeting panel (and =em-browser agent --start=). This was the
+"later option" of D6 in the meeting review.
+
+Checked on 2026-11-30: the installed Claude Code (2.1.289) has everything this needs: headless =-p=,
+=--permission-mode dontAsk=, =--settings=, =--setting-sources=, =--strict-mcp-config= with =--mcp-config=,
+=--model=, =--no-session-persistence=, and =--max-budget-usd= (a cost cap per run). It has no limit on turns, so a time
+limit per run takes that role.
+
+Everything from the meeting review stays: the agent only proposes, the group decides; consent; notes only from this
+computer; screening; untrusted text; the agent's security review.
+
+Review the decisions, check the slices, answer the questions, then approve.
+
+* Decisions
+
+** TODO D1 One headless run per batch, not a long session
+The runner watches the agent inbox. When something arrives (notes, comments on proposals, failed applies, answered
+questions), it starts one =claude -p= run with the inbox as input; the run answers with em-browser's meeting commands
+and ends. Each run starts from the current files, so there is no long conversation that drifts or fills up. A note
+that arrives during a run waits for the next one; runs never overlap.
+
+Alternative: a long interactive session started in a terminal window, as today by hand. It keeps its own memory of the
+meeting, but em-browser can neither see what it is doing nor stop it cleanly, and it needs a terminal.
+
+** TODO D2 No API keys in em-browser: the run uses your Claude Code login
+=claude -p= runs as you, with your Claude Code subscription or key, exactly like the session you start today. Costs
+appear where your Claude Code costs appear. em-browser stores no credentials (unchanged from the meeting review, D6).
+
+** TODO D3 Every run has the meeting agent's locked-down permissions
+=--permission-mode dontAsk=, =--setting-sources project=, =--settings= with the meeting agent template (only the six
+meeting commands; no Edit, Write, web or MCP tools), =--strict-mcp-config= with no servers, =--no-session-persistence=,
+started in the project root. The rules are the ones of D12 in the meeting review, now applied by em-browser instead of
+by hand, on every run.
+
+** TODO D4 What a run receives
+- the meeting-mode instructions (the agent part of =AGENTS.md=, shipped with em-browser, so a project without its own
+  =AGENTS.md= works too), as an appended system prompt;
+- the inbox as JSON on standard input, with the =untrusted_text= header and the cards' context;
+- the model and review paths, so it can call the commands.
+The run must answer every item (=propose=, =revise=, =ask=, =ack= or =flag=). An item it leaves unanswered is offered
+once more in the next run; after that it is marked "the agent did not answer" with a pointer to the log.
+
+** TODO D5 Limits per run and per hour
+At most 180 s and $0.50 per run (=--max-budget-usd=), at most 30 runs per hour; beyond that the agent pauses until the
+next hour or a restart, and the panel says so. The numbers are settings in =em-browser.yaml= (=agent: {run_seconds,
+run_budget_usd, runs_per_hour, model}=); =model= picks the Claude model (default: Claude Code's default).
+
+** TODO D6 The runner is a background process like the review server
+=em-browser agent MODEL --review REVIEW --start= detaches, keeps =.em-browser/agent-REVIEW.pid= and logs every run
+(input summary, the commands it ran, its output, exit code, time, cost if reported) to =.em-browser/agent.log=.
+=--status= and =--stop= work as for the server (D5 of the screens review: it only ever stops its own process). The
+Meeting panel's buttons call the same code. One agent per review.
+
+** TODO D7 The Meeting panel shows the agent
+"not running" with *Start agent*; "listening"; "working on N3, N4 (since 14:05)"; "paused: 30 runs this hour"; the last
+failure until the next good run; *Stop agent* while it runs. Start and stop only from this computer, and start only
+after today's consent line.
+
+* Slices to review [0/4]
+
+- [ ] =start-agent= — from the panel or the command line; needs Claude Code, consent, this computer; one per review
+- [ ] =stop-agent= — ends a run in progress; its notes go back to the inbox
+- [ ] =run-agent-on-inbox= — one run per batch with the locked-down command; waiting, retry once, time limit, runs per hour
+- [ ] =show-agent-status= — not running / listening / working / paused / last failure; also =--status=
+
+* Open questions
+
+** OPEN Q1 Start the agent together with the reviewer?
+Should =em-browser review … --agent= start the agent with the server (and stop it when the server stops)?
+
+Agent recommendation: yes, as an option; the button stays for starting it later in a meeting.
+
+** OPEN Q2 Which model by default?
+Claude Code's default model, or a fixed one in =em-browser.yaml= (=agent: {model: …}=) for every project? A faster,
+cheaper model keeps up with a meeting better; a stronger one writes better scenarios.
+
+Agent recommendation: Claude Code's default unless the project sets one; you can try both in a real meeting.
+
+** OPEN Q3 Other agents than Claude Code?
+Should the runner command be configurable (=agent: {command: […]}=) so another CLI agent can be plugged in, or stay
+Claude Code only for now?
+
+Agent recommendation: Claude Code only for now; the permission lock-down (D3) is written for it and would have to be
+redone for every other tool.
