@@ -31,6 +31,16 @@ except ImportError:
     sys.exit("em-browser needs PyYAML (Arch: pacman -S python-yaml; elsewhere: pip install pyyaml)")
 
 __version__ = "0.1.0"
+COMMANDS_HELP = """commands (each has its own --help, e.g. `em-browser review --help`):
+  em-browser MODEL                  write the offline HTML browser (this command; options above)
+  em-browser review MODEL --review R   live reviewer: decide, comment, approve; --verbose, --background,
+                                    --status, --stop, --open, --port
+  em-browser check MODEL --review R    the review gate for agents and CI (exit 0 = READY and approved)
+  em-browser export MODEL           Event Modelers JSON (EM-Studio); --with-chapters
+  em-browser import FILE -o OUT     Event Modelers JSON -> a new model; --propose into a review
+  em-browser inbox|propose|revise|ack|ask|flag MODEL --review R
+                                    the meeting agent's commands (AGENTS.md, meeting mode)
+"""
 ROOT_HELP = "project root: em-browser reads and writes only inside it (default: the model's git repository)"
 
 
@@ -621,7 +631,8 @@ def main(argv=None):
     if argv and argv[0] in ("inbox", "propose", "revise", "ack", "ask", "flag"):
         import meeting
         sys.exit(meeting.cli(argv))
-    ap = argparse.ArgumentParser(prog="em-browser", description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(prog="em-browser", description=__doc__.split("\n\n")[0], epilog=COMMANDS_HELP,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("model", nargs="?", default="model/event-model.yaml", help="path to event-model.yaml")
     ap.add_argument("-o", "--output", help="HTML file to write (default: <model>.html next to the model, or `output` in the config)")
     ap.add_argument("-c", "--config", help="config file (default: em-browser.yaml next to the model, if present)")

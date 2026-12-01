@@ -146,6 +146,17 @@ class OptionalKeysFromTheExchange(unittest.TestCase):
         self.assertIn(">send-reminders</text>", page)
 
 
+class TopLevelHelp(unittest.TestCase):
+    def test_the_top_level_help_lists_every_command(self):
+        import contextlib
+        import io
+        with contextlib.redirect_stdout(io.StringIO()) as out, self.assertRaises(SystemExit):
+            em_browser.main(["--help"])
+        for command in ("em-browser review", "--verbose", "em-browser check", "em-browser export", "em-browser import",
+                        "inbox|propose|revise|ack|ask|flag", "em-browser review --help"):
+            self.assertIn(command, out.getvalue())
+
+
 class CheckCommand(unittest.TestCase):
     """`em-browser check`: exit 0 approved and READY, 1 needs work or approval, 2 BLOCKED or unloadable."""
 
