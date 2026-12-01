@@ -1,6 +1,6 @@
 [project]
 name = "em-browser"
-version = "0.2.0"
+version = "0.3.0"
 description = "Offline Event Modeling browser with an optional local review server"
 requires-python = ">=3.10"
 dependencies = ["PyYAML>=6.0", "Jinja2>=3.1"]
@@ -25,4 +25,4 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 # Top-level modules plus the renderer package (templates, CSS and the vendored Datastar bundle).
-only-include = ["em_browser.py", "eventmodelers.py", "meeting.py", "review_editor.py", "review_server.py", "server_control.py", "em_browser_ui"]
+only-include = ["agent_runner.py", "em_browser.py", "eventmodelers.py", "meeting.py", "review_editor.py", "review_server.py", "server_control.py", "em_browser_ui"]

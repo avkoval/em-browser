@@ -101,7 +101,10 @@ em-browser review model/event-model.yaml --review model/review-2026-11-27.org --
 em-browser check model/event-model.yaml --review model/review-2026-11-27.org   # gate status; exit 0 = READY + approved
 em-browser examples/library/event-model.yaml --open
 
-# meeting mode: the agent's commands (see AGENTS.md → Meeting mode)
+# meeting mode: the agent, run by em-browser (Claude Code headless; Codex read-only if configured)
+em-browser agent model/event-model.yaml --review model/review.org --start      # or --status, --stop
+em-browser review model/event-model.yaml --review model/review.org --agent     # the reviewer starts and stops it
+# the agent's commands (see AGENTS.md → Meeting mode)
 em-browser inbox model/event-model.yaml --review model/review.org --wait --json
 em-browser propose model/event-model.yaml --review model/review.org --title "…" --notes N1 --change-yaml "…"
 em-browser revise | ask | ack | flag …
@@ -232,6 +235,12 @@ requirement_columns: {code: code, text: text}
 task_id: "T-{n:04d}"               # a task code per slice; n = slice order in the model (or set `task:` on a slice)
 task_url: "https://tracker.example.com/issue/{task}"   # makes the task code a link
 review: review-2026-11-27.org             # optional Org review, relative to this config file
+agent:                                    # optional: the meeting agent run by em-browser
+  cli: claude                             # claude (default) or codex (needs reads_outside_project: allowed)
+  model: null                             # the CLI's own default model unless set
+  run_seconds: 180                        # limits per run and per hour
+  run_budget_usd: 0.5
+  runs_per_hour: 30
 diagram: mkdocs-sync.svg                  # optional diagram/source path shown in the review panel
 ```
 

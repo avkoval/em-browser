@@ -1271,6 +1271,20 @@ slices:
         given: []
         when: {type: agent/start}
         then_error: consent missing
+      # Review 2026-11-30 (agent runner) Q1.
+      - name: the reviewer starts the agent with it when asked
+        given: [{type: meeting/consent-recorded, date: '2026-12-01', participants: all participants}]
+        when: {type: agent/start, cli: 'em-browser review model/event-model.yaml --review model/review.org --agent'}
+        then: [{type: agent/started, pid: 51230, stops_with_server: true}]
+      # Review 2026-11-30 (agent runner) Q3 / D8.
+      - name: the agent CLI is chosen in the config
+        given: [{type: meeting/consent-recorded, date: '2026-12-01'}]
+        when: {type: agent/start, config: {agent: {cli: codex}}}
+        then: [{type: agent/started, cli: codex, codex_version: 0.172.0}]
+      - name: without the chosen CLI the start is refused
+        given: [{type: meeting/consent-recorded, date: '2026-12-01'}]
+        when: {type: agent/start, config: {agent: {cli: codex}}, codex: missing}
+        then_error: 'Codex CLI (codex) not found; install it or choose agent: {cli: claude}'
       - name: a second agent for the same review is refused
         given: [{type: agent/started, pid: 51230, review: model/review.org}]
         when: {type: agent/start, review: model/review.org}
@@ -1335,6 +1349,26 @@ slices:
         given: [{type: agent/run-finished, runs_this_hour: 30}]
         when: {type: agent/run, items: [N9]}
         then: [{type: agent/run-failed, reason: 30 runs this hour; the agent pauses until the next hour or a restart}]
+      # Review 2026-11-30 (agent runner) Q3 / D8–D9.
+      - name: with Codex the run is read-only and answers with actions that em-browser applies
+        given:
+          - {type: agent/started, cli: codex}
+          - {type: meeting/note-screened, note: N3}
+        when: {type: agent/run, items: [N3]}
+        then:
+          - {type: agent/run-started, notes: [N3],
+             command: 'codex exec --sandbox read-only --ephemeral --output-schema actions.schema.json -C <project root>'}
+          - {type: proposal/submitted, decision: D7, based_on: [N3], applied_by: em-browser}
+          - {type: agent/run-finished, answered: [N3], actions: 1}
+      - name: an action that fails em-browser's checks is reported, not applied
+        given: [{type: agent/started, cli: codex}]
+        when: {type: agent/run, items: [N3], actions: [{propose: {change: {add_slices: [{id: x, type: state-change, impl: {python: 'os:system'}}]}}}]}
+        then: [{type: agent/run-failed, notes: [N3], reason: 'action 1 refused: a change may hold only model data'}]
+      # Review 2026-11-30 (agent runner) D10: for every agent, through the CLI or as actions.
+      - name: agent text that looks like a secret is refused
+        given: [{type: agent/started}]
+        when: {type: agent/run, items: [N3], answer: {propose: {rationale: '-----BEGIN OPENSSH PRIVATE KEY----- b3BlbnNzaC1r…'}}}
+        then: [{type: agent/run-failed, notes: [N3], reason: 'refused: the answer contains a private key'}]
       - name: comments, failed applies and answers start a run like notes
         given:
           - {type: agent/started, pid: 51230}

@@ -19,9 +19,11 @@ computer; screening; untrusted text; the agent's security review.
 
 Review the decisions, check the slices, answer the questions, then approve.
 
+Approved 2026-12-01
+
 * Decisions
 
-** TODO D1 One headless run per batch, not a long session
+** ACCEPTED D1 One headless run per batch, not a long session
 The runner watches the agent inbox. When something arrives (notes, comments on proposals, failed applies, answered
 questions), it starts one =claude -p= run with the inbox as input; the run answers with em-browser's meeting commands
 and ends. Each run starts from the current files, so there is no long conversation that drifts or fills up. A note
@@ -30,17 +32,17 @@ that arrives during a run waits for the next one; runs never overlap.
 Alternative: a long interactive session started in a terminal window, as today by hand. It keeps its own memory of the
 meeting, but em-browser can neither see what it is doing nor stop it cleanly, and it needs a terminal.
 
-** TODO D2 No API keys in em-browser: the run uses your Claude Code login
+** ACCEPTED D2 No API keys in em-browser: the run uses your Claude Code login
 =claude -p= runs as you, with your Claude Code subscription or key, exactly like the session you start today. Costs
 appear where your Claude Code costs appear. em-browser stores no credentials (unchanged from the meeting review, D6).
 
-** TODO D3 Every run has the meeting agent's locked-down permissions
+** ACCEPTED D3 Every run has the meeting agent's locked-down permissions
 =--permission-mode dontAsk=, =--setting-sources project=, =--settings= with the meeting agent template (only the six
 meeting commands; no Edit, Write, web or MCP tools), =--strict-mcp-config= with no servers, =--no-session-persistence=,
 started in the project root. The rules are the ones of D12 in the meeting review, now applied by em-browser instead of
 by hand, on every run.
 
-** TODO D4 What a run receives
+** ACCEPTED D4 What a run receives
 - the meeting-mode instructions (the agent part of =AGENTS.md=, shipped with em-browser, so a project without its own
   =AGENTS.md= works too), as an appended system prompt;
 - the inbox as JSON on standard input, with the =untrusted_text= header and the cards' context;
@@ -48,45 +50,92 @@ by hand, on every run.
 The run must answer every item (=propose=, =revise=, =ask=, =ack= or =flag=). An item it leaves unanswered is offered
 once more in the next run; after that it is marked "the agent did not answer" with a pointer to the log.
 
-** TODO D5 Limits per run and per hour
+** ACCEPTED D5 Limits per run and per hour
 At most 180 s and $0.50 per run (=--max-budget-usd=), at most 30 runs per hour; beyond that the agent pauses until the
 next hour or a restart, and the panel says so. The numbers are settings in =em-browser.yaml= (=agent: {run_seconds,
 run_budget_usd, runs_per_hour, model}=); =model= picks the Claude model (default: Claude Code's default).
 
-** TODO D6 The runner is a background process like the review server
+** ACCEPTED D6 The runner is a background process like the review server
 =em-browser agent MODEL --review REVIEW --start= detaches, keeps =.em-browser/agent-REVIEW.pid= and logs every run
 (input summary, the commands it ran, its output, exit code, time, cost if reported) to =.em-browser/agent.log=.
 =--status= and =--stop= work as for the server (D5 of the screens review: it only ever stops its own process). The
 Meeting panel's buttons call the same code. One agent per review.
 
-** TODO D7 The Meeting panel shows the agent
+** ACCEPTED D7 The Meeting panel shows the agent
 "not running" with *Start agent*; "listening"; "working on N3, N4 (since 14:05)"; "paused: 30 runs this hour"; the last
 failure until the next good run; *Stop agent* while it runs. Start and stop only from this computer, and start only
 after today's consent line.
 
+* Decisions after the answers
+
+** ACCEPTED D8 Codex runs read-only and answers with actions; em-browser applies them
+Follows from Q3 ("codex"). Checked on 2026-12-01: Codex CLI 0.172.0 has a headless =codex exec= with
+=--sandbox read-only=, =--ephemeral= and =--output-schema= (the final answer is JSON of a given form). Codex has no
+per-command allow list like Claude Code's =Bash(em-browser inbox *)=; letting it run em-browser's commands would need
+=--sandbox workspace-write=, which lets it write any file in the project. Instead it runs read-only and its answer is a
+list of actions (=propose=, =revise=, =ask=, =ack=, =flag=, the same fields as the commands), which em-browser checks
+and applies with the same functions the commands use. An action that fails a check is reported, not applied.
+Chosen with =agent: {cli: codex}= in =em-browser.yaml=; the default stays =claude=.
+
+** ACCEPTED D9 What the Codex sandbox does and does not stop
+Measured on 2026-12-01 under =codex sandbox= (its default policy): reading =/etc= and the home folder works, writing
+the project does not, the network is off. So read-only Codex cannot change anything, but it /can read/ files outside
+the project, which Claude Code in =dontAsk= cannot. D10 covers what that could leak; Q4 asks whether to require a read
+limit too.
+
+** ACCEPTED D10 Every text an agent writes is checked for secrets
+For both agents, through the commands or as actions: proposals (title, rationale, change), revisions, questions and
+reasons are refused when they contain a private key block, a token of a known kind (=ghp_=, =glpat-=, =xox[bp]-=,
+=sk-=, =AKIA=…), or long encoded data (the screening rule of D14 in the meeting review, applied to the agent's side).
+So a note that tricks the agent into copying a secret cannot put it into the review file.
+
 * Slices to review [0/4]
 
-- [ ] =start-agent= — from the panel or the command line; needs Claude Code, consent, this computer; one per review
-- [ ] =stop-agent= — ends a run in progress; its notes go back to the inbox
-- [ ] =run-agent-on-inbox= — one run per batch with the locked-down command; waiting, retry once, time limit, runs per hour
-- [ ] =show-agent-status= — not running / listening / working / paused / last failure; also =--status=
+- [X] =start-agent= — from the panel or the command line; needs Claude Code, consent, this computer; one per review
+- [X] =stop-agent= — ends a run in progress; its notes go back to the inbox
+- [X] =run-agent-on-inbox= — one run per batch with the locked-down command; waiting, retry once, time limit, runs per hour
+- [X] =show-agent-status= — not running / listening / working / paused / last failure; also =--status=
+
+* Scenarios added after the answers
+
+On slices you already ticked (the ticks stay):
+- Q1: =start-agent= — =em-browser review … --agent= starts the agent with the reviewer and stops it with it.
+- Q3: =start-agent= — the CLI is chosen in the config; a missing CLI is refused. =run-agent-on-inbox= — Codex runs
+  read-only and answers with actions; a refused action is reported; agent text with a secret is refused (both agents).
 
 * Open questions
 
-** OPEN Q1 Start the agent together with the reviewer?
+** DECIDED Q1 Start the agent together with the reviewer?
 Should =em-browser review … --agent= start the agent with the server (and stop it when the server stops)?
 
 Agent recommendation: yes, as an option; the button stays for starting it later in a meeting.
+*** Answer
+yes when we specify so to start agent
 
-** OPEN Q2 Which model by default?
+** DECIDED Q2 Which model by default?
 Claude Code's default model, or a fixed one in =em-browser.yaml= (=agent: {model: …}=) for every project? A faster,
 cheaper model keeps up with a meeting better; a stronger one writes better scenarios.
 
 Agent recommendation: Claude Code's default unless the project sets one; you can try both in a real meeting.
+*** Answer
+model - default one from the agent
 
-** OPEN Q3 Other agents than Claude Code?
+** DECIDED Q3 Other agents than Claude Code?
 Should the runner command be configurable (=agent: {command: […]}=) so another CLI agent can be plugged in, or stay
 Claude Code only for now?
 
 Agent recommendation: Claude Code only for now; the permission lock-down (D3) is written for it and would have to be
 redone for every other tool.
+*** Answer
+codex
+
+** DECIDED Q4 Limit what Codex can read?
+Codex's sandbox can read outside the project (D9). (a) Accept it with D10's check on everything the agent writes. (b)
+Require a read limit to the project as well: Codex has a =--sandbox-state-readable-root= option for its sandbox tool;
+whether =codex exec= accepts the same limit has to be verified while implementing. If it does not, Codex would only
+run when the config says so explicitly (=agent: {cli: codex, reads_outside_project: allowed}=).
+
+Agent recommendation: (b): use the read limit if =codex exec= has one; otherwise require the explicit setting, so
+nobody gets the weaker guarantee by accident.
+*** Answer
+(b)

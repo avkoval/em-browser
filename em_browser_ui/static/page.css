@@ -207,3 +207,6 @@ svg text { fill: var(--foreground); pointer-events: none; }
   color: var(--foreground); background: color-mix(in oklab, var(--info) 12%, var(--card));
   border: 0; border-left: 3px solid var(--info); border-radius: 0 6px 6px 0; }
 .meeting-notice-mark { font-weight: 700; color: var(--info); }
+.meeting-agent { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 4px 0 8px; }
+.meeting-agent .agent-working { color: var(--warn); } .meeting-agent .agent-listening { color: var(--ok); }
+.meeting-agent .agent-paused { color: var(--hi); }

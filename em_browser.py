@@ -30,7 +30,7 @@ try:
 except ImportError:
     sys.exit("em-browser needs PyYAML (Arch: pacman -S python-yaml; elsewhere: pip install pyyaml)")
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 COMMANDS_HELP = """commands (each has its own --help, e.g. `em-browser review --help`):
   em-browser MODEL                  write the offline HTML browser (this command; options above)
   em-browser review MODEL --review R   live reviewer: decide, comment, approve; --verbose, --background,
@@ -38,6 +38,8 @@ COMMANDS_HELP = """commands (each has its own --help, e.g. `em-browser review --
   em-browser check MODEL --review R    the review gate for agents and CI (exit 0 = READY and approved)
   em-browser export MODEL           Event Modelers JSON (EM-Studio); --with-chapters
   em-browser import FILE -o OUT     Event Modelers JSON -> a new model; --propose into a review
+  em-browser agent MODEL --review R --start|--stop|--status
+                                    the meeting agent run by em-browser (Claude Code or Codex)
   em-browser inbox|propose|revise|ack|ask|flag MODEL --review R
                                     the meeting agent's commands (AGENTS.md, meeting mode)
 """
@@ -471,6 +473,9 @@ def build(model_path, cfg, base, lang, review_path=None, diagram_path=None, revi
         import meeting
         meeting_state = meeting.parse(review_file.read_text(encoding="utf-8"))
         meeting_view = meeting.discussion(meeting_state, datetime.date.today(), card_places(model_data))
+        if root:
+            import agent_runner
+            meeting_view["agent"] = agent_runner.view(root, review_file)
     data = page_data(model_data, review, diagram, root, meeting_state)
     page = render_page(data, review, lang=lang, editable=editable, meeting=meeting_view,
                        stream_url=f"/api/review/stream?model_revision={data['modelRevision']}" if editable else "")
@@ -494,6 +499,8 @@ def serve_review(argv):
                     help="detach; log to .em-browser/review-PORT.log in the project")
     ap.add_argument("--stop", action="store_true", help="stop the background server on --port")
     ap.add_argument("--status", action="store_true", help="list the background servers of the project")
+    ap.add_argument("--agent", action="store_true",
+                    help="also start the meeting agent (em-browser agent), and stop it with the server")
     a = ap.parse_args(argv)
     if a.stop or a.status:
         anchor = pathlib.Path(a.model).expanduser().resolve() if a.model else pathlib.Path.cwd() / "event-model.yaml"
@@ -526,21 +533,46 @@ def serve_review(argv):
     if not server_control.port_free(a.host, a.port):
         sys.exit(server_control.port_in_use_message(root, a.host, a.port))
     url = f"http://{a.host}:{a.port}/"
+    agent_started = False
+    if a.agent:
+        import agent_runner
+        try:
+            record = agent_runner.start(model_path, review_path, cfg, root)
+            agent_started = True
+            print(f"agent started ({record['cli']}, pid {record['pid']}); log "
+                  f"{server_control.rel(pathlib.Path(record['log']), root)}", flush=True)
+        except agent_runner.AgentError as exc:
+            print(f"warning: the agent was not started: {exc}", file=sys.stderr, flush=True)
     print(f"em-browser review: {url} (Ctrl+C stops)", flush=True)
     if a.open:
         import threading
 
         threading.Timer(0.8, server_control.open_browser, args=(url,)).start()
+    done = []
+
+    def clean_up():
+        """Once, at shutdown: a background server removes its pid file; an agent started with it stops (Q1)."""
+        if done:
+            return
+        done.append(True)
+        import os
+        server_control.remove_record(root, a.port, os.getpid())
+        if agent_started:
+            import agent_runner
+            try:
+                agent_runner.stop(root, review_path)
+            except agent_runner.AgentError:
+                pass
+
     try:
         app = create_app(model_path, cfg, base, lang, review_path, diagram_path)
-        ReviewServer(app, host=a.host, port=a.port, verbose=a.verbose).run()
+        ReviewServer(app, host=a.host, port=a.port, verbose=a.verbose, on_exit=clean_up).run()
     except (ValueError, yaml.YAMLError) as exc:
         sys.exit(str(exc))
     except KeyboardInterrupt:
         pass
     finally:
-        import os
-        server_control.remove_record(root, a.port, os.getpid())   # a background server cleans up after itself
+        clean_up()
     return 0
 
 
@@ -625,6 +657,9 @@ def main(argv=None):
         sys.exit(serve_review(argv[1:]))
     if argv and argv[0] == "check":
         sys.exit(check(argv[1:]))
+    if argv and argv[0] == "agent":
+        import agent_runner
+        sys.exit(agent_runner.cli(argv[1:]))
     if argv and argv[0] in ("export", "import"):
         import eventmodelers
         sys.exit(eventmodelers.cli(argv))

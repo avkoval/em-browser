@@ -131,6 +131,37 @@ def screen(text: str, root: Path) -> list[str]:
     return reasons
 
 
+# --- secrets in what an agent writes (agent runner review, D10) ---------------------------------------------------
+
+SECRET_PATTERNS = [
+    (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"), "a private key"),
+    (re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}"), "a GitHub token"),
+    (re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}"), "a GitLab token"),
+    (re.compile(r"\bxox[abposr]-[A-Za-z0-9-]{10,}"), "a Slack token"),
+    (re.compile(r"\bsk-[A-Za-z0-9_-]{20,}"), "an API key"),
+    (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "an AWS key"),
+    (re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"), "a token (JWT)"),
+]
+
+
+def secret_in(text: str) -> str | None:
+    """What kind of secret ``text`` seems to contain, or None. Long encoded data counts too (screening, D14)."""
+    for pattern, kind in SECRET_PATTERNS:
+        if pattern.search(text or ""):
+            return kind
+    if "encoded data" in screen(text or "", Path("/")):
+        return "encoded data"
+    return None
+
+
+def no_secrets(**texts) -> None:
+    """Refuse an agent's answer that carries a secret, so it never reaches the review file."""
+    for field, text in texts.items():
+        kind = secret_in(str(text or ""))
+        if kind:
+            raise MeetingError("invalid", f"refused: the answer contains {kind} ({field})")
+
+
 # --- reading the Org file -----------------------------------------------------------------------------------------
 
 HEADING = re.compile(r"^(\*+)\s+(.*?)\s*$")
@@ -602,6 +633,7 @@ def decide_held_note(review: str, note: str, action: str) -> tuple[str, list[dic
 
 def flag_note(review: str, note: str, reason: str) -> tuple[str, list[dict]]:
     """flag-note: the agent's security review stops a note; the host sees why, the agent never acts on it (D15)."""
+    no_secrets(reason=reason)
     reason = one_line(reason)
     if not reason:
         raise MeetingError("invalid", "say why the note is flagged")
@@ -617,6 +649,7 @@ def flag_note(review: str, note: str, reason: str) -> tuple[str, list[dict]]:
 
 def acknowledge(review: str, ids, reason: str) -> tuple[str, list[dict]]:
     """acknowledge-notes: notes (or answered questions) that need no model change, closed with a reason."""
+    no_secrets(reason=reason)
     reason = one_line(reason)
     if not reason:
         raise MeetingError("invalid", "say why no change is needed")
@@ -646,6 +679,7 @@ def acknowledge(review: str, ids, reason: str) -> tuple[str, list[dict]]:
 
 def ask_question(review: str, text: str, based_on) -> tuple[str, list[dict]]:
     """ask-question: an unclear point becomes ``** OPEN Qn`` under Open questions (review Q3)."""
+    no_secrets(question=text)
     state = parse(review)
     notes = _usable_notes(state, based_on)
     text = one_line(text)
@@ -669,6 +703,7 @@ def _proposal_block(decision: str, title: str, version: int, notes: list[str], h
 def submit_proposal(review: str, model: str, *, title: str, rationale: str, based_on, change: str,
                     supersedes: str | None = None) -> tuple[str, list[dict]]:
     """submit-proposal: a TODO decision with its change; the model file stays as it is until ACCEPTED (D1, D3)."""
+    no_secrets(title=title, rationale=rationale, change=change)
     state = parse(review)
     title = one_line(title)
     if not title:
@@ -702,6 +737,7 @@ def propose_import(review: str, model: str, *, title: str, change: str, rational
 
 def revise_proposal(review: str, model: str, decision: str, *, change: str, reply: str) -> tuple[str, list[dict]]:
     """revise-proposal: a COMMENTED proposal gets a new version and goes back to TODO (D7)."""
+    no_secrets(change=change, reply=reply)
     state = parse(review)
     proposal = state["proposals"].get(str(decision).upper())
     if not proposal:

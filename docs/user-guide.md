@@ -113,10 +113,11 @@ AI agent turns the discussion into model changes that the group accepts or rejec
 1. **Start the reviewer** (mode 2) and open **Meeting**. The panel always shows that notes go to an AI agent. Before
    the first note, tell the participants and press **Participants were told**: it writes
    `#+consent: 2026-11-29 all participants` into the review file. Until then the note field stays disabled.
-2. **Start the agent** in a second terminal, in the project folder, with the locked-down settings from
-   [AGENTS.md → Meeting mode](../AGENTS.md#b-meeting-mode-you-propose-model-changes-from-a-live-discussion), and tell
-   it: *"Meeting mode: run `em-browser inbox model/event-model.yaml --wait --json` in the background and answer
-   every note."*
+2. **Start the agent**: the *Start agent* button in the Meeting panel (or `em-browser review … --agent`). em-browser
+   runs Claude Code headless, with your Claude Code login and the locked-down permissions, once for every batch of new
+   notes; the panel shows "listening" or "working on N3 (since 14:05)", and `.em-browser/agent.log` keeps every run.
+   Codex can be chosen instead in `em-browser.yaml` (see the README). You can still run an agent yourself, as described
+   in [AGENTS.md → Meeting mode](../AGENTS.md#b-meeting-mode-you-propose-model-changes-from-a-live-discussion).
 3. **Talk.** Paste chunks of the discussion into the note field (from voice-to-clipboard, or typed) and press
    **Ctrl+Enter**. Each note gets a number (N1, N2 …) and a status: *waiting for agent*, *proposal D7*, *question Q5*,
    *no change: …*.

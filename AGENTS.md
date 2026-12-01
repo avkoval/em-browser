@@ -146,7 +146,15 @@ People discuss; the host pastes chunks of the discussion into the reviewer's **M
 a proposal, a question, an acknowledgement or a flag. The group accepts, rejects or comments; em-browser writes accepted
 proposals into the YAML. You never edit `event-model.yaml` or the review file yourself in this mode.
 
-Start the session with the locked-down settings (only the meeting commands, no file edits, no web, no MCP servers):
+The easiest way: let em-browser run you. The Meeting panel's *Start agent* button, `em-browser agent MODEL --review
+R --start`, or `em-browser review … --agent` start a runner that calls Claude Code headless (`claude -p`) once per batch
+of inbox items, with the permissions below, and gives you the inbox and these rules each time. With `agent: {cli:
+codex, reads_outside_project: allowed}` in `em-browser.yaml` it runs Codex read-only instead, which answers with JSON
+actions that em-browser applies. Limits: `agent: {run_seconds: 180, run_budget_usd: 0.5, runs_per_hour: 30, model:
+…}`. Its log is `.em-browser/agent.log`.
+
+To run the agent by hand instead, start a session with the locked-down settings (only the meeting commands, no file
+edits, no web, no MCP servers):
 
 ```sh
 claude --setting-sources project --settings ~/dev/em-browser/docs/meeting-agent-settings.json \

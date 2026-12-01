@@ -23,6 +23,7 @@ from starlette.routing import Route
 from uvicorn import Config, Server
 from watchfiles import awatch
 
+import agent_runner
 import meeting
 from em_browser import (
     build,
@@ -53,11 +54,12 @@ logger = logging.getLogger(__name__)
 
 
 class ReviewServer(Server):
-    def __init__(self, app: Starlette, host: str, port: int, verbose: bool = False):
+    def __init__(self, app: Starlette, host: str, port: int, verbose: bool = False, on_exit=None):
         # Quiet unless verbose: warnings and errors only, no line per request (review 2026-11-30 D1).
         super().__init__(Config(app, host=host, port=port, log_level="info" if verbose else "warning",
                                 access_log=verbose))
         self.app = app
+        self.on_exit = on_exit
 
     async def shutdown(self, sockets=None):
         # Uvicorn waits for streaming responses before running lifespan shutdown.
@@ -65,16 +67,24 @@ class ReviewServer(Server):
         for stop_event in self.app.state.review_watchers:
             stop_event.set()
         await super().shutdown(sockets=sockets)
+        # Clean up here: after shutdown, uvicorn re-raises SIGTERM, which ends the process before run() returns.
+        if self.on_exit:
+            self.on_exit()
 
 
 def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: Path, diagram_path: Path | None = None):
     editor = ReviewEditor(review_path)
     files = meeting.MeetingFiles(review_path, model_path, cfg.get("_root"))
+    root = cfg.get("_root")
+    agent_status = agent_runner.files_of(root, review_path)["status"] if root else None
     review_watchers: set[asyncio.Event] = set()
     model = build_model_data(model_path, cfg, base, lang)
     last_model_attempt = model["modelRevision"]
     watch_paths = {model_path.parent, review_path.parent}
     watch_names = {model_path.name, review_path.name}
+    if agent_status is not None:     # the agent's status shows in the Meeting panel
+        watch_paths.add(agent_status.parent)
+        watch_names.add(agent_status.name)
     diagram = diagram_info(diagram_path)
 
     def current_model():
@@ -100,7 +110,9 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
 
     def meeting_view(data=None):
         places = card_places(data or preview_proposals(model_path, cfg, base, lang, current_model(), review_path))
-        return meeting.discussion(files.state(), datetime.date.today(), places)
+        view = meeting.discussion(files.state(), datetime.date.today(), places)
+        view["agent"] = agent_runner.view(root, review_path) if root else None
+        return view
 
     def card_signature():
         """What the timeline shows of the meeting: the waiting-note markers per card."""
@@ -197,6 +209,16 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
             elif action == "consent":
                 files.run(lambda review, model: meeting.record_consent(review, str(form.get("participants") or ""),
                                                                        today=datetime.date.today()))
+            elif action == "agent":
+                if not root:
+                    raise meeting.MeetingError("invalid", "the agent needs a project root")
+                try:
+                    if form.get("do") == "stop":
+                        agent_runner.stop(root, review_path)
+                    else:
+                        agent_runner.start(model_path, review_path, cfg, root)
+                except agent_runner.AgentError as exc:
+                    raise meeting.MeetingError(exc.category, str(exc).split(": ", 1)[1])
             elif action == "held":
                 files.run(lambda review, model: meeting.decide_held_note(review, str(form.get("note") or ""),
                                                                          str(form.get("action") or "")))
@@ -235,6 +257,7 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
                 last_revision = request.query_params.get("model_revision", model["modelRevision"])
                 last_proposals = proposals_signature()
                 last_cards = card_signature()
+                last_agent = agent_status.read_bytes() if agent_status and agent_status.exists() else b""
                 async for changes in awatch(
                     *watch_paths,
                     # macOS can report /var and /private/var as different spellings of the same path.
@@ -257,7 +280,8 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
                     revision, current_hash = data["modelRevision"], _review_hash(review_path)
                     proposals = proposals_signature()
                     cards = card_signature()
-                    if current_hash == last_hash and revision == last_revision:
+                    agent_now = agent_status.read_bytes() if agent_status and agent_status.exists() else b""
+                    if current_hash == last_hash and revision == last_revision and agent_now == last_agent:
                         if not changes:
                             yield ": keep-alive\n\n"
                         continue
@@ -267,6 +291,7 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
                     for event in review_events(data, review):
                         yield event
                     last_hash, last_revision, last_proposals, last_cards = current_hash, revision, proposals, cards
+                    last_agent = agent_now
             finally:
                 review_watchers.discard(stop_event)
 

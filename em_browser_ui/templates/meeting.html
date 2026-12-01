@@ -19,6 +19,15 @@
 
 {% macro body(L, m) %}
 <div class="meeting-notice" role="note"><span class="meeting-notice-mark" aria-hidden="true">ⓘ</span>{{ L.notice }}</div>
+{% if m.agent %}
+<form class="meeting-agent" data-on:submit__prevent="@post('/api/meeting/agent', {contentType: 'form'})">
+  <span class="meta">{{ L.agent }}: <b class="agent-{{ m.agent.state|replace(' ', '-') }}">{{ m.agent.text }}</b></span>
+  {% if 'stop' in m.agent.buttons %}<input type="hidden" name="do" value="stop">
+  <button type="submit" class="btn" data-variant="outline" data-size="xs">{{ L.agent_stop }}</button>
+  {% else %}<input type="hidden" name="do" value="start">
+  <button type="submit" class="btn" data-size="xs">{{ L.agent_start }}</button>{% endif %}
+</form>
+{% endif %}
 {% if m.consent %}
 <div class="meta">{{ L.consent }}: {{ m.consent }}</div>
 {% else %}
