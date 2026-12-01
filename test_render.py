@@ -146,6 +146,13 @@ class OptionalKeysFromTheExchange(unittest.TestCase):
         self.assertIn(">send-reminders</text>", page)
 
 
+class Version(unittest.TestCase):
+    def test_the_package_and_the_program_report_the_same_version(self):
+        import tomllib
+        project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+        self.assertEqual(project["version"], em_browser.__version__)
+
+
 class TopLevelHelp(unittest.TestCase):
     def test_the_top_level_help_lists_every_command(self):
         import contextlib

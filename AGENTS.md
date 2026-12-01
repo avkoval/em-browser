@@ -191,6 +191,9 @@ command other than the six above.
 
 ## C. Developing em-browser
 
+- **Version:** every change that is committed bumps the version, in `pyproject.toml` and `__version__` in
+  `em_browser.py` together (a test checks they match): the patch number for fixes and small changes (0.2.0 → 0.2.1),
+  the minor number for a new approved feature (0.2.1 → 0.3.0). Run `uv lock` after changing it.
 - **Model check:** `uv run python tools/model_check.py --chapter meeting` lists, per slice, the scenarios that have no
   test named after them (`test_<scenario name>`). New chapters keep it at ✓.
 - **Project root (review 2026-11-29 D11):** every path em-browser reads or writes goes through `confine()` in
