@@ -108,6 +108,12 @@ em-browser review model/event-model.yaml --review model/review.org --agent     #
 em-browser inbox model/event-model.yaml --review model/review.org --wait --json
 em-browser propose model/event-model.yaml --review model/review.org --title "…" --notes N1 --change-yaml "…"
 em-browser revise | ask | ack | flag …
+
+# voice: an agent listens (voice-to-clip), you confirm each change (see AGENTS.md → Voice)
+em-browser skill --install                       # the em-browser-voice skill for Claude Code and Codex; --user
+em-browser heard model/event-model.yaml --review model/review.org --preview --source listen \
+  --heard "[03:10] Me: D3 is fine" --decision D3 --state ACCEPTED
+em-browser heard model/event-model.yaml --review model/review.org --apply pv-… --confirmed-by terminal
 ```
 
 em-browser reads and writes only inside the **project root**: the git repository that contains the model (or the

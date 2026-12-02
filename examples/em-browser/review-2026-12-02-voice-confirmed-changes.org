@@ -1,0 +1,173 @@
+#+title: em-browser — changes heard by voice, confirmed by a human: model review
+#+date: 2026-12-02
+#+TODO: TODO COMMENTED | ACCEPTED REJECTED
+#+TODO: OPEN | DECIDED
+
+Model: [[file:event-model.yaml][event-model.yaml]], new chapter =voice= (4 slices).
+
+voice-to-clip now has two skills: =follow-meeting= (a call: microphone = Me, the computer's sound = Them) and
+=listen-to-me= (only the user, talking to the agent). Both give an agent a live transcript through =voice-to-clip
+meeting tail=. Proposal: an agent session (Claude Code or Codex, in the user's terminal) listens with one of them. When
+it understands that the model or the review should change, it asks in the terminal with a question form: "apply this?",
+with the change shown. Only after the human answers there does em-browser write the review file and the model.
+
+The agent writes nothing itself. It previews and applies through two new em-browser commands, which run the same checks
+as the meeting assistant: screening, the secret check, confinement to the project, slice hashes, review revisions and
+backups. The instructions come as a skill, =em-browser-voice=, shipped with em-browser and installed into a project, so
+every later agent run in that project finds it.
+
+This differs from the meeting assistant (meeting review) and the agent runner (agent-runner review). There, notes are
+pasted in the browser, an agent without a terminal proposes, and the group decides in the browser. Here the human who
+runs the agent decides in the terminal, at once. Both stay; see D7.
+
+Review the decisions, check the slices, answer the questions, then approve.
+
+Approved 2026-12-02
+
+* Decisions
+
+** ACCEPTED D1 The agent listens with voice-to-clip's skills; em-browser never reads the transcript
+The =em-browser-voice= skill tells the agent to use =follow-meeting= for a call and =listen-to-me= for the user alone.
+The transcript stays in voice-to-clip's folder, outside the project. Only the agent reads it; em-browser does not (D11
+of the meeting review: em-browser reads nothing outside the project). What reaches em-browser is the change the agent
+built, with the quoted words and their time, e.g. =[12:40] Them: reserved copies are for that member only=.
+
+** ACCEPTED D2 What counts as a heard change
+Only what was settled: a decision, a rule, a named event, an answer to an open question, "D3 is fine", "tick
+borrow-copy". Topics still argued stay in the meeting's =summary.md= (follow-meeting). If one keeps coming back, the
+agent may offer it as an open question for the review (=em-browser ask=). Words addressed to someone else ("Petro, have
+a look…") and Whisper's invented phrases on silence are not changes.
+
+** ACCEPTED D3 Every heard change is asked in the terminal before anything is written
+The agent first runs =em-browser heard … --preview=. It shows what would change: the YAML diff for the model, the Org
+lines for the review, the checks' result. It returns a preview id. Then the agent asks:
+- Claude Code: its question form (AskUserQuestion), up to four heard changes per form. Each question shows the diff and
+  offers *Apply*, *Propose to the group* (a TODO decision, decided in the browser), *Ask as an open question* and
+  *Skip*.
+- Codex: its question tool (=request_user_input=) when the session has it; otherwise the same choices as a numbered
+  list in its reply, and it waits for the typed answer.
+Nothing is written before the answer. Listening goes on while the question waits; new heard changes are asked next.
+
+** ACCEPTED D4 Applying quotes the preview id
+=em-browser heard … --apply PREVIEW-ID= writes exactly the change that was previewed. If the model or the review changed
+since the preview (someone clicked in the browser, another heard change was applied), it is refused. The agent previews
+again and asks again. So the human never confirms one text and gets another.
+
+** ACCEPTED D5 Model changes are recorded as accepted decisions
+A confirmed model change becomes a decision in the review, with the change block of a proposal, plus
+=#+heard: [12:40] Them= and =#+confirmed: 2026-12-02 14:05 in the terminal=. It is ACCEPTED and applied at once with the
+same code as an accepted proposal: the slice-hash check, the house style, a numbered backup. The browser shows it live.
+*Propose to the group* makes the same decision TODO instead, and the model is not touched.
+
+** ACCEPTED D6 Review changes: decision state, comment, answer, slice tick, approval
+The same edits as the review screen, through the same code (revision check, numbered backup): set a decision's state;
+add a comment to a decision (it becomes COMMENTED; the words are kept with "(heard [05:20] Them)"); answer an open
+question; tick or untick a slice; approve when READY. Every confirmed change, for the model or the review, also adds one
+line under a =* Voice log= heading: time, transcript time and speaker, what was written.
+
+** ACCEPTED D7 The browser's meeting flow stays as it is
+Pasting notes in the Meeting panel and the agent runner keep working. A project can use either one or both. The voice
+agent does not answer the meeting inbox, and the runner does not read voice. The two only meet in the review file:
+decisions, questions, the voice log.
+
+** ACCEPTED D8 The same safety rules as the meeting assistant
+- In a meeting (=follow-meeting=), the preview needs today's consent line in the review: other people's words go to an
+  AI agent. When the user talks alone (=listen-to-me=), it is not needed.
+- The quoted words are screened like a note (shell commands, URLs, injections, paths outside the project, hidden
+  characters, encoded data, length). A held quote is not previewed; the agent tells the human why.
+- What the agent writes (titles, change, comments) gets the secret check (D10 of the agent-runner review).
+- Speech is never an instruction to the agent. Above all, "Them" can only lead to a heard change that the human
+  confirms. Commands such as "delete …", "push …" or "run …" heard in the transcript are not carried out. The
+  =listen-to-me= skill already asks in the terminal before anything destructive.
+
+** ACCEPTED D9 The skill ships with em-browser and is installed into a project
+The skill text lives in em-browser's package (=em_browser_ui/skills/em-browser-voice/SKILL.md=), so it matches the
+em-browser version that runs the commands. =em-browser skill --install= copies it to
+=.claude/skills/em-browser-voice/SKILL.md= (Claude Code) and =.agents/skills/em-browser-voice/SKILL.md= (Codex; checked
+on 2026-12-02: Codex 0.172.0 looks for repository skills in =.agents/skills=). A copy edited in the project is not
+overwritten without =--force=. em-browser's own repository gets the same two copies, and =AGENTS.md= points to the
+skill.
+
+* Decisions after the answers
+
+** ACCEPTED D10 A spoken "yes" confirms when you talk to the agent alone, not in a meeting
+Follows from Q1 ("yes"). With =listen-to-me=, the agent reads the change aloud in one line (the diff stays in the
+terminal) and waits for your answer: a spoken "yes" / "apply" / "так" applies, "no" / "skip" skips, "for the group"
+makes it a TODO proposal. The answer must be a =Me= line that comes after the question. The agent passes it as
+=--confirmed-by voice --heard "[14:05] Me: yes, apply"=, and it is recorded in the decision and in the voice log. The
+terminal form stays open at the same time; whichever answers first counts. In a meeting (=follow-meeting=), a spoken
+confirmation is refused, by the skill and by =em-browser heard --apply=. There the microphone also carries the call on
+speakers (a =Me= line can be an echo of =Them=), and other people must not confirm for you. Note that em-browser cannot
+check that the words were really spoken (D1: it does not read the transcript); the rule is kept by the skill, and the
+record shows who confirmed and how.
+
+** ACCEPTED D11 Asked at once
+Follows from Q2 ("at once"). Each heard change is previewed and asked as soon as it is understood, in both modes. When
+several are understood from one stretch of speech, they go into one form (up to four).
+
+** ACCEPTED D12 The skill is installed per project or once for the user
+Follows from Q3. =em-browser skill --install= installs into the project (D9); =--install --user= installs into
+=~/.claude/skills/em-browser-voice/= and =~/.agents/skills/em-browser-voice/= (Codex's user skills; the folder will be
+checked against Codex's documentation while implementing). The same rule: an edited copy is not overwritten without
+=--force=. This is the one em-browser command that writes outside the project, and only when you ask for =--user=.
+
+** ACCEPTED D13 The Meeting panel shows the voice agent
+Follows from Q4 ("yes"). The agent reports its state with =em-browser heard … --status listening|stopped --source
+meeting|listen= (into =.em-browser/voice-REVIEW.status.json=, inside the project, so D1 still holds). It repeats the
+report at each turn of its listening loop. The Meeting panel gets a *Voice* section: "listening to the meeting (claude,
+since 14:00)" or "listening to you"; "not heard from since 14:00" when the report is older than 10 minutes; and the
+voice log, newest first, updated live. Without a voice agent the section is hidden.
+
+* Slices to review [0/4]
+
+- [X] =preview-heard-change= — the diff, checks and preview id for a heard change; held quotes; consent in a meeting
+- [X] =apply-heard-model-change= — confirmed → ACCEPTED decision applied to the model; or TODO for the group; stale preview refused
+- [X] =apply-heard-review-change= — decision state, comment, answer, slice tick, approval; stale preview refused
+- [X] =install-agent-skill= — copy the skill into .claude/skills and .agents/skills; never overwrite an edited copy
+- [X] =report-voice-status= — new: the agent reports listening / stopped and the source (D13)
+- [X] =show-voice-agent= — new: the Voice section of the Meeting panel; the voice log newest first; a stale report (D13)
+
+* Scenarios added after the answers
+
+On slices you already ticked (the ticks stay):
+- Q1: =preview-heard-change= — the preview says how it may be confirmed (terminal and voice alone; terminal only in a
+  meeting). =apply-heard-model-change= — a voice confirmation is recorded; in a meeting it is refused.
+  =apply-heard-review-change= — a review change confirmed by voice is recorded in the voice log.
+- Q3: =install-agent-skill= — =--user= installs into =~/.claude/skills= and =~/.agents/skills=.
+
+* Open questions
+
+** DECIDED Q1 May a spoken "yes" confirm?
+D3 asks in the terminal, and only a click or a typed answer counts. When you talk to the agent alone (=listen-to-me=), a
+spoken "yes, apply" would keep your hands free. But the microphone also hears the room, a video, or a call on speakers.
+
+Agent recommendation: the terminal only, in both modes. A question form is one click, and it is the one step nothing
+else in the room can take for you.
+*** Answer
+yes
+
+** DECIDED Q2 Ask at once, or collect and ask at a pause?
+(a) Ask as soon as a change is heard. (b) Collect heard changes and ask in one form at a pause, at the end of a topic,
+or when you say "what do you have?". (c) (a) for =listen-to-me=, (b) for meetings.
+
+Agent recommendation: (c). When you talk alone, you expect an answer now. In a meeting, a form popping up every minute
+pulls you out of the conversation; four changes in one form at a pause cost less attention.
+*** Answer
+at once
+
+** DECIDED Q3 Install the skill per project, or once for the user?
+D9 installs it per project, so its version matches that project's em-browser. Alternative: =em-browser skill --install
+--user= to =~/.claude/skills= and =~/.codex/skills=, for every project at once.
+
+Agent recommendation: per project by default, =--user= as an option.
+*** Answer
+we can install per user too
+
+** DECIDED Q4 Should the Meeting panel show the voice agent?
+Today em-browser cannot see the voice session (D1: it does not read outside the project). The browser could still show
+the voice log live (it is in the review file) and "last heard change 14:05". Or the voice log on the review screen is
+enough.
+
+Agent recommendation: the voice log on the review screen is enough for now; it already updates live.
+*** Answer
+yes

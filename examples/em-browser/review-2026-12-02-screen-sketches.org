@@ -1,0 +1,96 @@
+#+title: em-browser — a screen's sketch follows what the screen is: model review
+#+date: 2026-12-02
+#+TODO: TODO COMMENTED | ACCEPTED REJECTED
+#+TODO: OPEN | DECIDED
+
+Model: [[file:event-model.yaml][event-model.yaml]], chapter =screens=: new scenarios on =show-screen=.
+
+What you saw in the =terminal= screen's pop-up is the *From the model* sketch, not a PlantUML Salt mockup. Salt is
+drawn only from a mockup someone wrote, and this model has none. The sketch is drawn for every screen without one,
+and today it always draws the same thing: a web form for each command the screen sends and a table for each read
+model it shows. That fits a web page. For a command-line screen it turns =em-browser review --status= into a form
+with a "Server Start" button, which is harder to read than the command itself. Its tables also break the layout:
+one record becomes a one-row table as wide as all its fields, and long values overflow the box.
+
+Proposal: the sketch takes the form of what the screen is, and its tables are kept readable.
+
+Review the decisions, check the slice, answer the questions, then approve.
+
+Approved 2026-12-02
+
+* Decisions
+
+** ACCEPTED D1 Two kinds of screen: web and terminal
+A screen is a *terminal* screen when the scenarios of its slices give command lines (a =cli= value in =when= or
+=params=, as the server and agent slices already do), or when the screens section says so:
+#+begin_src yaml
+screens:
+  agent-cli: {kind: terminal}
+#+end_src
+Every other screen is a *web* screen, sketched as today. =kind= in the screens section always wins, so a screen can be
+switched either way.
+
+** ACCEPTED D2 A terminal screen is sketched as a terminal session
+In one monospace block, for each command the screen sends:
+- its command line, taken from a scenario (=$ em-browser agent … --start=);
+- under it, what the user sees: the outcome of a successful scenario in one line (=agent started (pid 51230)=) and each
+  refusal (=error: consent missing=).
+A command with no command line in its scenarios is listed by its name and fields (=voice/report-status  status
+source  agent=). For each read model: its command line, then the example as output. Several records become aligned
+columns (as =ps= prints them), one record becomes =field: value= lines.
+
+** ACCEPTED D3 A web screen's read models: fields for one record, tables that stay in their box
+- One record (a =then= that is a single map) is shown as field / value pairs, not as a one-row table.
+- Values longer than 80 characters are shortened with =…=; the full text shows on hover.
+- A table wider than the pop-up scrolls inside its box instead of spilling over its neighbours.
+- Read models take the full width below the forms.
+
+** ACCEPTED D4 Agents write a Salt mockup only where a layout says something
+The screens guide in [[file:../../AGENTS.md][AGENTS.md]] gets a rule: write a Salt mockup for a web screen whose layout
+matters (where things are, what is grouped, what is a button versus a link). A terminal screen gets none: its scenarios
+carry the command lines, and the sketch shows them. Nor do screens whose sketch already says it all (one form, one
+list).
+
+* Decisions after the answers
+
+** ACCEPTED D5 No more kinds for now
+Follows from Q1 ("may be yes if you find it appropriate"). Not now: no model in use has an API, document or
+notification screen, so there is nothing to check such a sketch against. =kind= is one key in the screens section, so a
+new kind can come with the first model that needs it, and existing models will not change.
+
+** ACCEPTED D6 One line per outcome
+Follows from Q2 ("one per outcome"). Under each command line, every distinct outcome is printed once: one line for
+success, one per kind of refusal. Scenarios that end the same way, e.g. three different =invalid= inputs, give one
+line, not three.
+
+** ACCEPTED D7 The refusals under a timeline column stay in the column
+Found during the review (the =voice= chapter): under each slice's name, the timeline prints "rejects:" followed by
+every refusal text of its scenarios. Short categories (=invalid=, =not-found=) fit. The newer full messages (="conflict:
+the model changed since the preview; …"=) run over the next columns and overlap. Proposal: show each refusal by its
+kind (the part before the first =:=), without repeats, cut to the column's width with =…=. Hovering the line shows
+every refusal in full. A new scenario on =browse-model=.
+
+* Slices to review [1/2]
+
+- [X] =show-screen= — new scenarios: terminal sessions, the kind set in the screens section, one record as fields,
+  long values and wide tables
+- [X] =browse-model= — new scenario: a column's refusals by kind, within the column; full texts on hover (D7)
+
+* Open questions
+
+** DECIDED Q1 More kinds than web and terminal?
+Other kinds could get their own sketch: an /API/ (request and response as JSON), a /document/ (a report or an e-mail as
+a page of text), a /notification/. Should these come now, or only web and terminal until a model needs more?
+
+Agent recommendation: only web and terminal now. The em-browser model needs only these two. The kind is one key in the
+screens section, so adding more later changes nothing for existing models.
+*** Answer
+may be yes if you find it appopriate
+
+** DECIDED Q2 Terminal sketch: every scenario, or one per outcome?
+A command with eight scenarios would print eight command lines. (a) One line per distinct command line, with all its
+outcomes under it (the proposal above). (b) Every scenario as its own short session, with its name as a comment.
+
+Agent recommendation: (a). It reads like the command's help, and the scenarios are in the slice panel one click away.
+*** Answer
+one per outcome

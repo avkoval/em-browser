@@ -30,7 +30,7 @@ try:
 except ImportError:
     sys.exit("em-browser needs PyYAML (Arch: pacman -S python-yaml; elsewhere: pip install pyyaml)")
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 COMMANDS_HELP = """commands (each has its own --help, e.g. `em-browser review --help`):
   em-browser MODEL                  write the offline HTML browser (this command; options above)
   em-browser review MODEL --review R   live reviewer: decide, comment, approve; --verbose, --background,
@@ -42,6 +42,9 @@ COMMANDS_HELP = """commands (each has its own --help, e.g. `em-browser review --
                                     the meeting agent run by em-browser (Claude Code or Codex)
   em-browser inbox|propose|revise|ack|ask|flag MODEL --review R
                                     the meeting agent's commands (AGENTS.md, meeting mode)
+  em-browser heard MODEL --review R --preview|--apply ID|--status
+                                    changes heard by voice, confirmed by you (the em-browser-voice skill)
+  em-browser skill --install [--user]  install the em-browser-voice skill for Claude Code and Codex
 """
 ROOT_HELP = "project root: em-browser reads and writes only inside it (default: the model's git repository)"
 
@@ -476,6 +479,8 @@ def build(model_path, cfg, base, lang, review_path=None, diagram_path=None, revi
         if root:
             import agent_runner
             meeting_view["agent"] = agent_runner.view(root, review_file)
+        import voice
+        meeting_view["voice"] = voice.panel(root, review_file, lang)
     data = page_data(model_data, review, diagram, root, meeting_state)
     page = render_page(data, review, lang=lang, editable=editable, meeting=meeting_view,
                        stream_url=f"/api/review/stream?model_revision={data['modelRevision']}" if editable else "")
@@ -576,6 +581,16 @@ def serve_review(argv):
     return 0
 
 
+def not_ready(review: dict) -> str | None:
+    """Why a review cannot be approved yet, or None when it is READY (review 2026-11-30 D12)."""
+    if review["status"] == "READY":
+        return None
+    still = review.get("still_open") or []
+    return "not READY: " + (f"{', '.join(still[:5])}{' …' if len(still) > 5 else ''} "
+                            f"{'is' if len(still) == 1 else 'are'} still open" if still
+                            else f"the review is {review['status']}")
+
+
 def check(argv):
     """`em-browser check`: validate the model and report the review gate, for agents and CI.
 
@@ -663,6 +678,12 @@ def main(argv=None):
     if argv and argv[0] in ("export", "import"):
         import eventmodelers
         sys.exit(eventmodelers.cli(argv))
+    if argv and argv[0] == "heard":
+        import voice
+        sys.exit(voice.cli(argv))
+    if argv and argv[0] == "skill":
+        import voice
+        sys.exit(voice.skill_cli(argv))
     if argv and argv[0] in ("inbox", "propose", "revise", "ack", "ask", "flag"):
         import meeting
         sys.exit(meeting.cli(argv))

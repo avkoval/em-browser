@@ -63,8 +63,11 @@ or the model does not load).
 
 Click a screen card to open the screen: what it sends and shows, with links to those slices, and a picture of it. If
 the model has a mockup for the screen (PlantUML Salt, see the README), that is the first tab; *From the model* shows
-the sketch em-browser draws from the commands and read models, a form per command and a table per read model, so
-every screen has a picture even before anyone draws one. Escape or a click outside closes it.
+the sketch em-browser draws from the commands and read models, so every screen has a picture even before anyone
+draws one. A web screen gets a form per command and, per read model, a table (several records) or a list of fields (one
+record). A terminal screen (its scenarios carry `cli:` command lines, or `screens: {name: {kind: terminal}}`) gets a
+terminal session instead: each command line with its outcomes and refusals, and a read model's example as output.
+Escape or a click outside closes it.
 
 ### Approving
 
@@ -145,6 +148,26 @@ Everything lands in the review file: the notes under `* Discussion`, the proposa
 the questions under `* Open questions`. Notes typed directly in Emacs under `* Discussion` (`** N7 15:30`) are screened
 and answered the same way.
 
+## 4a. Voice: say it, confirm it, it is written
+
+With [voice-to-clip](https://github.com/avkoval/voice-to-clip) and an agent session in your terminal (Claude Code or
+Codex), you can change the model and the review by talking, in a meeting or alone. Install the agent skill once:
+`em-browser skill --install` (into the project) or `em-browser skill --install --user` (for all your projects). Then
+ask the agent to "follow the meeting and change the model" or "listen to me and update the review".
+
+- The agent listens with voice-to-clip's `follow-meeting` (a call: Me and Them) or `listen-to-me` (only you).
+- When something is settled ("D3 is fine", "reserved copies are for that member only", "tick borrow-copy"), it
+  previews the change with `em-browser heard … --preview` and asks you at once, in the terminal: Claude Code shows its
+  question form with the diff; Codex asks with its question tool or a numbered list. Choices: Apply, Propose to the
+  group (a TODO decision for the browser), Ask as an open question, Skip.
+- Only your answer writes anything. When you talk alone, a spoken "yes" counts too; in a meeting only the terminal does.
+- A model change becomes an ACCEPTED decision in the review with the words it came from (`#+heard:`) and how you
+  confirmed it (`#+confirmed:`), and is applied to the model at once. Review changes are the same edits as the review
+  screen. Every change adds a line to `* Voice log`.
+- The Meeting panel shows the voice agent ("listening to the meeting (claude, since 14:00)") and the voice log, live.
+- In a meeting, today's consent line is needed first, as for meeting notes. The quoted words are screened, the agent's
+  text is checked for secrets, and em-browser never reads the transcript itself.
+
 ## 5. Exchange with EM-Studio
 
 To work with someone who draws in EM-Studio (Martin Dilger's tool), em-browser exports and imports its JSON format.
@@ -167,6 +190,7 @@ To work with someone who draws in EM-Studio (Martin Dilger's tool), em-browser e
 | decide, comment, answer questions, track readiness | live reviewer |
 | create or evolve a model with an AI agent | the loop, reviewing in the live reviewer |
 | build or change a model in a meeting, by talking | meeting (mode 4) |
+| change the model or review by voice, confirming each change yourself | voice (4a) |
 | exchange a model with someone using EM-Studio | export / import (5) |
 | see the history of decisions | the Org file in git; backups for the last few saves |
 

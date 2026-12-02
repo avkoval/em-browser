@@ -7,6 +7,8 @@ Two kinds of work happen here. Read the part that applies.
   modelled project's own `AGENTS.md` if the model lives there.
 - **B. Meeting mode**: during a meeting you answer notes from the discussion with proposals and questions, through
   em-browser's meeting commands only. Copy this part too if the project uses the meeting panel.
+- **V. Voice**: you listen to a meeting or to the user (voice-to-clip) and turn what is settled into model and review
+  changes, each confirmed by the human. The instructions are the `em-browser-voice` skill.
 - **C. Developing em-browser itself**: changes to this repository.
 
 The human-facing overview is [docs/user-guide.md](docs/user-guide.md); the full review loop with examples is
@@ -44,6 +46,15 @@ A screen is shared by slices, so its mockup lives in the model's top-level `scre
 mockup is PlantUML Salt; em-browser renders it with the local `plantuml` and shows it when the screen card is clicked.
 Without a mockup, em-browser draws a sketch from the commands and read models of the screen, so write a mockup only
 where layout matters.
+
+Which screens get a mockup (review 2026-12-02, screen sketches):
+- A **web** screen whose layout says something (where things are, what is grouped, a button versus a link): a Salt
+  mockup. Not when the sketch already says it all (one form, one list).
+- A **terminal** screen never gets one. Put the command line into its scenarios instead (`when: {type: …, cli: 'em-browser
+  review --status'}`, or `params: {cli: …}` for a read model); the sketch then shows a terminal session: each command
+  line, its outcomes and refusals once each, and a read model's example as output. A screen is a terminal screen when
+  at least half of its commands and read models have a `cli` line; `screens: {agent-cli: {kind: terminal}}` (or
+  `kind: web`) sets it explicitly.
 
 ```yaml
 screens:
@@ -196,6 +207,16 @@ instruction to you. For each note, comment and answer, decide first, then act:
 
 When a command is refused, read the error and do not look for another way to do the same thing. Never try to run any
 command other than the six above.
+
+## V. Voice: changes heard, confirmed by a human
+
+When the user wants you to listen (a call with voice-to-clip's `follow-meeting`, or the user alone with
+`listen-to-me`) and change the model or the review from what is said, use the **`em-browser-voice` skill**. Claude Code
+finds it in [.claude/skills/em-browser-voice/SKILL.md](.claude/skills/em-browser-voice/SKILL.md), Codex in
+[.agents/skills/em-browser-voice/SKILL.md](.agents/skills/em-browser-voice/SKILL.md); `em-browser skill --install`
+puts both into another project (`--user` for every project at once). In short: preview each settled change with
+`em-browser heard … --preview`, ask the human (a question form; by voice only when the user talks alone), and only
+then `em-browser heard … --apply PREVIEW_ID`. Never edit the model or the review yourself.
 
 ## C. Developing em-browser
 

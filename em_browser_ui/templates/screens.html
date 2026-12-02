@@ -15,11 +15,19 @@
 
 {% macro view(L, v) %}
 <div class="sketch-view"><div class="meta">{{ L.sketch_view }} <code>{{ v.read_model }}</code></div>
-  {% if v.kind == 'list' %}<ul>{% for r in v.rows %}<li>{{ r[0] }}</li>{% else %}<li class="none">—</li>{% endfor %}</ul>
-  {% elif v.columns %}<table><tr>{% for c in v.columns %}<th>{{ c }}</th>{% endfor %}</tr>
-    {% for r in v.rows %}<tr>{% for cell in r %}<td>{{ cell }}</td>{% endfor %}</tr>{% endfor %}</table>
+  {% if v.kind == 'list' %}<ul>{% for r in v.rows %}<li>{{ cell(r[0]) }}</li>{% else %}<li class="none">—</li>{% endfor %}</ul>
+  {% elif v.kind == 'fields' %}<dl class="sketch-fields">{% for r in v.rows %}<dt>{{ cell(r[0]) }}</dt><dd>{{ cell(r[1]) }}</dd>{% endfor %}</dl>
+  {% elif v.columns %}<div class="sketch-scroll"><table><tr>{% for c in v.columns %}<th>{{ c }}</th>{% endfor %}</tr>
+    {% for r in v.rows %}<tr>{% for c in r %}<td>{{ cell(c) }}</td>{% endfor %}</tr>{% endfor %}</table></div>
   {% else %}<div class="none">{{ L.no_fields }}</div>{% endif %}
 </div>
+{% endmacro %}
+
+{% macro cell(c) %}{% if c.full %}<span title="{{ c.full }}">{{ c.text }}</span>{% else %}{{ c.text }}{% endif %}{% endmacro %}
+
+{% macro terminal(s) %}
+<pre class="sketch-terminal">{% for line in s.lines %}<span class="{{ line.kind }}">{{ line.text }}</span>
+{% endfor %}</pre>
 {% endmacro %}
 
 {% macro mockup(L, m) %}
@@ -46,9 +54,10 @@
     {% if s.proposal %}<div data-show="($_screentab || '{{ s.tabs[0] }}') == 'proposed'">{{ mockup(L, s.proposal) }}</div>{% endif %}
     {% if s.mockup %}<div data-show="($_screentab || '{{ s.tabs[0] }}') == 'mockup'">{{ mockup(L, s.mockup) }}</div>{% endif %}
     <div class="sketch" data-show="($_screentab || '{{ s.tabs[0] }}') == 'sketch'">
+      {% if s.sketch.kind == 'terminal' %}{{ terminal(s.sketch) }}{% endif %}
       {% for f in s.sketch.forms %}{{ form(L, f) }}{% endfor %}
       {% for vw in s.sketch.views %}{{ view(L, vw) }}{% endfor %}
-      {% if not s.sketch.forms and not s.sketch.views %}<div class="none">{{ L.no_sketch }}</div>{% endif %}
+      {% if not s.sketch.forms and not s.sketch.views and not s.sketch.lines %}<div class="none">{{ L.no_sketch }}</div>{% endif %}
     </div>
     {% if s.image %}<div class="meta">{{ L.screen_image }}: <a href="{{ s.image }}" target="_blank" rel="noopener">{{ s.image }}</a></div>{% endif %}
     {% set d = v.discussion('screen', s.name) %}

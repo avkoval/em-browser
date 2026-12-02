@@ -49,10 +49,11 @@
   {% endfor %}
   {% for h in t.heads %}
   <a href="{{ '#' ~ chapter.id ~ '/s:' ~ h.sid }}" class="colhead">
-    <rect class="hitbox" x="{{ h.x - 6 }}" y="{{ t.y - 15 }}" width="{{ 200 }}" height="{{ 54 if h.rejects else 38 }}"/>
+    <rect class="hitbox" x="{{ h.x - 6 }}" y="{{ t.y - 15 }}" width="{{ 220 }}" height="{{ 38 + 16 * h.rejects|length }}"/>
     <text x="{{ h.x }}" y="{{ t.y }}" class="colnote" font-weight="700">{{ h.title }}</text>
     <text x="{{ h.x }}" y="{{ t.y + 16 }}" class="colnote">{{ h.meta }}</text>
-    {% if h.rejects %}<text x="{{ h.x }}" y="{{ t.y + 32 }}" class="colnote">{{ v.L.rejects }}: {{ h.rejects }}</text>{% endif %}
+    {% for line in h.rejects %}<text x="{{ h.x }}" y="{{ t.y + 32 + 16 * loop.index0 }}" class="colnote">{{ line }}</text>{% endfor %}
+    {% if h.rejects %}<title>{{ v.L.rejects }}:&#10;{{ h.rejects_full }}</title>{% endif %}
   </a>
   {% endfor %}
 </svg>

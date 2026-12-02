@@ -148,8 +148,8 @@ class ShowScreen(unittest.TestCase):
         self.assertEqual([f"{i['name']} (date)" if i["kind"] == "date" else i["name"] for i in form["inputs"]],
                          ["loan", "copy", "member", "on (date)"])
         self.assertEqual(form["button"], "Loan Start")
-        self.assertEqual((view["read_model"], view["columns"]), ("titles-with-availability",
-                                                                 ["isbn", "copies", "available"]))
+        self.assertEqual((view["read_model"], view["kind"], [r[0]["text"] for r in view["rows"]]),
+                         ("titles-with-availability", "fields", ["isbn", "copies", "available"]))
         self.assertEqual((s["mockup"], s["tabs"]), (None, ["sketch"]))
 
     def test_a_salt_mockup_is_shown_first_and_the_sketch_is_a_second_tab(self):

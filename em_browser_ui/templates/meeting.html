@@ -28,6 +28,12 @@
   <button type="submit" class="btn" data-size="xs">{{ L.agent_start }}</button>{% endif %}
 </form>
 {% endif %}
+{% if m.voice %}{#- the voice agent (voice review 2026-12-02, D13): its status and the review's voice log -#}
+<div class="meeting-voice">
+  {% if m.voice.status %}<span class="meta">{{ L.voice }}: <b class="{{ 'voice-stale' if m.voice.stale else 'voice-ok' }}">{{ m.voice.status }}</b></span>{% endif %}
+  {% if m.voice.log %}<ul class="voice-log">{% for line in m.voice.log[:20] %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
+</div>
+{% endif %}
 {% if m.consent %}
 <div class="meta">{{ L.consent }}: {{ m.consent }}</div>
 {% else %}

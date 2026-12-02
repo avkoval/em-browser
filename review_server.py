@@ -24,6 +24,7 @@ from uvicorn import Config, Server
 from watchfiles import awatch
 
 import agent_runner
+import voice
 import meeting
 from em_browser import (
     build,
@@ -31,6 +32,7 @@ from em_browser import (
     build_model_data,
     diagram_info,
     load_review,
+    not_ready,
     page_data,
     preview_proposals,
     yaml,
@@ -82,9 +84,12 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
     last_model_attempt = model["modelRevision"]
     watch_paths = {model_path.parent, review_path.parent}
     watch_names = {model_path.name, review_path.name}
-    if agent_status is not None:     # the agent's status shows in the Meeting panel
-        watch_paths.add(agent_status.parent)
-        watch_names.add(agent_status.name)
+    # the agent's and the voice agent's status show in the Meeting panel (voice review 2026-12-02, D13)
+    voice_status = voice.status_file(root, review_path) if root else None
+    for status_path in (agent_status, voice_status):
+        if status_path is not None:
+            watch_paths.add(status_path.parent)
+            watch_names.add(status_path.name)
     diagram = diagram_info(diagram_path)
 
     def current_model():
@@ -112,7 +117,14 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
         places = card_places(data or preview_proposals(model_path, cfg, base, lang, current_model(), review_path))
         view = meeting.discussion(files.state(), datetime.date.today(), places)
         view["agent"] = agent_runner.view(root, review_path) if root else None
+        view["voice"] = voice.panel(root, review_path, lang)
         return view
+
+    def panel_signature():
+        """What the Meeting panel shows from outside the review file: the agent's status, the voice agent's line."""
+        agent = agent_status.read_bytes() if agent_status and agent_status.exists() else b""
+        shown = voice.panel(root, review_path, lang) if root else None
+        return agent + json.dumps(shown and shown["status"]).encode()
 
     def card_signature():
         """What the timeline shows of the meeting: the waiting-note markers per card."""
@@ -170,12 +182,9 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
             payload = await _request_payload(request)
             if payload.get("approve"):
                 # approval only for a READY review (review 2026-11-30 D12)
-                current = load_review(review_path, current_model()["slices"])
-                if current["status"] != "READY":
-                    still = current.get("still_open") or []
-                    raise ReviewEditError("not READY: " + (f"{', '.join(still[:5])}{' …' if len(still) > 5 else ''} "
-                                                           f"{'is' if len(still) == 1 else 'are'} still open" if still
-                                                           else f"the review is {current['status']}"))
+                problem = not_ready(load_review(review_path, current_model()["slices"]))
+                if problem:
+                    raise ReviewEditError(problem)
                 payload["approve"] = datetime.date.today().isoformat()
             result = editor.apply(payload)
             process()       # an ACCEPTED proposal is written into the model right away
@@ -257,7 +266,7 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
                 last_revision = request.query_params.get("model_revision", model["modelRevision"])
                 last_proposals = proposals_signature()
                 last_cards = card_signature()
-                last_agent = agent_status.read_bytes() if agent_status and agent_status.exists() else b""
+                last_agent = panel_signature()
                 async for changes in awatch(
                     *watch_paths,
                     # macOS can report /var and /private/var as different spellings of the same path.
@@ -280,7 +289,7 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
                     revision, current_hash = data["modelRevision"], _review_hash(review_path)
                     proposals = proposals_signature()
                     cards = card_signature()
-                    agent_now = agent_status.read_bytes() if agent_status and agent_status.exists() else b""
+                    agent_now = panel_signature()
                     if current_hash == last_hash and revision == last_revision and agent_now == last_agent:
                         if not changes:
                             yield ": keep-alive\n\n"
@@ -307,6 +316,7 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
     app = Starlette(debug=False, routes=routes)
     app.state.review_watchers = review_watchers
     app.state.local_hosts = set(LOCAL_HOSTS)
+    app.state.watch_names = watch_names
     app.state.shutting_down = False
     return app
 

@@ -157,6 +157,9 @@ def wrap(text: str, width: int) -> list[str]:
     return lines[:3]
 
 
+COLUMN_CHARS = 38  # characters of 11px text that fit a 230px timeline column
+
+
 def clip(text: str, width: int) -> str:
     return text if len(text) <= width else text[:width - 1] + "…"
 
@@ -293,12 +296,22 @@ class View:
         for i, sid in enumerate(chapter["slices"]):
             s = self.slices[sid]
             scenarios = len(s.get("gwt") or []) + len(s.get("gt") or [])
-            rejects = list(dict.fromkeys(x["then_error"] for x in s.get("gwt") or [] if x.get("then_error")))
+            # Review 2026-12-02 (screen sketches) D7: each refusal by its kind, within the column; all texts on hover.
+            rejects = list(dict.fromkeys(str(x["then_error"]) for x in s.get("gwt") or [] if x.get("then_error")))
+            kinds = list(dict.fromkeys(r.split(":", 1)[0].strip() for r in rejects))
+            lines = [f"{self.L['rejects']}:"]
+            for k in kinds:
+                if len(lines[-1]) + len(k) + 2 > COLUMN_CHARS and len(lines) < 2 and not lines[-1].endswith(":"):
+                    lines[-1] += ","
+                    lines.append(k)
+                else:
+                    lines[-1] += ("" if lines[-1].endswith(":") else ",") + " " + k
+            lines = [clip(line, COLUMN_CHARS) for line in lines] if kinds else []
             heads.append({"sid": sid, "x": 150 + i * 230, "title": clip(sid, 30),
                           "meta": (f"{s['_task']} · " if s.get("_task") else "") + f"{scenarios} {self.L['sc']}",
-                          "rejects": ", ".join(rejects)})
+                          "rejects": lines, "rejects_full": "\n".join(rejects)})
         return {"chapter": chapter, "edges": edges, "nodes": nodes, "lanes": lanes, "heads": heads, "y": bottom,
-                "w": chapter["width"], "h": chapter["height"] + 70}
+                "w": chapter["width"], "h": chapter["height"] + 86}
 
     # --- details -----------------------------------------------------------------------------------------------
     def scenarios_for_edge(self, edge: dict) -> tuple[list[tuple[dict, str]], str]:

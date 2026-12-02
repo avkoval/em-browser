@@ -169,7 +169,8 @@ class ReviewEditor:
             if not comment:
                 continue
             previous = " ".join(str(update.get("previous_comment", "")).split())
-            comment_line = f"Web review comment: {comment}\n"
+            # a voice-confirmed comment is labelled as such (review 2026-12-02, voice-confirmed changes, D6)
+            comment_line = f"{update.get('comment_prefix') or 'Web review comment'}: {comment}\n"
             first_comment = line_number + 2
             replaces_previous = previous and lines[first_comment:first_comment + 1] == [f"Web review comment: {previous}\n"]
             if not previous and lines[first_comment:first_comment + 1] == [comment_line]:

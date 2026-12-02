@@ -192,6 +192,17 @@ svg text { fill: var(--foreground); pointer-events: none; }
 .sketch-form .btn { margin-top: 6px; }
 .sketch-view table { border-collapse: collapse; font-size: 12.5px; margin-top: 4px; }
 .sketch-view th, .sketch-view td { border: 1px solid var(--border); padding: 2px 8px; text-align: left; }
+.sketch-view { grid-column: 1 / -1; min-width: 0; }
+.sketch-scroll { overflow-x: auto; }
+.sketch-view td { vertical-align: top; }
+.sketch-fields { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; font-size: 12.5px; margin: 4px 0 0; }
+.sketch-fields dt { color: var(--muted-foreground); }
+.sketch-fields dd { margin: 0; overflow-wrap: anywhere; }
+.sketch-terminal { grid-column: 1 / -1; margin: 0; padding: 10px 12px; border-radius: 8px; overflow-x: auto;
+  background: var(--muted); font-size: 12.5px; line-height: 1.5; white-space: pre; }
+.sketch-terminal .command { font-weight: 600; }
+.sketch-terminal .output { color: var(--muted-foreground); }
+.sketch-terminal .error { color: var(--destructive); }
 .screen-uses code, .sketch code { font-size: 12px; }
 .review-approval { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
 .review-approval form { display: flex; gap: 8px; align-items: center; }
@@ -210,3 +221,7 @@ svg text { fill: var(--foreground); pointer-events: none; }
 .meeting-agent { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 4px 0 8px; }
 .meeting-agent .agent-working { color: var(--warn); } .meeting-agent .agent-listening { color: var(--ok); }
 .meeting-agent .agent-paused { color: var(--hi); }
+.meeting-voice { margin: 4px 0 8px; }
+.meeting-voice .voice-ok { color: var(--ok); } .meeting-voice .voice-stale { color: var(--warn); }
+.voice-log { margin: 4px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--muted-foreground);
+  max-height: 9em; overflow-y: auto; }
