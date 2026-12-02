@@ -283,6 +283,7 @@ class View:
                 "keep": sorted({n["id"], target[n["id"]], *neighbours[n["id"]], *(target[m] for m in neighbours[n["id"]]),
                                 *touching[n["id"]]}),
                 "near": sorted(neighbours[n["id"]]),
+                "later": bool(sid and self.slices.get(sid, {}).get("_later")),
                 "review": sid in self.statuses, "known": sid in self.checks,
                 "waiting": (waiting.get(("screen", n["label"]), 0) if n["kind"] == "screen" else
                             0 if n["kind"] == "event" or n["ghost"] or sid in marked or marked.add(sid)
@@ -309,9 +310,11 @@ class View:
             lines = [clip(line, COLUMN_CHARS) for line in lines] if kinds else []
             heads.append({"sid": sid, "x": 150 + i * 230, "title": clip(sid, 30),
                           "meta": (f"{s['_task']} · " if s.get("_task") else "") + f"{scenarios} {self.L['sc']}",
-                          "rejects": lines, "rejects_full": "\n".join(rejects)})
+                          "rejects": lines, "rejects_full": "\n".join(rejects),
+                          "later": self.later_lines(s), "later_full": s.get("_later") or ""})
         return {"chapter": chapter, "edges": edges, "nodes": nodes, "lanes": lanes, "heads": heads, "y": bottom,
-                "w": chapter["width"], "h": chapter["height"] + 86}
+                "w": chapter["width"],
+                "h": chapter["height"] + 54 + 16 * max([len(h["rejects"]) + len(h["later"]) for h in heads] or [0])}
 
     # --- details -----------------------------------------------------------------------------------------------
     def scenarios_for_edge(self, edge: dict) -> tuple[list[tuple[dict, str]], str]:
@@ -399,12 +402,28 @@ class View:
         return entries
 
     # --- index -------------------------------------------------------------------------------------------------
+    def later_lines(self, s: dict) -> list[str]:
+        """"later: <reason>" under a slice's column, in at most two lines of the column's width."""
+        if not s.get("_later"):
+            return []
+        words, lines = f"{self.L['later']}: {s['_later']}".split(), [""]
+        for word in words:
+            if lines[-1] and len(lines[-1]) + 1 + len(word) > COLUMN_CHARS:
+                if len(lines) == 2:
+                    lines[-1] = clip(lines[-1] + " " + word, COLUMN_CHARS)
+                    break
+                lines.append(word)
+            else:
+                lines[-1] = (lines[-1] + " " + word).strip()
+        return [clip(line, COLUMN_CHARS) for line in lines]
+
     def index_rows(self) -> list[dict]:
         rows = []
         for c in self.chapters:
             ss = [self.slices[sid] for sid in c["slices"]]
             kinds = ("state-change", "state-view", "automation", "translation")
             rows.append({"id": c["id"], "title": c["title"], "slices": len(ss),
+                         "later": sum(1 for s in ss if s.get("_later")),
                          "counts": [sum(s.get("type") == kind for s in ss) for kind in kinds],
                          "scenarios": sum(len(s.get("gwt") or []) + len(s.get("gt") or []) for s in ss)})
         return rows

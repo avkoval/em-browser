@@ -65,6 +65,7 @@
 <div class="meta">{{ v.data.titles[s._chapter] }} · {{ v.L[s.type] or s.type }}{% if s.phase %} · {{ v.L.phase }} {{ s.phase }}{% endif %}</div>
 <h2>{{ sid }}</h2>
 <div class="meta">{{ v.task_link(s) }}{{ v.data.model }}{% if s._line %}:L{{ s._line }}{% endif %}</div>
+{% if s._later %}<div class="alert later-note" role="note"><section><b>{{ v.L.for_later }}:</b> {{ s._later }}</section></div>{% endif %}
 {% if s._proposal %}{% set p = s._proposal %}
 <div class="alert proposal-note {{ p.kind }}"><section>
   {%- if p.kind == 'replaced' -%}

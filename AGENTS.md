@@ -38,6 +38,11 @@ complete example, and `examples/em-browser/event-model.yaml` models this tool it
 - Scenarios: `gwt` (Given/When/Then) for commands, `gt` (Given/Then) for read models. Cover the normal path,
   failures (`then_error`), conflicts and recovery. Use concrete values, not placeholders.
 - Put a requirement code in `req:` when the behaviour comes from a written requirement.
+- A slice the group agreed on but does not want built yet gets `later: <reason>` (why, and until when or what):
+  `later: after the pilot; needs the payment provider`. It is reviewed like any slice, but **not implemented**: when
+  asked to implement a chapter or the approved model, skip it, list it with its reason, and report a slice that
+  depends on it instead of building it half. `em-browser check` prints `for later, do not implement: …`. Only when the
+  human removes `later` (or names that slice) is it implemented.
 - Quote YAML values that contain `:`, `?`, `#`, or start with a symbol (`text: 'Which boundary?'`).
 
 ### Screens and mockups

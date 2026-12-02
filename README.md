@@ -205,6 +205,12 @@ screens:
 ```
 
 Events and commands are flat maps with a `type`. Other keys on a slice (`phase`, `route`, `task`) are shown when present.
+
+A slice the group agreed on but wants built later carries `later: <reason>` (`later: after the pilot; needs the payment
+provider`). The page draws its cards faded with the reason under its column, `em-browser check` prints `for later, do
+not implement: …`, and agents skip it when implementing (AGENTS.md). Export to Event Modelers writes it as
+`status: Planned` with the reason on its main element; import reads it back. A `later` without a reason is a model
+warning.
 Full examples: [lending library](examples/library/event-model.yaml) and [Em Browser's own workflow](examples/em-browser/event-model.yaml).
 
 ## Exchange with Event Modelers (EM-Studio)

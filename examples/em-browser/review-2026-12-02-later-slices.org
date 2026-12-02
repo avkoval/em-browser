@@ -1,0 +1,105 @@
+#+title: em-browser — slices for later: model review
+#+date: 2026-12-02
+#+TODO: TODO COMMENTED | ACCEPTED REJECTED
+#+TODO: OPEN | DECIDED
+
+Model: [[file:event-model.yaml][event-model.yaml]]: new scenarios on =browse-model=, =check-review-gate= and
+=submit-proposal=; a glossary entry "slice for later".
+
+A model often holds slices the group agreed on but does not want built yet: after the pilot, when a partner's API
+exists, in the next phase. Today nothing in the model says so, and an agent that receives such a card (to implement a
+chapter, or as the context of a meeting note) cannot tell it apart from a slice to build now. Proposal: the slice
+says it itself.
+
+What Dilger has (checked 2026-12-02): his book (/Understanding Eventsourcing/) has no marker for this; it scopes in
+the prose ("for now, we'll keep the item in the cart … this is also an interesting case for implementation later",
+chapter 16). His tooling's JSON schema has a slice =status= with =Created, Done, InProgress, Assigned, Review, Blocked,
+Planned, Informational=: a workflow state for a board, without a reason field. =Planned= is the nearest to "later";
+=Informational= seems meant for slices that only document something (the schema gives no description, so that reading
+is a guess).
+
+The exchange review decided not to adopt that =status= (D8 there): readiness lives in the review gate, implementation
+in the model check. "For later" is different: it is a decision about the model's scope, made by people, with a reason,
+so it belongs in the model.
+
+Review the decisions, check the slices, answer the questions, then approve.
+
+Approved 2026-12-02
+
+* Decisions
+
+** ACCEPTED D1 A slice carries =later: <reason>=
+#+begin_src yaml
+  - id: cancel-reservation
+    chapter: lending
+    type: state-change
+    later: after the pilot; needs the payment provider
+    …
+#+end_src
+The reason is required: why, and until when or what. Removing the key brings the slice back. Everything else about the
+slice stays: it is modelled, reviewed and approved like any other; only its implementation waits.
+
+** ACCEPTED D2 Agents do not implement a slice for later
+The rule goes into [[file:../../AGENTS.md][AGENTS.md]] (modelling part) and the =es-slice= skill: before implementing,
+skip slices with =later=; when asked for a chapter, implement the others and list the skipped ones with their reasons;
+implement one only when the human removes =later= (or explicitly asks for that slice). A slice that depends on a slice
+for later (it reads its events) is reported, not silently built half.
+
+** ACCEPTED D3 =em-browser check= says it
+After the gate, the check prints =for later, do not implement: cancel-reservation (after the pilot)=. It does not
+change the exit code: the review can be approved with slices for later in it. So the agent sees it in the same command
+it already runs before implementing.
+
+** ACCEPTED D4 The browser shows it
+The slice's cards are drawn faded, with "later: <reason>" under the column (where the refusals are); the slice panel
+says "For later: <reason>"; the chapters table counts them. A =later= without a reason shows as a model warning.
+
+** ACCEPTED D5 Meetings and voice can move a slice to later
+=later= is an ordinary slice key, so a proposal (meeting agent, voice) may set or remove it with =replace_slices=,
+decided by the group as any other change. "This can wait until after the pilot" becomes such a proposal.
+
+* Slices to review [0/3]
+
+- [X] =browse-model= — new scenarios: a slice for later is faded with its reason; =later= without a reason warns
+- [X] =check-review-gate= — new scenario: the check lists the slices for later, exit code unchanged
+- [X] =submit-proposal= — new scenario: a proposal may set or remove =later=
+
+* Scenarios added after the answers
+
+On slices not in the checklist above, so please tick them too:
+- Q2: =export-eventmodelers-json= — a slice for later is exported as =Planned= with "For later: <reason>" in its
+  description; =import-eventmodelers-json= — a =Planned= slice with such a description comes back as =later=.
+  A narrower import than my recommendation said: the tool's own example (=cart.json=) has every slice =Planned=, so
+  there =Planned= is an ordinary state, not "later". A bare =Planned= (no "For later:" reason) is imported as an
+  ordinary slice; otherwise importing their example would mark the whole model for later.
+
+- [X] =export-eventmodelers-json= — new scenario: later → Planned (Q2)
+- [X] =import-eventmodelers-json= — new scenarios: Planned → later (Q2)
+
+* Open questions
+
+** DECIDED Q1 The name: =later=, or =status: later=?
+(a) =later: <reason>= (one key, the reason is its value). (b) =status: later= plus =reason:=, leaving room for other
+states. (c) =phase: 2= (numbered phases instead of later / now).
+
+Agent recommendation: (a). One key, impossible to set without a reason; other states (done, in progress) already have
+their places (model check, tracker), and numbered phases can come later if a project needs them.
+*** Answer
+tag name looks fine
+
+** DECIDED Q2 Export to Event Modelers?
+Their slice =status= has =Planned=. (a) Export a slice for later as =status: Planned= with the reason in its
+description, and import =Planned= back as =later=. (b) Keep exporting =Created= for all (D8 of the exchange review) and
+put the reason only in the description.
+
+Agent recommendation: (a), so EM-Studio users see it too.
+*** Answer
+ok!
+
+** DECIDED Q3 Update the =es-slice= skill too?
+=es-slice= lives in your own skills folder (=~/.claude/skills/es-slice=), not in this repository, and other projects
+use it. D2 changes it: "skip slices with =later=". Should I edit it there as part of this change?
+
+Agent recommendation: yes; otherwise only em-browser's =AGENTS.md= knows the rule.
+*** Answer
+ok

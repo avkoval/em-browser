@@ -40,6 +40,8 @@ glossary:
   background server: em-browser review --background; the server detaches, logs to .em-browser/review-PORT.log and
     keeps its process id in .em-browser/review-PORT.pid
   slice hash: SHA-256 of one slice's YAML; a proposal records the hashes of the slices it changes
+  slice for later: "a slice whose design is agreed but whose implementation is deferred on purpose; it carries
+    'later: <reason>' in the model, and agents do not implement it until the key is removed"
   heard change: a change to the model or the review that an agent understood from speech (voice-to-clip's meeting or
     listen transcript), with the transcript time and speaker it came from
   confirmation: the human's answer in the agent's terminal (Claude Code's question form, Codex's question or a typed
@@ -140,6 +142,16 @@ slices:
                                secret, 'forbidden: in a meeting a heard change is confirmed in the terminal']}
         then: {column_note: 'rejects: conflict, not-found, secret, forbidden', max_width: column width,
                hover: all four refusals in full}
+      # Review 2026-12-02 (slices for later).
+      - name: a slice for later is drawn faded with a later mark and its reason
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {slice: {id: cancel-reservation, later: after the pilot; needs the payment provider}}
+        then: {cards: faded, column_note: 'later: after the pilot; needs the payment provider',
+               slice_detail: 'For later: after the pilot; needs the payment provider', chapters_table: '1 for later'}
+      - name: a later key without a reason is shown as a model warning
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {slice: {id: cancel-reservation, later: ''}}
+        then: {warning: 'cancel-reservation: later needs a reason (later: why and until when)'}
       # Review question 1.
       - name: the theme follows the OS until the viewer picks one
         given: [{type: model/viewer-generated, output: viewer.html}]
@@ -249,6 +261,15 @@ slices:
         given: []
         when: {type: review/check-gate, model: broken.yaml}
         then_error: model cannot be loaded
+      # Review 2026-12-02 (slices for later): the gate tells agents what not to implement yet.
+      - name: the check lists the slices for later, which are not to be implemented now
+        given: []
+        when: {type: review/check-gate, model: event-model.yaml, review: review.org,
+               later: {cancel-reservation: after the pilot}}
+        then:
+          - {type: review/gate-checked, status: READY, approved: true, exit_code: 0,
+             later: ['cancel-reservation (after the pilot)'],
+             line: 'for later, do not implement: cancel-reservation (after the pilot)'}
 
   - id: show-slice-review-status
     chapter: review
@@ -719,6 +740,12 @@ slices:
           - {type: proposal/submitted, decision: D7, state: TODO, based_on: [N1], change: {add_slices: [cancel-reservation]},
              slice_hashes: {}, model_changed: false}
       # Review 2026-11-30 Q2: the agent may propose screens and their mockups.
+      # Review 2026-12-02 (slices for later): a discussion may move a slice to later, or bring it back.
+      - name: a proposal may mark a slice for later or bring it back
+        given: [{type: meeting/note-added, note: N6, text: 'Cancelling can wait until after the pilot.'}]
+        when: {type: proposal/submit, title: Cancelling reservations after the pilot, based_on: [N6],
+               change: {replace_slices: [{id: cancel-reservation, later: after the pilot}]}}
+        then: [{type: proposal/submitted, decision: D10, change: {replace_slices: [cancel-reservation]}}]
       - name: a proposal may add or change a screen's mockup
         given: [{type: meeting/note-added, note: N2, text: 'The search box goes above the table.'}]
         when: {type: proposal/submit, title: Search above the catalogue table, based_on: [N2],
@@ -1059,6 +1086,13 @@ slices:
         given: []
         when: {type: model/export-eventmodelers, source: event-model.yaml, output: /tmp/x.json}
         then_error: outside project
+      # Review 2026-12-02 (slices for later) Q2.
+      - name: a slice for later is exported as Planned with its reason in the description
+        given: []
+        when: {type: model/export-eventmodelers, source: event-model.yaml,
+               slice: {id: cancel-reservation, later: after the pilot}}
+        then: [{type: model/eventmodelers-exported, slice: {status: Planned, description: 'For later: after the pilot'},
+                others: {status: Created}}]
 
   - id: import-eventmodelers-json
     chapter: exchange
@@ -1122,6 +1156,16 @@ slices:
         given: [{type: model/snapshot-read, slices: 26}]
         when: {type: model/import-eventmodelers, source: model/inbox/own-export.json, propose: true}
         then: [{type: model/eventmodelers-imported, proposal: null, unchanged: 26}]
+      # Review 2026-12-02 (slices for later) Q2.
+      - name: a Planned slice is imported as a slice for later with the reason from its description
+        given: []
+        when: {type: model/import-eventmodelers, source: model/inbox/cart.json,
+               slice: {status: Planned, description: 'For later: after the pilot'}}
+        then: [{type: model/eventmodelers-imported, slice: {later: after the pilot}}]
+      - name: a Planned slice without a later reason is imported as an ordinary slice
+        given: []
+        when: {type: model/import-eventmodelers, source: model/inbox/cart.json, slice: {status: Planned}}
+        then: [{type: model/eventmodelers-imported, slice: {later: null}}]
 
   # Running the reviewer (review-2026-11-30-screens-and-server.org): quiet in the foreground, logs in a file in the
   # background, never another program's output in the terminal.

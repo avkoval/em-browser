@@ -30,7 +30,7 @@ try:
 except ImportError:
     sys.exit("em-browser needs PyYAML (Arch: pacman -S python-yaml; elsewhere: pip install pyyaml)")
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"
 COMMANDS_HELP = """commands (each has its own --help, e.g. `em-browser review --help`):
   em-browser MODEL                  write the offline HTML browser (this command; options above)
   em-browser review MODEL --review R   live reviewer: decide, comment, approve; --verbose, --background,
@@ -373,11 +373,17 @@ def build_model_data(model_path, cfg, base, lang, *, source=None, proposals=None
     line_of = {m.group(1): text[:m.start()].count("\n") + 1
                for m in re.finditer(r"^\s*- id:\s*['\"]?([^\s'\"#]+)", text, re.MULTILINE)}
     task_fmt = cfg.get("task_id")
+    warnings: list[str] = []
     for n, s in enumerate(slices, 1):
         s["_chapter"] = str(s.get("chapter") or "model")
         s["_line"] = line_of.get(s["id"])
         s["_task"] = s.get("task") or (task_fmt.format(n=n) if task_fmt else None)
         s["_req"] = s.get("req") or s.get("requirements") or []
+        # a slice for later (review 2026-12-02): the design is agreed, the implementation waits; a reason is required
+        later = s.get("later")
+        s["_later"] = str(later).strip() if later is not None and str(later).strip() else None
+        if "later" in s and not s["_later"]:
+            warnings.append(f"{s['id']}: later needs a reason (later: why and until when)")
     titles = chapter_titles(model, cfg)
     title_of = lambda c: titles.get(c) or (S["default-chapter"] if c == "model" else c)
     producer_chapter = {}
@@ -397,6 +403,7 @@ def build_model_data(model_path, cfg, base, lang, *, source=None, proposals=None
         "model": model_path.name,
         "modelRevision": hashlib.sha256(source).hexdigest(),
         "glossary": model.get("glossary") or {},
+        "modelWarnings": warnings,
         # user journeys across slices (exchange review D14); unknown slice ids are left out
         # screens: mockups and images by screen name (review 2026-11-30 D8); proposed mockups for the preview
         "screensSection": model.get("screens") if isinstance(model.get("screens"), dict) else {},
@@ -646,7 +653,10 @@ def check(argv):
     except (OSError, ValueError, TypeError, KeyError, AttributeError, yaml.YAMLError) as exc:
         result["error"] = f"model cannot be loaded: {exc}"
         return _report(result, a.json, 2)
-    result.update(chapters=len(data["chapters"]), slices=len(data["slices"]))
+    result.update(chapters=len(data["chapters"]), slices=len(data["slices"]),
+                  # slices for later: agents do not implement them (review 2026-12-02, D3); the exit code is unchanged
+                  later=[f"{sid} ({s['_later']})" for sid, s in data["slices"].items() if s.get("_later")],
+                  model_warnings=data["modelWarnings"])
     review_path = cli_or_config_path(a.review, cfg.get("review"), base)
     if review_path is None:
         result["ok"] = True
@@ -678,6 +688,10 @@ def _report(result, as_json, code):
             print(result["error"], file=sys.stderr)
         else:
             print(f"model: {result['model']}: {result['chapters']} chapters, {result['slices']} slices")
+            if result.get("later"):
+                print(f"for later, do not implement: {', '.join(result['later'])}")
+            for warning in result.get("model_warnings") or []:
+                print(f"warning: {warning}")
         if "status" in result:
             s = result["summary"]
             print(f"review: {result['review']}: {result['status']}"

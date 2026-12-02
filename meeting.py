@@ -845,7 +845,7 @@ CHANGE_KEYS = {"add_slices", "replace_slices", "remove_slices", "glossary", "cha
 SCREEN_KEYS = {"mockup", "image"}       # a proposal may add or change a screen's mockup (review 2026-11-30 Q2)
 MAX_MOCKUP = 20_000
 SLICE_KEYS = {"id", "chapter", "type", "req", "requirements", "screen", "channels", "command", "route", "events",
-              "read_model", "gwt", "gt", "task", "phase",
+              "read_model", "gwt", "gt", "task", "phase", "later",
               "screen_image", "table", "processor"}   # optional keys from the exchange review (D14)
 SLICE_TYPES = {"state-change", "state-view", "automation", "translation"}
 SLICE_ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")
@@ -913,6 +913,8 @@ def _check_slice(s) -> None:
     for key in ("chapter", "screen", "command", "read_model", "route", "task", "phase", "table", "processor"):
         if key in s and not isinstance(s[key], (str, int)):
             raise MeetingError("invalid", f"{s['id']}: {key} is text")
+    if "later" in s and not (isinstance(s["later"], str) and s["later"].strip()):
+        raise MeetingError("invalid", f"{s['id']}: later needs a reason (later: why and until when)")
     if "screen_image" in s and not (isinstance(s["screen_image"], str) and re.match(r"https?://", s["screen_image"])):
         raise MeetingError("invalid", f"{s['id']}: screen_image is an http(s) URL")
     for key in ("events", "channels", "req", "requirements"):

@@ -24,7 +24,7 @@
   {% endfor %}
   </g>
   {% for n in t.nodes %}
-  <a href="#{{ chapter.id }}/{{ n.target }}" class="card {{ n.kind }}{{ ' ghost' if n.ghost }}{{ ' proposal-' ~ n.mark if n.mark }}" data-id="{{ n.id }}"
+  <a href="#{{ chapter.id }}/{{ n.target }}" class="card {{ n.kind }}{{ ' ghost' if n.ghost }}{{ ' later' if n.later }}{{ ' proposal-' ~ n.mark if n.mark }}" data-id="{{ n.id }}"
      transform="translate({{ n.x }},{{ n.y }})"
      data-class:sel='$target == {{ n.target|js }}'
      data-class:dim='$target && !{{ n.keep|js }}.includes($target)'
@@ -52,8 +52,9 @@
     <rect class="hitbox" x="{{ h.x - 6 }}" y="{{ t.y - 15 }}" width="{{ 220 }}" height="{{ 38 + 16 * h.rejects|length }}"/>
     <text x="{{ h.x }}" y="{{ t.y }}" class="colnote" font-weight="700">{{ h.title }}</text>
     <text x="{{ h.x }}" y="{{ t.y + 16 }}" class="colnote">{{ h.meta }}</text>
-    {% for line in h.rejects %}<text x="{{ h.x }}" y="{{ t.y + 32 + 16 * loop.index0 }}" class="colnote">{{ line }}</text>{% endfor %}
-    {% if h.rejects %}<title>{{ v.L.rejects }}:&#10;{{ h.rejects_full }}</title>{% endif %}
+    {% for line in h.later %}<text x="{{ h.x }}" y="{{ t.y + 32 + 16 * loop.index0 }}" class="colnote later-note">{{ line }}</text>{% endfor %}
+    {% for line in h.rejects %}<text x="{{ h.x }}" y="{{ t.y + 32 + 16 * (loop.index0 + h.later|length) }}" class="colnote">{{ line }}</text>{% endfor %}
+    {% if h.rejects or h.later %}<title>{% if h.later %}{{ v.L.later }}: {{ h.later_full }}&#10;{% endif %}{% if h.rejects %}{{ v.L.rejects }}:&#10;{{ h.rejects_full }}{% endif %}</title>{% endif %}
   </a>
   {% endfor %}
 </svg>
@@ -70,10 +71,11 @@
       <th>{{ v.L['state-view'] }}</th><th>{{ v.L.automation }}</th><th>{{ v.L.translation }}</th>
       <th>{{ v.L.scenarios }}</th></tr>
     {% for r in v.index_rows() %}
-    <tr><td><a href="#{{ r.id }}">{{ r.title }}</a></td><td class="n">{{ r.slices }}</td>
+    <tr><td><a href="#{{ r.id }}">{{ r.title }}</a></td><td class="n">{{ r.slices }}{% if r.later %} <span class="meta">({{ v.L.n_later.format(n=r.later) }})</span>{% endif %}</td>
       {% for c in r.counts %}<td class="n">{{ c }}</td>{% endfor %}<td class="n">{{ r.scenarios }}</td></tr>
     {% endfor %}
   </table>
+  {% for w in v.data.modelWarnings or [] %}<div class="alert model-warning" role="note"><section>{{ v.L.model_warning }}: {{ w }}</section></div>{% endfor %}
   <div class="legend"><span style="--c:var(--screen)">{{ v.L.screen }}</span><span style="--c:var(--cmd)">{{ v.L.command }}</span>
     <span style="--c:var(--auto)">{{ v.L.auto }}</span><span style="--c:var(--ext)">{{ v.L.external }}</span>
     <span style="--c:var(--rm)">{{ v.L.rm }}</span><span style="--c:var(--ev)">{{ v.L.event }}</span></div>

@@ -23,6 +23,7 @@ NAMESPACE = uuid.UUID("5d1b7c39-6c1e-4f38-9a52-0d3c3e8f0a11")   # UUID v5 namesp
 MAX_BYTES, MAX_SLICES = 10 * 1024 * 1024, 2000
 SLICE_TYPES = {"STATE_CHANGE": "state-change", "STATE_VIEW": "state-view", "AUTOMATION": "automation",
                "TRANSLATION": "translation"}
+LATER_PREFIX = "For later: "    # how a slice for later's reason travels in the element description
 SCHEMA_SLICE_KEYS = {"id", "status", "index", "title", "context", "sliceType", "assignee", "ticketNumber", "commands",
                      "events", "readmodels", "screens", "screenImages", "processors", "tables", "specifications",
                      "storylines", "actors", "aggregates"}
@@ -222,6 +223,11 @@ def export_model(model_path: Path, cfg: dict, base: Path, *, with_chapters: bool
                                                                                           story.get("id")),
                                     "elements": [e for e in (screen, command, *events, readmodel, processor) if e]}
                                    for story in storylines[sid]]}
+        if s.get("later"):         # a slice for later (review 2026-12-02, Q2): Planned, the reason on its main element
+            exported["status"] = "Planned"
+            main = command or readmodel or (events[0] if events else None) or screen
+            if main is not None:
+                main["description"] = f"{LATER_PREFIX}{s['later']}"
         if s.get("_task"):
             exported["ticketNumber"] = str(s["_task"])
         if with_chapters and s.get("chapter"):
@@ -324,6 +330,11 @@ def import_model(doc) -> tuple[dict, list[str]]:
         reqs = list(dict.fromkeys(t for e in all_elements for t in _tag(e, "req:")))
         if reqs:
             ours["req"] = reqs
+        # Planned with our "For later:" reason is a slice for later; a bare Planned is the tool's ordinary state
+        reason = next((e["description"][len(LATER_PREFIX):].strip() for e in all_elements
+                       if isinstance(e.get("description"), str) and e["description"].startswith(LATER_PREFIX)), None)
+        if s.get("status") == "Planned" and reason:
+            ours["later"] = reason
         if isinstance(s.get("ticketNumber"), str) and s["ticketNumber"]:
             ours["task"] = s["ticketNumber"]
         if screen:
