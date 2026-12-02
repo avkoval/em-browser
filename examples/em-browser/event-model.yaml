@@ -301,6 +301,15 @@ slices:
         given: [{type: review/snapshot-read, revision: hash-b}]
         when: {type: review/change-decision, decision: D1, state: ACCEPTED, expected_revision: hash-a}
         then_error: review file changed
+      # Review 2026-12-02 (decision pop-up) Q1 / D5.
+      - name: a proposal accepted from its pop-up is saved and applied like a click on the review screen
+        given:
+          - {type: proposal/submitted, decision: D3, state: TODO}
+          - {type: review/snapshot-read, revision: hash-a}
+        when: {type: review/change-decision, decision: D3, state: ACCEPTED, expected_revision: hash-a, from: popup}
+        then:
+          - {type: review/decision-changed, decision: D3, state: ACCEPTED, revision: hash-b, backup_created: true}
+          - {type: proposal/applied, decision: D3}
 
   # Review 2026-11-30 D12: approval from the review screen.
   - id: approve-review
@@ -426,6 +435,72 @@ slices:
         given: [{type: review/snapshot-read, revision: hash-a}]
         when: {type: review/refresh, path: review.org, observed_revision: hash-b, focused_field: 'comment:D1'}
         then: [{type: review/snapshot-read, revision: hash-b, preserved_field: 'comment:D1'}]
+
+  # Review 2026-12-02 (decision pop-up): a decision that appears in the review file is announced on every open page.
+  - id: announce-new-decision
+    chapter: review
+    type: state-view
+    screen: decision-popup
+    read_model: new-decisions
+    events: [review/snapshot-read, proposal/submitted, voice/model-change-confirmed, proposal/applied,
+             review/decision-changed, question/asked]
+    gt:
+      - name: a new decision pops up on every open page with its title, state and origin
+        given:
+          - {type: review/snapshot-read, revision: hash-a, decisions: [D1, D2]}
+          - {type: proposal/submitted, decision: D3, title: Members cancel reservations, state: TODO, based_on: [N4]}
+        params: {open_pages: ['#lending', '#!review', 'screen:catalogue']}
+        then:
+          popup: {decision: D3, title: Members cancel reservations, state: TODO, origin: 'agent proposal (N4)',
+                  change: 'adds cancel-reservation', link: '#!review/D3'}
+          shown_on: ['#lending', '#!review', 'screen:catalogue']
+      - name: a change heard by voice shows the words it came from and that it was applied
+        given:
+          - {type: voice/model-change-confirmed, decision: D5, state: ACCEPTED, heard: '[12:40] Them'}
+          - {type: proposal/applied, decision: D5}
+        then:
+          popup: {decision: D5, state: ACCEPTED, origin: 'heard [12:40] Them: members cancel their reservations',
+                  applied: true}
+      - name: decisions that existed when the page was opened do not pop up
+        given: [{type: review/snapshot-read, revision: hash-a, decisions: [D1, D2, D3]}]
+        params: {page_opened_with: [D1, D2, D3]}
+        then: {popup: null}
+      - name: several new decisions arrive as one stack, newest first
+        given:
+          - {type: proposal/submitted, decision: D6}
+          - {type: proposal/submitted, decision: D7}
+          - {type: proposal/submitted, decision: D8}
+          - {type: proposal/submitted, decision: D9}
+        then: {popups: [D9, D8, D7], more: 1}
+      - name: a pop-up closes with its button or Escape and does not come back
+        given: [{type: proposal/submitted, decision: D3}]
+        params: {dismissed: D3, then_review_changed: true}
+        then: {popup: null}
+      - name: the static file shows no pop-ups
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {server: false}
+        then: {popup: null}
+      # Review 2026-12-02 (decision pop-up) Q1 / D5.
+      - name: a TODO proposal's pop-up has Accept and Reject next to the link
+        given: [{type: proposal/submitted, decision: D3, state: TODO}]
+        then: {popup: {decision: D3, buttons: [Accept, Reject], link: '#!review/D3'}}
+      - name: a decision made elsewhere updates the pop-up and removes its buttons
+        given:
+          - {type: proposal/submitted, decision: D3, state: TODO}
+          - {type: review/decision-changed, decision: D3, state: ACCEPTED}
+        then: {popup: {decision: D3, state: ACCEPTED, buttons: []}}
+      # Review 2026-12-02 (decision pop-up) Q2 / D6.
+      - name: a pop-up stays until it is closed
+        given: [{type: voice/model-change-confirmed, decision: D5, state: ACCEPTED}]
+        params: {minutes_open: 30}
+        then: {popup: {decision: D5}}
+      # Review 2026-12-02 (decision pop-up) Q3 / D7.
+      - name: a new open question pops up with a link to answer it
+        given:
+          - {type: review/snapshot-read, revision: hash-a, questions: [Q1]}
+          - {type: question/asked, question: Q2, text: 'May staff cancel any reservation?', based_on: [N5]}
+        then: {popup: {question: Q2, text: 'May staff cancel any reservation?', origin: 'agent question (N5)',
+                       link: '#!review/Q2', buttons: []}}
 
   # Meeting assistant (review-2026-11-29-meeting-assistant.org). People talk, the agent proposes model changes as
   # review decisions, the group accepts, rejects or comments. Nobody draws.
@@ -1087,6 +1162,16 @@ slices:
         given: []
         when: {type: server/start, background: true, project_root: /home/u/dev/library}
         then: [{type: server/started, log: /home/u/dev/library/.em-browser/review-8765.log, gitignored: true}]
+      # Review 2026-12-02 (decision pop-up) Q4: the same start command every time.
+      - name: without a review option the newest review file next to the model is opened
+        given: []
+        when: {type: server/start, model: model/event-model.yaml, review: null,
+               review_files: [model/review-2026-11-30-screens.org, model/review-2026-12-02-popup.org]}
+        then: [{type: server/started, review: model/review-2026-12-02-popup.org}]
+      - name: without a review option and without review files the start says what is missing
+        given: []
+        when: {type: server/start, model: model/event-model.yaml, review: null, review_files: []}
+        then_error: 'no review file next to the model; give --review or `review` in em-browser.yaml'
 
   - id: stop-review-server
     chapter: server
@@ -1111,6 +1196,55 @@ slices:
         given: [{type: server/started, mode: background, port: 8765, pid: 41872, process_now: firefox}]
         when: {type: server/stop, port: 8765}
         then_error: conflict
+
+  # Review 2026-12-02 (decision pop-up), second round: switch review files without restarting the reviewer.
+  - id: list-review-files
+    chapter: server
+    type: state-view
+    screen: review-overview
+    read_model: review-files
+    events: [review/snapshot-read, review/file-switched]
+    gt:
+      - name: the review files next to the model are listed newest first with their state
+        given: [{type: review/snapshot-read, review: model/review-2026-12-02-popup.org}]
+        params: {files: [model/review-2026-11-30-screens.org, model/review-2026-12-02-popup.org]}
+        then:
+          files:
+            - {file: review-2026-12-02-popup.org, status: NEEDS REVIEW, current: true}
+            - {file: review-2026-11-30-screens.org, status: 'READY, approved', current: false}
+      - name: a review file that appears while the reviewer runs is offered on every open page
+        given: [{type: review/snapshot-read, review: model/review-2026-12-02-popup.org}]
+        params: {new_file: model/review-2026-12-03-search.org}
+        then: {notice: {file: review-2026-12-03-search.org, action: Open it}, switched: false}
+
+  - id: switch-review-file
+    chapter: server
+    type: state-change
+    screen: review-overview
+    command: review/switch-file
+    events: [review/file-switched]
+    gwt:
+      - name: picking another review file switches the reviewer without a restart
+        given: [{type: review/snapshot-read, review: model/review-2026-12-02-popup.org}]
+        when: {type: review/switch-file, file: model/review-2026-11-30-screens.org}
+        then:
+          - {type: review/file-switched, from: model/review-2026-12-02-popup.org,
+             to: model/review-2026-11-30-screens.org, pages_following: all}
+      - name: a file that is not a review file next to the model is refused
+        given: [{type: review/snapshot-read, review: model/review-2026-12-02-popup.org}]
+        when: {type: review/switch-file, file: ../other/review.org}
+        then_error: not-found
+      - name: switching from another computer is refused
+        given: [{type: review/snapshot-read}]
+        when: {type: review/switch-file, file: model/review-2026-11-30-screens.org, client: 192.0.2.7}
+        then_error: forbidden
+      - name: an agent running for the previous review keeps running for it
+        given:
+          - {type: agent/started, review: model/review-2026-12-02-popup.org}
+        when: {type: review/switch-file, file: model/review-2026-11-30-screens.org}
+        then:
+          - {type: review/file-switched, to: model/review-2026-11-30-screens.org,
+             agent: 'running for review-2026-12-02-popup.org'}
 
   - id: show-server-status
     chapter: server

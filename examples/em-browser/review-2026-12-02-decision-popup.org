@@ -1,0 +1,130 @@
+#+title: em-browser — a new decision pops up on every open page: model review
+#+date: 2026-12-02
+#+TODO: TODO COMMENTED | ACCEPTED REJECTED
+#+TODO: OPEN | DECIDED
+
+Model: [[file:event-model.yaml][event-model.yaml]], chapter =review=: one new slice, =announce-new-decision=.
+
+Decisions now arrive while you look at something else: the meeting agent's proposals, changes heard by voice, imports.
+Today they show up only in the Review panel and on the timeline, so it is easy to miss one. Proposal: when a decision
+appears in the review file, every open page of the reviewer shows a pop-up with it. The server already holds a stream
+to every page (it patches the review and the Meeting panel), so the pop-up is one more patch on that stream, with no
+script of our own.
+
+Review the decisions, check the slice, answer the questions, then approve.
+
+Approved 2026-12-02
+
+* Decisions
+
+** ACCEPTED D1 What the pop-up shows
+The decision's number and title, its state (TODO, or ACCEPTED and applied), where it came from ("agent proposal (N4)",
+"heard [12:40] Them: …", "import"), a one-line summary of the change ("adds cancel-reservation") and a link that opens
+it in the Review panel. In the corner of the page, above everything else, on any page: a chapter, a screen pop-up, the
+Review or Meeting panel.
+
+** ACCEPTED D2 Only decisions that are new since the page was opened
+The page remembers the decisions it was opened with; only one that appears later pops up. Reloading the page does not
+bring back old pop-ups. A decision that changes state (someone accepts D3) does not pop up; the Review panel already
+shows that.
+
+** ACCEPTED D3 Several at once form one stack
+Up to three pop-ups, newest on top, then "+N more" which opens the Review panel. Each one closes with its button or
+Escape and does not come back on that page.
+
+** ACCEPTED D4 Only in the reviewer
+The static file has no server and no stream, so no pop-ups.
+
+* Decisions after the answers
+
+** ACCEPTED D5 Accept and Reject in the pop-up, next to the link
+Follows from Q1. A TODO proposal's pop-up has *Accept* and *Reject*. They save exactly like the review screen's state
+switch (revision check, numbered backup), and an accepted proposal is applied to the model at once, as from the review
+screen. When the decision is made, on this page or anywhere else (another page, Emacs, voice), every open pop-up of
+it shows the new state and loses its buttons; it stays until closed. Applied voice changes and imports that are already
+ACCEPTED have no buttons. A failed save shows its reason in the pop-up.
+
+** ACCEPTED D6 A pop-up stays until it is closed
+Follows from Q2: no timer. The close button or Escape closes it (Escape closes the top one first, before any other
+pop-up of the page).
+
+** ACCEPTED D7 New open questions pop up too
+Follows from Q3. Same rules as decisions: only questions new since the page was opened, in the same stack, with their
+text, where they came from ("agent question (N5)", "heard [09:00] Them") and a link that opens them in the Review panel
+to answer. No answer field in the pop-up: an answer is usually longer than a pop-up should hold.
+
+* Slices to review [0/1]
+
+- [X] =announce-new-decision= — a new decision pops up on every open page; existing ones do not; a stack; closing
+- [X] =change-review-decision= — new scenario: accepting from the pop-up saves and applies like the review screen (D5)
+
+* Scenarios added after the answers
+
+All on =announce-new-decision=: Accept and Reject on a TODO proposal's pop-up, a decision made elsewhere updates it
+(Q1); a pop-up stays until closed (Q2); a new open question pops up (Q3).
+
+* Open questions
+
+** DECIDED Q1 Decide in the pop-up?
+For a TODO proposal, should the pop-up have *Accept* / *Reject* buttons (the same as the review screen's state switch),
+or only the link to open it?
+
+Agent recommendation: only the link at first. Accepting writes the model, so it is better seen with the YAML preview,
+which the Review panel shows and a small pop-up cannot.
+*** Answer
+yes lets have it on the popup and link also
+
+** DECIDED Q2 Does a pop-up close by itself?
+(a) It stays until closed. (b) It closes after 30 s. (c) TODO proposals stay, accepted voice changes close after 30 s
+(they need no action).
+
+Agent recommendation: (c).
+*** Answer
+no, close by Esc or by mouse
+
+** DECIDED Q3 Also new open questions?
+Should a new open question (from the agent or by voice) pop up the same way?
+
+Agent recommendation: yes, with the same rules; a question waits for an answer just as a proposal waits for a decision.
+*** Answer
+yes
+
+** DECIDED Q4 Start without --review? (round 2)
+Should =em-browser review MODEL= (no =--review=) open the newest review file next to the model, so the command you start
+with is always the same?
+
+Agent recommendation: yes; =--review= still picks a specific one.
+*** Answer
+yes lets open the recent
+
+* Round 2: switch review files without a restart
+
+Each feature has its own review file, and today the reviewer serves the one it was started with: a new file means
+stopping and restarting it. Proposal: the reviewer lists the review files next to the model and switches between them
+live. This round is added to this file on purpose, so it reaches you without a restart; when it is approved, new
+features get their own files again, and you open them from the list.
+
+One approval covers both rounds; approve when this round is done too. Its question (Q4) is under Open
+questions above.
+
+** ACCEPTED D8 The Review panel lists the review files next to the model
+Every =*.org= file in the model's folder that has a =* Decisions= heading, newest first (by its date line, else the
+file's time), with its state (NEEDS REVIEW, READY, approved). The current one is marked. A click switches to it.
+
+** ACCEPTED D9 One review for the whole reviewer
+A switch changes the review for every open page (in a meeting everyone looks at the same review); each page reloads its
+Review and Meeting panels. The model stays the same. Only from this computer, like the meeting actions.
+
+** ACCEPTED D10 A new review file is offered, not opened
+When a review file appears while the reviewer runs (an agent just wrote it), every page shows a notice "new review:
+review-2026-12-03-search.org — Open it". It does not switch by itself: someone may be in the middle of a decision.
+
+** ACCEPTED D11 The agent stays with its review
+An agent runner started for one review keeps working on that review after a switch; the Meeting panel says so ("agent:
+running for review-2026-12-02-popup.org"). The voice agent writes to the review it was told; the notice of D10 tells
+you when it starts a new one.
+
+** Slices to review (round 2)
+
+- [X] =list-review-files= — the review files next to the model with their state; a new file is offered
+- [X] =switch-review-file= — switch live for every page; only files next to the model; only from this computer; the agent stays

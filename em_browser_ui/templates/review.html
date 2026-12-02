@@ -15,6 +15,15 @@
 {% set s = review.summary or {} %}
 {% set status = review.status or 'BLOCKED' %}
 <div class="meta">{{ L.review_file }}: {% if review.uri %}<a href="{{ review.uri }}" target="_blank" rel="noopener">{{ review.path }}</a>{% else %}{{ review.path }}{% endif %}</div>
+{% if editable and review.files and review.files|length > 1 %}{#- review 2026-12-02 (decision pop-up) D8 -#}
+<details class="review-files"><summary class="meta">{{ L.review_files }} ({{ review.files|length }})</summary>
+<ul>{% for f in review.files %}
+  <li>{% if f.current %}<b>{{ f.file }}</b> <span class="meta">{{ L.review_current }}</span>
+  {% else %}<form data-on:submit__prevent="@post('/api/review/switch', {contentType: 'form'})">
+    <input type="hidden" name="file" value="{{ f.file }}"><button type="submit" class="link">{{ f.file }}</button></form>{% endif %}
+  <span class="badge {{ f.status|lower|replace(' ', '-') }}">{{ f.status }}{{ ', approved' if f.approved else '' }}</span></li>
+{% endfor %}</ul></details>
+{% endif %}
 <h2>{{ L.review }} <span class="badge {{ status|lower|replace(' ', '-') }}"{{ ' data-variant=destructive' if status == 'BLOCKED' }}>{{ L.ready if status == 'READY' else L.blocked if status == 'BLOCKED' else L.needs_review }}</span></h2>
 <div id="review-save-error" role="alert"></div>
 <div class="tabs review-panel-tabs"><nav role="tablist" aria-orientation="horizontal">
@@ -56,7 +65,8 @@
 
 <div class="review-tab-panel" data-show="$_reviewtab == 'decisions'"><h3>{{ L.decisions }}</h3>
 {% for d in review.decisions %}
-<div class="review-decision {{ d.state|lower }}" id="decision-{{ d.id }}">
+<div class="review-decision {{ d.state|lower }}" id="decision-{{ d.id }}"
+  data-effect="$route == '!review/{{ d.id }}' && setTimeout(() => el.scrollIntoView({block: 'center'}), 50)">
   {% if not editable %}<span class="review-state">{{ d.state }}</span>{% endif %}
   <b>{{ d.id }} {{ d.title|org_inline }}</b>
   {% if d.text %}<div class="review-body org">{{ d.text|org }}</div>{% endif %}
@@ -106,7 +116,8 @@
 
 <div class="review-tab-panel" data-show="$_reviewtab == 'questions'"><h3>{{ L.open_questions }}</h3>
 {% for q in review.open_questions %}
-<div class="review-question">
+<div class="review-question" id="question-{{ q.number }}"
+  data-effect="$route == '!review/{{ q.number }}' && setTimeout(() => el.scrollIntoView({block: 'center'}), 50)">
   <span class="review-state">{{ '✓' if q.decided else '?' }}</span>
   {% if q.layout == 'heading' %}<b>{{ q.number }}. {{ q.title|org_inline }}</b>{% if q.body %}<div class="review-body org">{{ (q.raw or q.body)|org }}</div>{% endif %}
   {% else %}<b>{{ q.number }}.</b> {{ q.text|org_inline }}{% endif %}

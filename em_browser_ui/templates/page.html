@@ -3,6 +3,7 @@
 {%- import 'review.html' as rv -%}
 {%- import 'meeting.html' as mt -%}
 {%- import 'screens.html' as sc -%}
+{%- import 'popups.html' as pu -%}
 <!doctype html>
 <html lang="{{ v.lang }}">
 <head>
@@ -23,15 +24,15 @@
                         "_reviewopen": false, "_meetingopen": false, "_screentab": "", "_consent": (meeting or {}).note_input or false, "_reviewtab": "overview", "_saving": false, "_sha": (review or {}).sha256 or "",
                         "_status": v.statuses, "_dirty": v.text_flags(), "_saved": v.text_flags(),
                         "_modelrev": d.modelRevision, "_reviewrev": (review or {}).sha256 or "",
-                        "_chapters": v.chapter_ids}|js }}'
+                        "_chapters": v.chapter_ids, "_pops": [], "_popclosed": []}|js }}'
       data-computed:chap='(c => $_chapters.includes(c) ? c : $_chapters.length == 1 ? $_chapters[0] : "")($route.split("/")[0])'
       data-computed:target='$chap ? $route.split("/").slice(1).join("/") : ""'
       data-init="$route = decodeURIComponent(location.hash.slice(1));
                  $_zoom = +localStorage.getItem('em-zoom') || 1;
                  $_theme = localStorage.getItem('em-theme') || ''"
       data-on:hashchange__window="$route = decodeURIComponent(location.hash.slice(1)); $_screentab = ''"
-      data-on:keydown__window="evt.key == 'Escape' && ($_searchopen = false, $_reviewopen = false, $_meetingopen = false, location.hash = $chap)"
-      data-effect="$route == '!review' && ($_reviewopen = true, $_meetingopen = false); $route == '!meeting' && ($_meetingopen = true, $_reviewopen = false)">
+      data-on:keydown__window="evt.key == 'Escape' && ($_pops.length ? ($_popclosed = [...$_popclosed, $_pops[0]], $_pops = $_pops.slice(1)) : ($_searchopen = false, $_reviewopen = false, $_meetingopen = false, location.hash = $chap))"
+      data-effect="$route.split('/')[0] == '!review' && ($_reviewopen = true, $_meetingopen = false); $route == '!meeting' && ($_meetingopen = true, $_reviewopen = false); $route.startsWith('!review/D') && ($_reviewtab = 'decisions'); $route.startsWith('!review/Q') && ($_reviewtab = 'questions')">
 {#- Theme and zoom are per-viewer preferences: remembered in this browser, never sent to a server. -#}
 {#- No stored choice: follow the OS. The .dark class switches the shadcn/Basecoat tokens. -#}
 <span hidden data-effect="(t => (document.documentElement.dataset.theme = t, document.documentElement.classList.toggle('dark', t == 'dark')))($_theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'))"></span>
@@ -86,6 +87,7 @@
   </aside>
 </main>
 {{ sc.all(v) }}
-{% if stream_url %}<div hidden data-init="@get('{{ stream_url }}')"></div>{% endif %}
+{% if stream_url %}{{ pu.stack(L) }}
+<div hidden data-init="@get('{{ stream_url }}')"></div>{% endif %}
 </body>
 </html>

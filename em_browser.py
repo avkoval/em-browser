@@ -30,7 +30,7 @@ try:
 except ImportError:
     sys.exit("em-browser needs PyYAML (Arch: pacman -S python-yaml; elsewhere: pip install pyyaml)")
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 COMMANDS_HELP = """commands (each has its own --help, e.g. `em-browser review --help`):
   em-browser MODEL                  write the offline HTML browser (this command; options above)
   em-browser review MODEL --review R   live reviewer: decide, comment, approve; --verbose, --background,
@@ -458,7 +458,8 @@ def page_data(model_data, review, diagram, root=None, meeting_state=None):
             "screenViews": screens.views(model_data, root), "meetingState": meeting_state, "version": __version__}
 
 
-def build(model_path, cfg, base, lang, review_path=None, diagram_path=None, review_editable=False, *, model_data=None):
+def build(model_path, cfg, base, lang, review_path=None, diagram_path=None, review_editable=False, *, model_data=None,
+          review_list=None):
     if model_data is None:
         model_data = build_model_data(model_path, cfg, base, lang)
     configured_review = review_path if review_path is not None else cfg.get("review")
@@ -467,6 +468,8 @@ def build(model_path, cfg, base, lang, review_path=None, diagram_path=None, revi
     review_file = confine(resolve_path(configured_review, base), root) if configured_review else None
     model_data = preview_proposals(model_path, cfg, base, lang, model_data, review_file)
     review = load_review(review_file, model_data["slices"]) if review_file else None
+    if review is not None and review_list is not None:
+        review["files"] = review_list      # the reviewer's list of review files (review 2026-12-02, D8)
     diagram = diagram_info(confine(resolve_path(configured_diagram, base), root)) if configured_diagram else None
     editable = review_editable and bool(review and review.get("exists"))
     meeting_view = meeting_state = None
@@ -479,6 +482,7 @@ def build(model_path, cfg, base, lang, review_path=None, diagram_path=None, revi
         if root:
             import agent_runner
             meeting_view["agent"] = agent_runner.view(root, review_file)
+            meeting_view["agent"]["elsewhere"] = agent_runner.running_elsewhere(root, review_file)
         import voice
         meeting_view["voice"] = voice.panel(root, review_file, lang)
     data = page_data(model_data, review, diagram, root, meeting_state)
@@ -491,7 +495,7 @@ def serve_review(argv):
     import server_control
     ap = argparse.ArgumentParser(prog="em-browser review", description="serve an interactive local Org review")
     ap.add_argument("model", nargs="?", help="path to event-model.yaml (not needed for --stop / --status)")
-    ap.add_argument("--review", help="Org review file to edit (or `review` in em-browser.yaml)")
+    ap.add_argument("--review", help="Org review file to edit (default: `review` in em-browser.yaml, else the newest review file next to the model)")
     ap.add_argument("--diagram", help="diagram source or SVG path to show with the review")
     ap.add_argument("-c", "--config", help="config file (default: em-browser.yaml next to the model, if present)")
     ap.add_argument("--root", help=ROOT_HELP)
@@ -521,8 +525,11 @@ def serve_review(argv):
         lang = a.lang or cfg.get("lang") or "en"
         # CLI paths are relative to the current directory; em-browser.yaml paths to the model's directory.
         review_path = cli_or_config_path(a.review, cfg.get("review"), base)
-        if review_path is None:
-            sys.exit("review server needs --review or `review` in em-browser.yaml")
+        if review_path is None:     # the newest review file next to the model (review 2026-12-02, Q4)
+            newest = review_files(model_path.parent)
+            if not newest:
+                sys.exit("no review file next to the model; give --review or `review` in em-browser.yaml")
+            review_path = newest[0]["path"]
         review_path = confine(review_path, cfg["_root"])
         diagram_path = cli_or_config_path(a.diagram, cfg.get("diagram"), base)
         diagram_path = confine(diagram_path, cfg["_root"]) if diagram_path else None
@@ -579,6 +586,26 @@ def serve_review(argv):
     finally:
         clean_up()
     return 0
+
+
+REVIEW_DATE = re.compile(r"^#\+date:\s*(\d{4}-\d{2}-\d{2})", re.MULTILINE)
+
+
+def review_files(folder) -> list[dict]:
+    """The review files in a folder: Org files with a ``* Decisions`` heading, newest first (their ``#+date:``, then
+    the file time). Review 2026-12-02 (decision pop-up), round 2."""
+    found = []
+    for path in sorted(pathlib.Path(folder).glob("*.org")):
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        if not re.search(r"^\* Decisions\s*$", text, re.MULTILINE):
+            continue
+        date = REVIEW_DATE.search(text)
+        found.append({"path": path.resolve(), "file": path.name, "date": date.group(1) if date else "",
+                      "mtime": path.stat().st_mtime})
+    return sorted(found, key=lambda f: (f["date"], f["mtime"]), reverse=True)
 
 
 def not_ready(review: dict) -> str | None:

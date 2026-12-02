@@ -74,6 +74,17 @@ Escape or a click outside closes it.
 When the gate shows READY, the **Approve** button on the review overview writes `Approved 2026-11-30` into the review
 file. **Withdraw approval** takes it back.
 
+### New decisions pop up; several review files
+
+While the reviewer runs, a decision or an open question that appears in the review file (the meeting agent, a voice
+change, an import, an edit in Emacs) pops up in the corner of every open page: its title, state, where it came from and
+what it changes. A proposal's pop-up has **Accept** and **Reject**, which save like the review screen's buttons; **Open**
+shows it in the Review panel. Up to three are shown, newest on top; the close button or Escape closes the top one.
+
+The Review panel lists the review files next to the model with their state; a click switches every open page to that
+file, without a restart. When a new review file appears (an agent just wrote one), each page offers it: *Open it*.
+`em-browser review MODEL` without `--review` opens the newest one.
+
 ### Starting and stopping
 
 `em-browser review … --background` runs the reviewer without holding the terminal; it prints the address and its log

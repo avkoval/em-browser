@@ -85,4 +85,4 @@ transcript:
 - Stop listening when the user says so ("stop listening", "досить слухати"): `voice-to-clip meeting stop` (listen
   mode) and `em-browser heard … --status stopped`.
 
-<!-- installed by em-browser 0.4.0; sha256 a6122d30edf7d29c5d10ce48f1c9be5f317d862a990274c9d89f9d671b0755e9 -->
+<!-- installed by em-browser 0.5.0; sha256 a6122d30edf7d29c5d10ce48f1c9be5f317d862a990274c9d89f9d671b0755e9 -->

@@ -260,13 +260,13 @@ class InstallAgentSkill(unittest.TestCase):
         self.targets = voice.skill_targets(self.root, None)
 
     def test_the_skill_is_installed_for_claude_code_and_codex_in_the_project(self):
-        events = voice.install_skill(self.targets, version="0.4.0")
+        events = voice.install_skill(self.targets, version=em_browser.__version__)
         self.assertEqual(events[0]["paths"], [str(self.root / ".claude/skills/em-browser-voice/SKILL.md"),
                                               str(self.root / ".agents/skills/em-browser-voice/SKILL.md")])
         for target in self.targets:
             text = target.read_text(encoding="utf-8")
             self.assertTrue(text.startswith("---\nname: em-browser-voice\n"))
-            self.assertIn("<!-- installed by em-browser 0.4.0; sha256 ", text)
+            self.assertIn(f"<!-- installed by em-browser {em_browser.__version__}; sha256 ", text)
         out = io.StringIO()
         with redirect_stdout(out):
             self.assertEqual(voice.skill_cli(["skill", str(self.root / "model" / "event-model.yaml"), "--install"]), 0)

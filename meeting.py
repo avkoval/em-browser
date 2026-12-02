@@ -207,7 +207,8 @@ def _ids(values, prefix: str) -> list[str]:
 def parse(text: str) -> dict:
     """The meeting state the Org file records: consent lines, notes, decisions, proposals and questions."""
     lines = text.split("\n")
-    state = {"consent": [], "notes": {}, "decisions": {}, "proposals": {}, "questions": {}}
+    state = {"consent": [], "notes": {}, "decisions": {}, "proposals": {}, "questions": {}, "titles": {},
+             "heard": {}}
     for line in lines:
         match = CONSENT.match(line)
         if match:
@@ -219,6 +220,10 @@ def parse(text: str) -> dict:
             state["notes"][match.group(1)] = _note(lines, index, match)
         elif match := DECISION.match(line):
             state["decisions"][match.group(4)] = match.group(2)
+            state["titles"][match.group(4)] = match.group(5)
+            heard = _keywords(lines[index + 1:_subtree(lines, index)]).get("heard")
+            if heard:
+                state["heard"][match.group(4)] = heard[0]
             proposal = _proposal(lines, index, match)
             if proposal:
                 state["proposals"][match.group(4)] = proposal
@@ -294,7 +299,7 @@ def _question(lines, index, match) -> dict:
             answer.append(line.strip())
     return {"id": match.group(4), "state": match.group(2), "title": match.group(5),
             "notes": _ids(keys.get("notes", []), "N"), "ack": (keys.get("ack") or [None])[0],
-            "answer": " ".join(answer)}
+            "answer": " ".join(answer), "heard": (keys.get("heard") or [None])[0]}
 
 
 # --- read models --------------------------------------------------------------------------------------------------
@@ -460,6 +465,39 @@ def inbox(state: dict, model: str | None = None) -> dict:
     return {"header": INBOX_HEADER, "new_notes": new_notes, "commented_proposals": commented,
             "failed_proposals": failed, "answered_questions": answered}
 
+
+
+def change_words(summary: dict) -> str:
+    """A proposal's change in one line: ``adds cancel-reservation; changes borrow-copy``."""
+    words = {"add_slices": "adds", "replace_slices": "changes", "remove_slices": "removes", "glossary": "glossary",
+             "chapters": "chapters", "screens": "screens"}
+    return "; ".join(f"{words[k]} {', '.join(v)}" for k, v in summary.items() if v)
+
+
+def announcements(state: dict) -> dict[str, dict]:
+    """announce-new-decision: every decision and open question as a pop-up would show it, by id (review 2026-12-02,
+    decision pop-up). The stream compares them with what a page has seen."""
+    items = {}
+    for did, decision_state in state["decisions"].items():
+        p = state["proposals"].get(did)
+        heard = state["heard"].get(did)
+        origin = (("heard", heard) if heard else ("notes", " ".join(p["notes"])) if p and p["notes"]
+                  else ("import", "") if p else ("file", ""))
+        change = ""
+        if p:
+            try:
+                change = change_words(change_summary(parse_change(p["change"])))
+            except MeetingError:
+                change = ""
+        items[did] = {"kind": "decision", "id": did, "title": state["titles"].get(did, ""), "state": decision_state,
+                      "origin": origin, "change": change, "applied": bool(p and p["applied"]),
+                      "buttons": decision_state in ("TODO", "COMMENTED")}
+    for qid, q in state["questions"].items():
+        origin = (("heard", q["heard"]) if q.get("heard") else ("question-notes", " ".join(q["notes"])) if q["notes"]
+                  else ("file", ""))
+        items[qid] = {"kind": "question", "id": qid, "title": q["title"], "state": q["state"], "origin": origin,
+                      "change": "", "applied": False, "buttons": False}
+    return items
 
 def inbox_empty(box: dict) -> bool:
     return not any(box[key] for key in ("new_notes", "commented_proposals", "failed_proposals", "answered_questions"))

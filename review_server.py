@@ -28,6 +28,7 @@ import voice
 import meeting
 from em_browser import (
     build,
+    review_files,
     card_places,
     build_model_data,
     diagram_info,
@@ -39,6 +40,7 @@ from em_browser import (
 )
 from em_browser_ui import (
     card_key,
+    render_popup,
     render_card_form,
     render_card_notes,
     render_detail,
@@ -111,12 +113,35 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
         """The current model (with open meeting proposals drawn in) and review, read from disk, as the page renders."""
         model_data = preview_proposals(model_path, cfg, base, lang, current_model(), review_path)
         review = load_review(review_path, model_data["slices"])
+        review["files"] = review_list()
         return page_data(model_data, review, diagram, cfg.get("_root"), files.state()), review
+
+    def switch_to(path: Path) -> None:
+        """Serve another review file from now on, for every page (review 2026-12-02, decision pop-up, D9)."""
+        nonlocal review_path, editor, files, agent_status, voice_status
+        review_path = path
+        editor = ReviewEditor(review_path)
+        files = meeting.MeetingFiles(review_path, model_path, root)
+        agent_status = agent_runner.files_of(root, review_path)["status"] if root else None
+        voice_status = voice.status_file(root, review_path) if root else None
+        watch_names.update(p.name for p in (review_path, agent_status, voice_status) if p is not None)
+
+    def review_list():
+        """The review files next to the model with their state, the current one marked (D8)."""
+        slices = current_model()["slices"]
+        listed = []
+        for f in review_files(model_path.parent):
+            state = load_review(f["path"], slices)
+            listed.append({"file": f["file"], "date": f["date"], "current": f["path"] == review_path.resolve(),
+                           "status": state["status"], "approved": state["approved"]})
+        return listed
 
     def meeting_view(data=None):
         places = card_places(data or preview_proposals(model_path, cfg, base, lang, current_model(), review_path))
         view = meeting.discussion(files.state(), datetime.date.today(), places)
         view["agent"] = agent_runner.view(root, review_path) if root else None
+        if view["agent"] is not None:
+            view["agent"]["elsewhere"] = agent_runner.running_elsewhere(root, review_path)
         view["voice"] = voice.panel(root, review_path, lang)
         return view
 
@@ -162,7 +187,8 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
         return events
 
     async def index(request: Request):
-        page, _, _ = build(model_path, cfg, base, lang, review_path, diagram_path, True, model_data=current_model())
+        page, _, _ = build(model_path, cfg, base, lang, review_path, diagram_path, True, model_data=current_model(),
+                           review_list=review_list())
         return HTMLResponse(page)
 
     async def detail(request: Request):
@@ -178,6 +204,7 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
     async def review_api(request: Request):
         if request.method == "GET":
             return JSONResponse(load_review(review_path, current_model()["slices"]))
+        payload = {}
         try:
             payload = await _request_payload(request)
             if payload.get("approve"):
@@ -195,7 +222,12 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
             # Re-render so the controls show the file's real state again, then say why the save failed.
             error = (f'<div id="review-save-error" class="alert" data-variant="destructive" role="alert">'
                      f'<section>{escape(str(exc))}</section></div>')
-            return DatastarResponse([*review_events(data, review), SSE.patch_elements(error)])
+            # a decision made from its pop-up shows the reason there too (decision pop-up D5)
+            popup_errors = [SSE.patch_elements(f'<div id="popup-error-{escape(d.get("id", ""))}" class="alert" '
+                                               f'data-variant="destructive" role="alert"><section>{escape(str(exc))}'
+                                               f'</section></div>') for d in payload.get("decisions") or []
+                            if isinstance(d, dict)] if isinstance(payload, dict) else []
+            return DatastarResponse([*review_events(data, review), SSE.patch_elements(error), *popup_errors])
         if not _is_datastar(request):
             return JSONResponse({"ok": True, **result})
         data, review = snapshot()
@@ -253,6 +285,35 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
                                              selector="#meeting-note-form", mode="replace"))
         return DatastarResponse(events)
 
+    async def switch_api(request: Request):
+        """switch-review-file: serve another review file next to the model, for every page (D8, D9)."""
+        form = await request.form()
+        try:
+            if (request.client.host if request.client else "") not in app.state.local_hosts:
+                raise meeting.MeetingError("forbidden", "the review is switched only on the computer running the server")
+            name = str(form.get("file") or "")
+            target = next((f["path"] for f in review_files(model_path.parent) if f["file"] == name), None)
+            if target is None:
+                raise meeting.MeetingError("not-found", f"no review file {name} next to the model")
+            if target != review_path.resolve():
+                logger.info("review: switched from %s to %s", review_path.name, target.name)
+                switch_to(target)
+                process()
+        except meeting.MeetingError as exc:
+            if not _is_datastar(request):
+                return JSONResponse({"ok": False, "error": exc.category, "message": str(exc)}, status_code=409)
+            error = (f'<div id="review-save-error" class="alert" data-variant="destructive" role="alert">'
+                     f'<section>{escape(str(exc))}</section></div>')
+            return DatastarResponse(SSE.patch_elements(error))
+        if not _is_datastar(request):
+            return JSONResponse({"ok": True, "review": str(review_path)})
+        data, review = snapshot()
+        return DatastarResponse([*model_events(data, review), *review_events(data, review)])
+
+    def popup_state():
+        """What the pop-ups compare: the current review's decisions and questions, and the review files."""
+        return meeting.announcements(files.state()), {f["file"] for f in review_files(model_path.parent)}
+
     async def review_stream(request: Request):
         """Publish model YAML and Org review changes over one live connection."""
 
@@ -267,6 +328,10 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
                 last_proposals = proposals_signature()
                 last_cards = card_signature()
                 last_agent = panel_signature()
+                last_path = review_path
+                # pop-ups (decision pop-up review): only what appears after this page opened (D2, D7, D10)
+                seen, known_files = popup_state()
+                popped: set[str] = set()     # the pop-ups this page has, so an update morphs only those
                 async for changes in awatch(
                     *watch_paths,
                     # macOS can report /var and /private/var as different spellings of the same path.
@@ -287,6 +352,15 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
                         process()   # notes typed in Emacs, proposals accepted in Emacs
                     data, review = snapshot()
                     revision, current_hash = data["modelRevision"], _review_hash(review_path)
+                    items, names = popup_state()
+                    switched = review_path != last_path
+                    if switched:
+                        last_path = review_path
+                        last_revision = None         # redraw the model fragments: statuses come from the review
+                    patches, seen, popped, known_files = popup_events(seen, popped, known_files, items, names,
+                                                                      switched=switched, lang=lang)
+                    for event in patches:
+                        yield event
                     proposals = proposals_signature()
                     cards = card_signature()
                     agent_now = panel_signature()
@@ -312,6 +386,7 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
         Route("/api/review", review_api, methods=["GET", "POST"]),
         Route("/api/review/stream", review_stream, methods=["GET"]),
         Route("/api/meeting/{action}", meeting_api, methods=["POST"]),
+        Route("/api/review/switch", switch_api, methods=["POST"]),
     ]
     app = Starlette(debug=False, routes=routes)
     app.state.review_watchers = review_watchers
@@ -319,6 +394,30 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
     app.state.watch_names = watch_names
     app.state.shutting_down = False
     return app
+
+
+
+def popup_events(seen: dict, popped: set, known_files: set, items: dict, names: set, *, switched: bool,
+                 lang: str) -> tuple[list, dict, set, set]:
+    """announce-new-decision for one page: pop-ups for decisions and questions new since the page opened, updates of
+    the ones it shows, and new review files (review 2026-12-02, decision pop-up). Returns the patches and the new
+    page state (seen items, shown pop-ups, known review files)."""
+    patches = []
+    if switched:        # the new review's items are not new; the old review's pop-ups go (their numbers are reused)
+        patches += [SSE.patch_elements('<div id="popups" class="popups" aria-live="polite"></div>', mode="replace"),
+                    SSE.patch_signals({"_pops": [], "_popclosed": []})]
+        return patches, items, set(), names
+    popped = set(popped)
+    for key, item in items.items():
+        if key not in seen:
+            popped.add(key)
+            patches.append(SSE.patch_elements(render_popup(item, lang=lang), selector="#popups", mode="prepend"))
+        elif key in popped and seen[key] != item:     # decided elsewhere: shown with its new state, no buttons (D5)
+            patches.append(SSE.patch_elements(render_popup(item, lang=lang)))
+    for name in sorted(names - known_files):          # a new review file is offered, not opened (D10)
+        patches.append(SSE.patch_elements(render_popup({"kind": "review-file", "id": "", "title": name}, lang=lang),
+                                          selector="#popups", mode="prepend"))
+    return patches, items, popped, set(names)
 
 
 async def _request_payload(request: Request) -> dict:

@@ -290,6 +290,18 @@ def running(root: Path, review: Path) -> dict | None:
     return None
 
 
+def running_elsewhere(root: Path, review: Path) -> list[str]:
+    """The review files other agents still work on, after the reviewer switched to ``review`` (review 2026-12-02,
+    decision pop-up, D11): ``review-2026-12-02-popup.org``."""
+    folder = server_control.state_dir(root)
+    names = []
+    for pid_file in sorted(folder.glob("agent-*.pid")):
+        stem = pid_file.name[len("agent-"):-len(".pid")]
+        if stem != review.stem and running(root, review.with_name(f"{stem}.org")):
+            names.append(f"{stem}.org")
+    return names
+
+
 def start(model: Path, review: Path, cfg: dict, root: Path, *, today: datetime.date | None = None) -> dict:
     """start-agent: checks (D7, D8/Q4), then a detached ``em-browser agent … --run`` that logs to agent.log."""
     conf = settings(cfg)

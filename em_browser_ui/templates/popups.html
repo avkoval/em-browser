@@ -1,0 +1,47 @@
+{#- Pop-ups for what appears while a page is open (review 2026-12-02, decision pop-up): new decisions, new open
+    questions, new review files. The server prepends one into #popups; $_pops lists the open ones, newest first;
+    a closed one goes to $_popclosed and never comes back on this page. -#}
+{% macro popup(L, p) %}
+{%- set key = p.key -%}
+<div id="popup-{{ key }}" class="popup popup-{{ p.kind }}"
+  data-init="$_pops.includes('{{ key }}') || $_popclosed.includes('{{ key }}') || ($_pops = ['{{ key }}', ...$_pops])"
+  data-show="$_pops.slice(0, 3).includes('{{ key }}')">
+  <div class="popup-head">
+    <span class="meta">{{ L.popup_new_review if p.kind == 'review-file' else L.popup_new_question if p.kind == 'question' else L.popup_new_decision }}</span>
+    <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" title="{{ L.popup_close }} (Esc)"
+      data-on:click="$_pops = $_pops.filter(x => x != '{{ key }}'); $_popclosed = [...$_popclosed, '{{ key }}']">×</button>
+  </div>
+  {% if p.kind == 'review-file' %}
+  <b>{{ p.title }}</b>
+  <form class="popup-actions" data-on:submit__prevent="@post('/api/review/switch', {contentType: 'form'}); $_pops = $_pops.filter(x => x != '{{ key }}'); $_popclosed = [...$_popclosed, '{{ key }}']">
+    <input type="hidden" name="file" value="{{ p.title }}">
+    <button type="submit" class="btn" data-size="xs">{{ L.popup_open_it }}</button>
+  </form>
+  {% else %}
+  <b>{{ p.id }} {{ p.title|org_inline }}</b>
+  <div class="popup-meta"><span class="badge {{ p.state|lower }}">{{ p.state }}</span>
+    {%- if p.applied %} · {{ L.popup_applied }}{% endif %}</div>
+  <div class="meta">{{ p.origin_text }}</div>
+  {% if p.change %}<div class="popup-change"><code>{{ p.change }}</code></div>{% endif %}
+  <div class="popup-actions">
+    {% if p.buttons %}
+    {% for state, label, variant in [('ACCEPTED', L.popup_accept, 'primary'), ('REJECTED', L.popup_reject, 'outline')] %}
+    <form data-indicator:_saving><input type="hidden" name="expected_sha256" data-attr:value="$_sha">
+      <input type="hidden" name="decision:{{ p.id }}" value="{{ state }}">
+      <button type="button" class="btn" data-variant="{{ variant }}" data-size="xs"
+        data-on:click="@post('/api/review', {contentType: 'form'})">{{ label }}</button>
+    </form>
+    {% endfor %}
+    {% endif %}
+    <a class="btn" data-variant="outline" data-size="xs" href="#!review/{{ p.id }}">{{ L.popup_open }}</a>
+  </div>
+  <div id="popup-error-{{ key }}" role="alert"></div>
+  {% endif %}
+</div>
+{% endmacro %}
+
+{% macro stack(L) %}
+<div id="popups" class="popups" aria-live="polite"></div>
+<a class="popups-more btn" data-variant="outline" data-size="xs" href="#!review" data-show="$_pops.length > 3"
+  data-text="'+' + ($_pops.length - 3) + ' {{ L.popup_more }}'"></a>
+{% endmacro %}

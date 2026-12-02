@@ -481,6 +481,24 @@ def render_meeting_body(meeting: dict, *, lang: str) -> str:
     return f'<div id="meeting-panel-body">{env.get_template("meeting.html").module.body(L, meeting)}</div>'
 
 
+def popup_key(item: dict) -> str:
+    """An HTML id part and signal value for a pop-up: ``D3``, ``Q2``, ``file-review-2026-12-03-search``."""
+    if item["kind"] == "review-file":
+        return "file-" + re.sub(r"[^A-Za-z0-9_-]", "-", item["title"].removesuffix(".org"))
+    return item["id"]
+
+
+def render_popup(item: dict, *, lang: str) -> str:
+    """One pop-up (review 2026-12-02, decision pop-up): prepended into #popups, or morphed when its decision changes."""
+    L = LABELS.get(lang, LABELS["en"])
+    kind, ref = item.get("origin") or ("file", "")
+    origin = {"heard": L["popup_heard"], "notes": L["popup_from_notes"],
+              "question-notes": L["popup_from_question_notes"], "import": L["popup_import"],
+              "file": L["popup_file"]}.get(kind, "").format(ref=ref)
+    view = {**item, "key": popup_key(item), "origin_text": origin}
+    return str(env.get_template("popups.html").module.popup(L, view))
+
+
 def render_note_form(meeting: dict, *, lang: str) -> str:
     """A fresh note form, empty and focused after a note was added, enabled once consent is recorded.
 

@@ -22,6 +22,7 @@
 {% if m.agent %}
 <form class="meeting-agent" data-on:submit__prevent="@post('/api/meeting/agent', {contentType: 'form'})">
   <span class="meta">{{ L.agent }}: <b class="agent-{{ m.agent.state|replace(' ', '-') }}">{{ m.agent.text }}</b></span>
+  {% if m.agent.elsewhere %}<span class="meta">({{ L.agent_elsewhere.format(files=m.agent.elsewhere|join(', ')) }})</span>{% endif %}
   {% if 'stop' in m.agent.buttons %}<input type="hidden" name="do" value="stop">
   <button type="submit" class="btn" data-variant="outline" data-size="xs">{{ L.agent_stop }}</button>
   {% else %}<input type="hidden" name="do" value="start">
