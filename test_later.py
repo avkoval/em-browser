@@ -130,3 +130,96 @@ class ImportEventmodelersJson(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+try:
+    from starlette.testclient import TestClient
+
+    import review_server
+except ImportError:      # the [server] extra is not installed
+    TestClient = review_server = None
+
+
+@unittest.skipIf(review_server is None, "needs the [server] extra")
+class SetSliceLater(unittest.TestCase):
+    """Round 2: For later… / Back to now on a card, through the reviewer."""
+
+    def setUp(self):
+        self.directory, self.model = project(MODEL, review=REVIEW)
+        self.addCleanup(self.directory.cleanup)
+        self.review = self.model.parent / "review.org"
+        cfg, base = em_browser.load_config(self.model, None)
+        self.app = review_server.create_app(self.model, cfg, base, "en", self.review)
+        self.app.state.local_hosts.add("testclient")
+        self.client = TestClient(self.app)
+
+    def revision(self):
+        import hashlib
+        return hashlib.sha256(self.model.read_bytes()).hexdigest()
+
+    def post(self, later="after the pilot", do="save", revision=None):
+        return self.client.post(f"/api/model/later?do={do}", headers={"Datastar-Request": "true"},
+                                data={"slice": "borrow-copy", "later": later,
+                                      "expected_model_revision": revision or self.revision()})
+
+    def test_marking_a_slice_for_later_writes_an_accepted_decision_and_applies_it_to_the_model(self):
+        self.assertEqual(self.post().status_code, 200)
+        review = self.review.read_text(encoding="utf-8")
+        self.assertIn("** ACCEPTED D2 borrow-copy for later: after the pilot", review)
+        self.assertIn("#+applied: ", review)
+        self.assertIn("#+source: browser", review)
+        import meeting as m
+        self.assertEqual(m.announcements(m.parse(review))["D2"]["origin"], ("browser", ""))
+        self.assertIn("    type: state-change\n    later: after the pilot\n", self.model.read_text(encoding="utf-8"))
+        self.assertTrue(list(self.model.parent.glob("event-model.yaml.~*~")))      # a numbered backup
+
+    def test_bringing_a_slice_back_removes_its_later_mark_the_same_way(self):
+        self.post()
+        self.post(do="now", later="")
+        self.assertIn("** ACCEPTED D3 borrow-copy back to now", self.review.read_text(encoding="utf-8"))
+        text = self.model.read_text(encoding="utf-8")
+        self.assertNotIn("later:", text[text.index("- id: borrow-copy"):text.index("- id: return-copy")])
+
+    def test_marking_for_later_needs_a_reason(self):
+        response = self.post(later="  ")
+        self.assertIn("later needs a reason (why and until when)", response.text)
+        self.assertIn('id="later-error-borrow-copy"', response.text)
+        self.assertNotIn("later:", self.model.read_text(encoding="utf-8"))
+
+    def test_the_change_can_go_to_the_group_as_a_proposal_instead(self):
+        before = self.model.read_text(encoding="utf-8")
+        self.post(do="group")
+        self.assertIn("** TODO D2 borrow-copy for later: after the pilot", self.review.read_text(encoding="utf-8"))
+        self.assertEqual(self.model.read_text(encoding="utf-8"), before)
+
+    def test_a_model_changed_since_the_panel_was_rendered_is_refused(self):
+        response = self.post(revision="0" * 64)
+        self.assertIn("conflict: the model changed; look at the slice again", response.text)
+        self.assertNotIn("later:", self.model.read_text(encoding="utf-8"))
+
+    def test_the_later_mark_is_set_only_from_this_computer(self):
+        self.app.state.local_hosts.discard("testclient")
+        response = self.post()
+        self.assertIn("forbidden", response.text)
+        self.assertNotIn("later:", self.model.read_text(encoding="utf-8"))
+
+    def test_the_later_control_is_in_the_panel_of_every_card_of_the_slice_and_in_the_screen_pop_up_per_slice(self):
+        cfg, base = em_browser.load_config(self.model, None)
+        data = em_browser.build_model_data(self.model, cfg, base, "en")
+        from em_browser_ui import render_detail
+        node = lambda kind, label: next(n["id"] for c in data["chapters"] for n in c["nodes"]
+                                        if n["kind"] == kind and n["label"] == label and not n["ghost"])
+        for target in (node("state-change", "loan/start"), node("event", "loan/started"), "s:borrow-copy"):
+            html = render_detail(data, None, target, lang="en", editable=True)
+            self.assertIn('id="later-borrow-copy"', html, target)
+            self.assertIn("For later…</summary>", html)
+        page = self.client.get("/").text
+        popup = page[page.index('id="screen-catalogue"'):]
+        popup = popup[:popup.find('id="screen-', 10) if popup.find('id="screen-', 10) > 0 else None]
+        self.assertIn('class="screen-later"', popup)
+        self.assertIn('id="later-borrow-copy"', popup)
+
+    def test_the_static_file_has_no_later_button(self):
+        html = page(self.model)
+        self.assertNotIn("For later…", html)
+        self.assertNotIn("/api/model/later", html)

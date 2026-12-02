@@ -252,3 +252,9 @@ svg text { fill: var(--foreground); pointer-events: none; }
 .card.later rect { stroke-dasharray: 2 3; }
 .colnote.later-note { font-style: italic; }
 .alert.later-note { border-style: dashed; }
+.later-control { display: grid; gap: 4px; margin: 6px 0; }
+.later-control details > summary { display: inline-flex; list-style: none; cursor: pointer; }
+.later-form { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
+.later-form .input { flex: 1 1 200px; }
+.screen-later { margin-top: 8px; display: grid; gap: 4px; }
+.screen-later-slice { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }

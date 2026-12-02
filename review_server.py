@@ -345,6 +345,30 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
         data, review = snapshot()
         return DatastarResponse([*model_events(data, review), *review_events(data, review)])
 
+    async def later_api(request: Request):
+        """set-slice-later: For later… / Back to now on a card (slices for later, round 2: D6-D8)."""
+        form = await request.form()
+        sid = str(form.get("slice") or "")
+        try:
+            if (request.client.host if request.client else "") not in app.state.local_hosts:
+                raise meeting.MeetingError("forbidden", "the model is changed only on the computer running the server")
+            if str(form.get("expected_model_revision") or "") != current_model()["modelRevision"]:
+                raise meeting.MeetingError("conflict", "the model changed; look at the slice again")
+            do = request.query_params.get("do", "save")
+            later = None if do == "now" else str(form.get("later") or "")
+            files.update(lambda review, model: meeting.set_later(review, model, sid, later, to_group=do == "group",
+                                                                 today=datetime.date.today()))
+        except meeting.MeetingError as exc:
+            if not _is_datastar(request):
+                return JSONResponse({"ok": False, "error": exc.category, "message": str(exc)}, status_code=409)
+            error = (f'<div id="later-error-{escape(sid)}" class="alert" data-variant="destructive" role="alert">'
+                     f'<section>{escape(str(exc))}</section></div>')
+            return DatastarResponse(SSE.patch_elements(error))
+        if not _is_datastar(request):
+            return JSONResponse({"ok": True})
+        data, review = snapshot()
+        return DatastarResponse([*model_events(data, review), *review_events(data, review)])
+
     def popup_state():
         """What the pop-ups compare: the current review's decisions and questions, and the review files."""
         return meeting.announcements(files.state()), {f["file"] for f in review_files(model_path.parent)}
@@ -422,6 +446,7 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
         Route("/api/review/stream", review_stream, methods=["GET"]),
         Route("/api/meeting/{action}", meeting_api, methods=["POST"]),
         Route("/api/review/switch", switch_api, methods=["POST"]),
+        Route("/api/model/later", later_api, methods=["POST"]),
     ]
     app = Starlette(debug=False, routes=routes)
     app.state.review_watchers = review_watchers

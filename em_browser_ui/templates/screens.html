@@ -1,3 +1,4 @@
+{%- import 'later.html' as lt -%}
 {#- Screen pop-ups (review 2026-11-30 D7): one per screen, shown when the route's target is screen:<name>. -#}
 {#- Pre-rendered in the static file and in the server page alike, so they work offline; patched after model changes. -#}
 {% macro form(L, f) %}
@@ -68,6 +69,11 @@
       {% if s.shows %}<h3>{{ L.screen_shows }}</h3>
         {% for x in s.shows %}<div><code>{{ x.read_model }}</code> <a href="{{ v.slice_href(x.slice) }}">{{ x.slice }}</a></div>{% endfor %}{% endif %}
     </div>
+    {% if v.editable %}{#- a screen is shared: the later control for each slice that uses it -#}
+    <div class="screen-later">{% for sid in (s.sends + s.shows)|map(attribute='slice')|unique %}
+      <div class="screen-later-slice"><a href="{{ v.slice_href(sid) }}">{{ sid }}</a>{{ lt.control(v, sid) }}</div>
+    {% endfor %}</div>
+    {% endif %}
     <div class="actions"><button type="button" class="btn" data-variant="outline" data-size="sm"
       data-on:click="location.hash = $chap">{{ L.close }}</button></div>
   </div>

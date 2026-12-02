@@ -1,0 +1,25 @@
+{#- For later… / Back to now on a card (review 2026-12-02, slices for later, round 2: D6-D8). Only in the reviewer.
+    The form is never morphed (data-ignore-morph), so a reason being typed survives a refresh; the state above it is. -#}
+{% macro control(v, sid, reason=True) %}
+{% if v.editable and sid in v.slices %}{% set s = v.slices[sid] %}
+<div class="later-control" id="later-{{ sid }}">
+  {% if s._later and reason %}<div class="meta">{{ v.L.for_later }}: {{ s._later }}</div>{% endif %}
+  <details><summary class="btn" data-variant="outline" data-size="xs">
+    {{- v.L.later_change if s._later else v.L.later_set }}</summary>
+  <form class="later-form" data-ignore-morph data-on:submit__prevent="@post('/api/model/later', {contentType: 'form'})">
+    <input type="hidden" name="slice" value="{{ sid }}">
+    <input type="hidden" name="expected_model_revision" data-attr:value="$_modelrev">
+    <input class="input" name="later" value="{{ s._later or '' }}" placeholder="{{ v.L.later_reason }}" autocomplete="off">
+    <button type="submit" class="btn" data-size="xs">{{ v.L.later_save }}</button>
+    <button type="button" class="btn" data-variant="outline" data-size="xs"
+      data-on:click="@post('/api/model/later?do=group', {contentType: 'form'})">{{ v.L.later_group }}</button>
+  </form></details>
+  {% if s._later %}<form class="later-form" data-on:submit__prevent="@post('/api/model/later?do=now', {contentType: 'form'})">
+    <input type="hidden" name="slice" value="{{ sid }}">
+    <input type="hidden" name="expected_model_revision" data-attr:value="$_modelrev">
+    <button type="submit" class="btn" data-variant="outline" data-size="xs">{{ v.L.later_back }}</button>
+  </form>{% endif %}
+  <div id="later-error-{{ sid }}" role="alert"></div>
+</div>
+{% endif %}
+{% endmacro %}

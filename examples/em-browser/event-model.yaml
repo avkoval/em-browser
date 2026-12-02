@@ -271,6 +271,56 @@ slices:
              later: ['cancel-reservation (after the pilot)'],
              line: 'for later, do not implement: cancel-reservation (after the pilot)'}
 
+  # Review 2026-12-02 (slices for later), round 2: set or remove the later mark from the slice panel.
+  - id: set-slice-later
+    chapter: review
+    type: state-change
+    screen: slice-detail
+    command: model/set-later
+    events: [model/later-set, proposal/applied]
+    gwt:
+      - name: marking a slice for later writes an accepted decision and applies it to the model
+        given: [{type: model/snapshot-read, revision: model-a, slice_hashes: {borrow-copy: sh-1}}]
+        when: {type: model/set-later, slice: borrow-copy, later: after the pilot, expected_model_revision: model-a}
+        then:
+          - {type: model/later-set, decision: D12, state: ACCEPTED, title: 'borrow-copy for later: after the pilot'}
+          - {type: proposal/applied, decision: D12, model_backup: event-model.yaml.~6~}
+      - name: bringing a slice back removes its later mark the same way
+        given: [{type: model/snapshot-read, revision: model-b, later: {borrow-copy: after the pilot}}]
+        when: {type: model/set-later, slice: borrow-copy, later: null, expected_model_revision: model-b}
+        then:
+          - {type: model/later-set, decision: D13, state: ACCEPTED, title: borrow-copy back to now}
+          - {type: proposal/applied, decision: D13}
+      - name: marking for later needs a reason
+        given: [{type: model/snapshot-read, revision: model-a}]
+        when: {type: model/set-later, slice: borrow-copy, later: '', expected_model_revision: model-a}
+        then_error: 'invalid: later needs a reason (why and until when)'
+      - name: the change can go to the group as a proposal instead
+        given: [{type: model/snapshot-read, revision: model-a}]
+        when: {type: model/set-later, slice: borrow-copy, later: after the pilot, to_group: true,
+               expected_model_revision: model-a}
+        then: [{type: model/later-set, decision: D12, state: TODO, model_changed: false}]
+      - name: a model changed since the panel was rendered is refused
+        given: [{type: model/snapshot-read, revision: model-b}]
+        when: {type: model/set-later, slice: borrow-copy, later: after the pilot, expected_model_revision: model-a}
+        then_error: 'conflict: the model changed; look at the slice again'
+      - name: the later mark is set only from this computer
+        given: [{type: model/snapshot-read, revision: model-a}]
+        when: {type: model/set-later, slice: borrow-copy, later: after the pilot, client: 192.0.2.7}
+        then_error: forbidden
+      # Asked during the round: "this must be available for the card".
+      - name: the later control is in the panel of every card of the slice and in the screen pop-up per slice
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        when: {type: model/set-later, opened: ['card loan/start (command)', 'card loan/started (event)',
+                                               'screen catalogue']}
+        then:
+          - {type: model/later-set, controls: {'loan/start': borrow-copy, 'loan/started': borrow-copy,
+                                               'screen catalogue': [borrow-copy, catalogue-view]}}
+      - name: the static file has no later button
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        when: {type: model/set-later, server: false}
+        then_error: not-found
+
   - id: show-slice-review-status
     chapter: review
     type: state-view

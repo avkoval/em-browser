@@ -513,7 +513,7 @@ def render_popup(item: dict, *, lang: str) -> str:
     kind, ref = item.get("origin") or ("file", "")
     origin = {"heard": L["popup_heard"], "notes": L["popup_from_notes"],
               "question-notes": L["popup_from_question_notes"], "import": L["popup_import"],
-              "file": L["popup_file"]}.get(kind, "").format(ref=ref)
+              "file": L["popup_file"], "browser": L["popup_browser"]}.get(kind, "").format(ref=ref)
     view = {**item, "key": popup_key(item), "origin_text": origin}
     return str(env.get_template("popups.html").module.popup(L, view))
 

@@ -1,3 +1,4 @@
+{%- import 'later.html' as lt -%}
 {#- Detail panels. The static page pre-renders all of them; the review server renders one per request. -#}
 {% macro msg(m, cls) -%}
 {% if m is mapping %}<div class="msg {{ cls }}"><span class="t">{{ m.type or '' }}</span>
@@ -66,6 +67,7 @@
 <h2>{{ sid }}</h2>
 <div class="meta">{{ v.task_link(s) }}{{ v.data.model }}{% if s._line %}:L{{ s._line }}{% endif %}</div>
 {% if s._later %}<div class="alert later-note" role="note"><section><b>{{ v.L.for_later }}:</b> {{ s._later }}</section></div>{% endif %}
+{{ lt.control(v, sid, reason=False) }}
 {% if s._proposal %}{% set p = s._proposal %}
 <div class="alert proposal-note {{ p.kind }}"><section>
   {%- if p.kind == 'replaced' -%}
@@ -105,6 +107,7 @@
 {% for sid in read %}<div>{{ slice_link(v, sid) }} <span class="meta">({{ v.data.titles[v.slices[sid]._chapter] }})</span></div>{% else %}<span class="none">—</span>{% endfor %}
 <h3>{{ v.L.example }}</h3>
 {% for e in v.event_examples(ev) %}{{ msg(e, 'e') }}{% else %}<span class="none">—</span>{% endfor %}
+{% if not node.ghost and node.slice %}{{ lt.control(v, node.slice) }}{% endif %}
 {% if node.ghost and prod %}<div class="actions"><a class="btn" data-variant="outline" data-size="sm" href="{{ v.slice_href(prod[0]) }}">{{ v.L.go_producer }}</a></div>{% endif %}
 {% elif kind == 'edge' %}
 {% set e = c.edge %}{% set s = v.slices[e.slice] %}

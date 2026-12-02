@@ -208,7 +208,7 @@ def parse(text: str) -> dict:
     """The meeting state the Org file records: consent lines, notes, decisions, proposals and questions."""
     lines = text.split("\n")
     state = {"consent": [], "notes": {}, "decisions": {}, "proposals": {}, "questions": {}, "titles": {},
-             "heard": {}}
+             "heard": {}, "sources": {}}
     for line in lines:
         match = CONSENT.match(line)
         if match:
@@ -221,9 +221,11 @@ def parse(text: str) -> dict:
         elif match := DECISION.match(line):
             state["decisions"][match.group(4)] = match.group(2)
             state["titles"][match.group(4)] = match.group(5)
-            heard = _keywords(lines[index + 1:_subtree(lines, index)]).get("heard")
-            if heard:
-                state["heard"][match.group(4)] = heard[0]
+            keys = _keywords(lines[index + 1:_subtree(lines, index)])
+            if keys.get("heard"):
+                state["heard"][match.group(4)] = keys["heard"][0]
+            if keys.get("source"):
+                state["sources"][match.group(4)] = keys["source"][0]
             proposal = _proposal(lines, index, match)
             if proposal:
                 state["proposals"][match.group(4)] = proposal
@@ -482,6 +484,7 @@ def announcements(state: dict) -> dict[str, dict]:
         p = state["proposals"].get(did)
         heard = state["heard"].get(did)
         origin = (("heard", heard) if heard else ("notes", " ".join(p["notes"])) if p and p["notes"]
+                  else ("browser", "") if state["sources"].get(did) == "browser"
                   else ("import", "") if p else ("file", ""))
         change = ""
         if p:
@@ -816,6 +819,45 @@ def revise_proposal(review: str, model: str, decision: str, *, change: str, repl
                            "change": change_summary(parsed)},
                           {"type": "review/decision-changed", "decision": proposal["id"], "state": "TODO",
                            "origin": "revision"}]
+
+
+def set_later(review: str, model: str, slice_id: str, later: str | None, *, to_group: bool,
+              today: datetime.date) -> tuple[str, str, list[dict]]:
+    """set-slice-later: mark a slice for later (or bring it back) as a decision; ACCEPTED and applied at once, or TODO
+    for the group (review 2026-12-02, slices for later, round 2: D6-D8)."""
+    import yaml
+    current = next((s for s in _model_dict(model).get("slices") or []
+                    if isinstance(s, dict) and s.get("id") == slice_id), None)
+    if current is None:
+        raise MeetingError("not-found", f"no slice {slice_id} in the model")
+    if later is not None:
+        later = one_line(later)
+        if not later:
+            raise MeetingError("invalid", "later needs a reason (why and until when)")
+        no_secrets(later=later)
+    if (current.get("later") or None) == later:
+        raise MeetingError("invalid", f"{slice_id} is already {'for later: ' + later if later else 'for now'}")
+    changed = {k: v for k, v in current.items() if k != "later"}
+    if later:            # right after type, where a reader looks first
+        keys = list(changed)
+        at = keys.index("type") + 1 if "type" in keys else len(keys)
+        changed = dict([*list(changed.items())[:at], ("later", later), *list(changed.items())[at:]])
+    change = yaml.safe_dump({"replace_slices": [changed]}, sort_keys=False, allow_unicode=True, width=1000)
+    parsed = validate_change(change, model)
+    state = parse(review)
+    decision = _next(state["decisions"], "D")
+    title = f"{slice_id} for later: {later}" if later else f"{slice_id} back to now"
+    block = _proposal_block(decision, title, 1, [], _touched_hashes(parsed, model), "", change,
+                            state="TODO" if to_group else "ACCEPTED")
+    block.insert(2, "#+source: browser")       # set on a card in the reviewer, not by an agent or an import
+    lines = _append_to_section(_lines(review), "Decisions", block)
+    events = [{"type": "model/later-set", "decision": decision, "state": "TODO" if to_group else "ACCEPTED",
+               "title": title, "model_changed": not to_group}]
+    review = _text(lines)
+    if not to_group:
+        review, model, applied = apply_accepted(review, model, today=today)
+        events += [e for e in applied if e.get("decision") == decision]
+    return review, model, events
 
 
 def apply_accepted(review: str, model: str, *, today: datetime.date) -> tuple[str, str, list[dict]]:

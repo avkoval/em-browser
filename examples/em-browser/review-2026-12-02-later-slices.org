@@ -24,6 +24,7 @@ so it belongs in the model.
 
 Review the decisions, check the slices, answer the questions, then approve.
 
+
 Approved 2026-12-02
 
 * Decisions
@@ -103,3 +104,30 @@ use it. D2 changes it: "skip slices with =later=". Should I edit it there as par
 Agent recommendation: yes; otherwise only em-browser's =AGENTS.md= knows the rule.
 *** Answer
 ok
+
+* Round 2: set the later mark in the browser
+
+Asked on 2026-12-02: "add it into web UI pls". Today =later= is set by editing the YAML, an accepted meeting proposal or
+a confirmed voice change. Proposal: a button in the slice panel. (The =Approved= line was removed for this round; one
+approval covers both rounds.)
+
+** ACCEPTED D6 *For later…* and *Back to now* on the card
+In the reviewer, wherever you open a card of a slice (its command, read model, event or automation card, or the slice
+itself), the panel has *For later…*: a field for the reason and *Save*. A slice for later shows its reason with
+*Change* and *Back to now*. A screen is shared by slices, so its pop-up has the control for each slice that uses it. Only
+from this computer, like the other actions that change files. The static file has no button. (Asked during this round:
+"this must be available for the card".)
+
+** ACCEPTED D7 It is recorded as a decision and applied at once
+Saving writes an ACCEPTED decision to the open review ("D12 borrow-copy for later: after the pilot", with the change
+block of a proposal) and applies it to the model with the same code as an accepted proposal: the slice-hash check, the
+house style, a numbered backup. So the review shows who changed the scope, when and why, and the model and the review
+never disagree. A model changed since the panel was rendered is refused; the panel shows the slice again.
+
+** ACCEPTED D8 Or to the group
+Next to *Save*, *Propose to the group* writes the same decision as TODO; the model is untouched until someone accepts
+it (in the review panel or its pop-up).
+
+** Slices to review (round 2)
+
+- [X] =set-slice-later= — new: set, change or remove later from the slice panel; a decision, applied at once or proposed

@@ -69,6 +69,13 @@ record). A terminal screen (its scenarios carry `cli:` command lines, or `screen
 terminal session instead: each command line with its outcomes and refusals, and a read model's example as output.
 Escape or a click outside closes it.
 
+### Slices for later
+
+A slice the group wants built later: open any of its cards and press **For later…**, give the reason ("after the
+pilot; needs the payment provider") and **Save**. The slice is faded on the timeline, agents skip it, and the review
+gets an accepted decision saying who changed the scope and why. **Propose to the group** makes it a TODO decision
+instead. **Back to now** brings the slice back. A screen's pop-up has the same control for each slice that uses it.
+
 ### Approving
 
 When the gate shows READY, the **Approve** button on the review overview writes `Approved 2026-11-30` into the review
