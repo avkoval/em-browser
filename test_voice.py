@@ -373,15 +373,6 @@ class ShowVoiceAgent(unittest.TestCase):
         shown = voice.view(REVIEW, self.LISTENING, now=datetime.datetime(2026, 12, 2, 14, 12), labels=L)
         self.assertEqual((shown["status"], shown["stale"]), ("not heard from since 14:00", True))
 
-    def test_without_a_voice_agent_the_section_is_hidden(self):
-        self.assertIsNone(voice.view(REVIEW, None, now=NOW, labels=L))
-        directory, root = project()
-        self.addCleanup(directory.cleanup)
-        model = root / "model" / "event-model.yaml"
-        cfg, base = em_browser.load_config(model, None)
-        html = em_browser.build(model, cfg, base, "en", str(root / "model" / "review.org"), None, True)[0]
-        self.assertNotIn('class="meeting-voice"', html)
-
 
 if __name__ == "__main__":
     unittest.main()

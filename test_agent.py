@@ -333,10 +333,12 @@ class AgentInTheMeetingPanel(unittest.TestCase):
 
     def test_the_host_starts_the_agent_from_the_meeting_panel(self):
         p = Project(self)
-        response = self.client(p).post("/api/meeting/agent", data={"do": "start"},
-                                       headers={"Datastar-Request": "true"})
-        self.assertIsNotNone(agent_runner.running(p.root, p.review))
-        self.assertIn("Stop agent", response.text)
+        c = self.client(p)
+        response = c.post("/api/meeting/agent", data={"do": "start"}, headers={"Datastar-Request": "true"})
+        # answered at once; the start runs in the background (a fast start may already be done)
+        self.assertTrue("starting…" in response.text or "Stop agent" in response.text)
+        self.assertTrue(p.wait_for(lambda: agent_runner.running(p.root, p.review) is not None))
+        self.assertTrue(p.wait_for(lambda: "Stop agent" in c.get("/").text))
 
     def test_starting_the_agent_from_another_computer_is_refused(self):
         p = Project(self)

@@ -1,0 +1,110 @@
+#+title: em-browser — controls for the agent and for listening: model review
+#+date: 2026-12-02
+#+TODO: TODO COMMENTED | ACCEPTED REJECTED
+#+TODO: OPEN | DECIDED
+
+Model: [[file:event-model.yaml][event-model.yaml]], chapters =agent= and =voice=: new scenarios on =stop-agent=,
+=show-agent-status= and =show-voice-agent=; three new slices: =start-voice-listening=, =stop-voice-listening=,
+=feed-voice-into-meeting=.
+
+Two things from using the Meeting panel:
+1. [@1]  *Stop agent* looks dead after the click: the request waits up to 10 s for the agent to end, and nothing on the
+   page changes meanwhile.
+2. [@2]  The agent can be started and stopped from the panel, but listening cannot. Today only a terminal agent (the
+   =em-browser-voice= skill) starts voice-to-clip; the host has no switch for the microphone in the meeting.
+
+Review the decisions, check the slices, answer the questions, then approve.
+
+Approved 2026-12-02
+
+* Decisions
+
+** ACCEPTED D1 Stop and Start answer at once; the work runs in the background
+The click is answered immediately: the panel says "Agent: stopping…" (or "starting…"), the button is disabled and a
+spinner turns. The server stops or starts the agent in the background; when it is done, the stream patches the panel to
+"not running" / "listening" on every open page. Errors replace the spinner with the reason.
+
+** ACCEPTED D2 The same states for every page and for =--status=
+"starting…" and "stopping…" are agent states like "listening" and "working", so every open page shows them, and
+=em-browser agent --status= too. The spinner is CSS only, no script.
+
+** ACCEPTED D3 The Voice section gets Start listening / Stop listening
+In the reviewer, the Meeting panel's Voice section is always there when voice-to-clip is installed: *Start listening*
+when nothing records, *Stop listening* while it records, with the same immediate answer as D1. Only from this computer;
+start only after today's consent line. This changes one approved scenario of =show-voice-agent=: the section was
+hidden without a voice agent; now it is hidden only when voice-to-clip is not installed (and there is no voice log).
+
+** ACCEPTED D4 Start runs voice-to-clip's meeting recording; Stop ends any recording
+*Start listening* runs =voice-to-clip --meeting= (microphone = Me, the computer's sound = Them). When a recording is
+already running (a terminal agent started one), it is followed, not started twice. *Stop listening* runs
+=voice-to-clip meeting stop=, so the microphone is off at once, whoever started it; a terminal agent sees
+=status: stopped= in its next =tail= and stops too (its skill says so).
+
+** ACCEPTED D5 What the reviewer does with what it hears (see Q1)
+Proposal: em-browser follows the recording itself and turns it into *meeting notes*: one note per stretch of speech
+cut at a pause (=voice [12:40]-[12:41]= as its source), screened like a pasted note, Whisper's phrases on silence
+dropped. From there everything is as today: the agent runner answers notes with proposals, they pop up on every page
+(the pop-up review), and the group decides with Accept / Reject. So in a meeting the browser is where people confirm,
+not one person's terminal.
+
+This changes D1 of the voice review ("em-browser never reads the transcript"): em-browser reads it, but only through
+=voice-to-clip meeting tail --since N --json= (a command, never voice-to-clip's files), from its cursor, and only while
+the host has started listening.
+
+** ACCEPTED D6 The command line has the same switch
+=em-browser voice MODEL --review R --start | --stop | --status=, the command-line twin of the buttons, as
+=em-browser agent= is for the agent. The Meeting panel's buttons and the command line go through the same start and
+stop code (as you asked): the same checks (consent, this computer, voice-to-clip present), the same status the panel
+shows, so it does not matter where listening was started or stopped. (Answering your question: so far the voice commands are =em-browser heard …=
+for the agent's preview, apply and status reports, and =em-browser skill --install=; nothing starts or stops listening.)
+
+** ACCEPTED D7 The terminal voice agent stays for talking alone
+=listen-to-me= with the =em-browser-voice= skill (you talk, you confirm in the terminal) stays as it is. In a meeting the
+recommended way becomes D5; the skill keeps working for meetings too, for whoever prefers it.
+
+* Slices to review [0/6]
+
+- [X] =stop-agent= — new scenario: the button is disabled at once, "stopping…" until the agent has ended
+- [X] =show-agent-status= — new scenario: starting / stopping with a spinner, no button
+- [X] =start-voice-listening= — new: from the panel or =em-browser voice --start=; consent; voice-to-clip missing; already recording; this computer only
+- [X] =stop-voice-listening= — new: microphone off at once; also a terminal agent's recording; nothing recording; =--stop=
+- [X] =feed-voice-into-meeting= — new: transcript → one note per pause; silence phrases dropped; held like any note; read only through voice-to-clip
+- [X] =show-voice-agent= — new scenario: Start / Stop listening; the changed "hidden" scenario (D3)
+
+* Scenarios added after the answers
+
+On slices you already ticked (the ticks stay):
+- Q2: =start-voice-listening= — starting to listen also starts the agent runner when it is not running;
+  =stop-voice-listening= — stopping leaves the agent running for the notes in its inbox.
+- Q3: =feed-voice-into-meeting= — a long stretch of talk is cut after two minutes at the next sentence end (defaults
+  20 s pause and 120 s, as =voice: {pause_seconds, max_note_seconds}= in =em-browser.yaml=).
+
+* Open questions
+
+** DECIDED Q1 Who turns speech into changes in a meeting?
+(a) D5: em-browser feeds the transcript into meeting notes, the agent runner proposes, the group decides in the browser.
+(b) Only the switch: Start / Stop listening control voice-to-clip; a terminal agent with the =em-browser-voice= skill
+follows and asks its host in the terminal, as built in 0.4.0.
+(c) Both, chosen in =em-browser.yaml= (=voice: {in_meeting: notes | terminal}=).
+
+Agent recommendation: (a). With the pop-ups, the browser is where the whole group sees and decides; the terminal flow
+suits one person talking alone.
+*** Answer
+(a)
+
+** DECIDED Q2 Start the agent runner with listening?
+With (a), notes from voice need the agent runner to become proposals. Should *Start listening* also start the agent
+(and *Stop listening* leave it running for the notes still in its inbox)?
+
+Agent recommendation: yes, start it if it is not running; stopping stays separate.
+*** Answer
+yes
+
+** DECIDED Q3 How long is one note?
+A pause of 20 s ends a note, and a note is cut after 2 minutes of continuous talk at the next sentence end. Or other
+numbers?
+
+Agent recommendation: these two as settings in =em-browser.yaml= (=voice: {pause_seconds, max_note_seconds}=), with
+these defaults.
+*** Answer
+20 sec OK

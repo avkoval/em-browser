@@ -109,6 +109,8 @@ em-browser inbox model/event-model.yaml --review model/review.org --wait --json
 em-browser propose model/event-model.yaml --review model/review.org --title "…" --notes N1 --change-yaml "…"
 em-browser revise | ask | ack | flag …
 
+# voice in a meeting: em-browser records (voice-to-clip), speech becomes meeting notes for the agent
+em-browser voice model/event-model.yaml --review model/review.org --start     # or --stop, --status; also in the panel
 # voice: an agent listens (voice-to-clip), you confirm each change (see AGENTS.md → Voice)
 em-browser skill --install                       # the em-browser-voice skill for Claude Code and Codex; --user
 em-browser heard model/event-model.yaml --review model/review.org --preview --source listen \

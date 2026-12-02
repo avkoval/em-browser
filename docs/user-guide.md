@@ -159,7 +159,18 @@ Everything lands in the review file: the notes under `* Discussion`, the proposa
 the questions under `* Open questions`. Notes typed directly in Emacs under `* Discussion` (`** N7 15:30`) are screened
 and answered the same way.
 
-## 4a. Voice: say it, confirm it, it is written
+## 4a. Voice in a meeting: Start listening
+
+In the Meeting panel's Voice section, **Start listening** (after the consent line) starts voice-to-clip's meeting
+recording: your microphone is Me, everything the computer plays is Them. em-browser cuts what is said into meeting
+notes, one per stretch of speech (a 20 s pause ends one; after 2 minutes of talk it is cut at the next sentence end),
+screens them like pasted notes and starts the agent if it is not running. The agent answers with proposals, which pop up
+on every open page; the group decides with Accept / Reject. **Stop listening** turns the microphone off at once, whoever
+started it. The same switch is on the command line: `em-browser voice MODEL --review R --start | --stop | --status`.
+Start agent / Stop agent and the listening buttons answer at once and show *starting…* / *stopping…* with a spinner
+until it is done. Settings: `voice: {pause_seconds: 20, max_note_seconds: 120}` in `em-browser.yaml`.
+
+## 4b. Voice alone: say it, confirm it, it is written
 
 With [voice-to-clip](https://github.com/avkoval/voice-to-clip) and an agent session in your terminal (Claude Code or
 Codex), you can change the model and the review by talking, in a meeting or alone. Install the agent skill once:
@@ -201,7 +212,8 @@ To work with someone who draws in EM-Studio (Martin Dilger's tool), em-browser e
 | decide, comment, answer questions, track readiness | live reviewer |
 | create or evolve a model with an AI agent | the loop, reviewing in the live reviewer |
 | build or change a model in a meeting, by talking | meeting (mode 4) |
-| change the model or review by voice, confirming each change yourself | voice (4a) |
+| talk in a meeting and let the group decide on what the agent proposes | voice in a meeting (4a) |
+| change the model or review by voice, confirming each change yourself | voice alone (4b) |
 | exchange a model with someone using EM-Studio | export / import (5) |
 | see the history of decisions | the Org file in git; backups for the last few saves |
 

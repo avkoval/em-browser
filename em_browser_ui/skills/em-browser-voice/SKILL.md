@@ -20,6 +20,9 @@ project root, slice hashes, review revisions) and keeps numbered backups. The li
      review (`#+consent: 2026-12-02 who`): the participants know their words go to an AI agent. Without it, every
      preview fails with `consent missing`; ask the host to record consent in the Meeting panel.
    - the user alone: `listen-to-me`.
+   In a meeting run from the reviewer, the host may simply press *Start listening* in the Meeting panel instead (or
+   `em-browser voice MODEL --review REVIEW --start`): em-browser then records, turns speech into meeting notes and
+   the agent runner proposes; the group decides in the browser. Use this skill there only when the user asks for it.
 3. Report that you listen, and repeat it at each turn of your listening loop (the Meeting panel shows "not heard from"
    after 10 minutes):
    `em-browser heard MODEL --review REVIEW --status listening --source meeting|listen --agent claude|codex`.
@@ -82,5 +85,7 @@ transcript:
   Whisper garbles names, paths and acronyms.
 - One change per preview. When the human answers with a correction ("yes, but call it loan/cancelled"), preview the
   corrected change and ask once more.
+- *Stop listening* in the Meeting panel (or `em-browser voice … --stop`) ends any recording, also yours: when `tail`
+  says `status: stopped`, stop your loop and report `--status stopped`.
 - Stop listening when the user says so ("stop listening", "досить слухати"): `voice-to-clip meeting stop` (listen
   mode) and `em-browser heard … --status stopped`.

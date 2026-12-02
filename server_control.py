@@ -33,6 +33,53 @@ def state_dir(root: Path) -> Path:
     return folder
 
 
+
+# --- actions in progress: starting / stopping (review 2026-12-02, agent and voice controls, D1 D2) ---------------
+
+STALE_ACTION = 60       # seconds; an action file older than this was left by a process that died
+
+
+def action_file(root: Path, name: str) -> Path:
+    return state_dir(root) / f"{name}.action.json"
+
+
+class transition:
+    """``with transition(root, "agent-review", "stopping"):`` — every page and ``--status`` show the action while it
+    runs; a failure is kept as the last error (shown instead of the spinner) until the next action."""
+
+    def __init__(self, root: Path, name: str, action: str):
+        self.path, self.action = action_file(root, name), action
+
+    def __enter__(self):
+        self.path.write_text(json.dumps({"action": self.action,
+                                         "since": datetime.datetime.now().isoformat(timespec="seconds")}),
+                             encoding="utf-8")
+        return self
+
+    def __exit__(self, kind, exc, tb):
+        if exc is None:
+            self.path.unlink(missing_ok=True)
+        else:
+            message = str(exc).split(": ", 1)[1] if ": " in str(exc) else str(exc)
+            self.path.write_text(json.dumps({"error": message, "action": self.action}), encoding="utf-8")
+        return False
+
+
+def action_state(root: Path, name: str) -> dict | None:
+    """``{"action": "stopping"}`` while an action runs, ``{"error": …}`` after a failed one, else None."""
+    path = action_file(root, name)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if data.get("action") and not data.get("error"):
+        since = datetime.datetime.fromisoformat(data.get("since", "1970-01-01T00:00:00"))
+        if (datetime.datetime.now() - since).total_seconds() > STALE_ACTION:
+            path.unlink(missing_ok=True)
+            return None
+    return data
+
+
 def log_file(root: Path, port: int) -> Path:
     return state_dir(root) / f"review-{port}.log"
 
@@ -99,6 +146,15 @@ def remove_record(root: Path, port: int, pid: int | None = None) -> None:
 
 
 def alive(pid: int) -> bool:
+    """Whether the process runs. A finished child of this process (the reviewer started the agent or the voice
+    follower) is reaped here, so it does not linger as a zombie that still answers signals."""
+    try:
+        if os.waitpid(pid, os.WNOHANG)[0] == pid:
+            return False
+    except ChildProcessError:        # not our child: ask the system
+        pass
+    except OSError:
+        pass
     try:
         os.kill(pid, 0)
     except ProcessLookupError:

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime
+import threading
 import hashlib
 import json
 import logging
@@ -92,6 +93,9 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
         if status_path is not None:
             watch_paths.add(status_path.parent)
             watch_names.add(status_path.name)
+    if root:        # starting… / stopping… (agent and voice controls D1)
+        watch_names.update({f"{agent_runner.action_name(review_path)}.action.json",
+                            f"{voice.action_name(review_path)}.action.json"})
     diagram = diagram_info(diagram_path)
 
     def current_model():
@@ -125,6 +129,8 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
         agent_status = agent_runner.files_of(root, review_path)["status"] if root else None
         voice_status = voice.status_file(root, review_path) if root else None
         watch_names.update(p.name for p in (review_path, agent_status, voice_status) if p is not None)
+        watch_names.update({f"{agent_runner.action_name(review_path)}.action.json",
+                            f"{voice.action_name(review_path)}.action.json"})
 
     def review_list():
         """The review files next to the model with their state, the current one marked (D8)."""
@@ -145,9 +151,29 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
         view["voice"] = voice.panel(root, review_path, lang)
         return view
 
+    def in_background(work, name: str, label: str) -> None:
+        """Run a start or stop off the request; mark it at once, so the answer already shows the spinner."""
+        import server_control
+        if root:
+            server_control.action_file(root, name).write_text(
+                json.dumps({"action": label, "since": datetime.datetime.now().isoformat(timespec="seconds")}),
+                encoding="utf-8")
+
+        def run():
+            try:
+                work()
+            except Exception as exc:        # the action file keeps the reason; the panel shows it
+                logger.warning("%s failed: %s", name, exc)
+        threading.Thread(target=run, name=name, daemon=True).start()
+
     def panel_signature():
         """What the Meeting panel shows from outside the review file: the agent's status, the voice agent's line."""
+        import server_control
         agent = agent_status.read_bytes() if agent_status and agent_status.exists() else b""
+        if root:
+            for name in (agent_runner.action_name(review_path), voice.action_name(review_path)):
+                path = server_control.action_file(root, name)
+                agent += path.read_bytes() if path.exists() else b""
         shown = voice.panel(root, review_path, lang) if root else None
         return agent + json.dumps(shown and shown["status"]).encode()
 
@@ -253,13 +279,22 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
             elif action == "agent":
                 if not root:
                     raise meeting.MeetingError("invalid", "the agent needs a project root")
-                try:
-                    if form.get("do") == "stop":
-                        agent_runner.stop(root, review_path)
-                    else:
-                        agent_runner.start(model_path, review_path, cfg, root)
-                except agent_runner.AgentError as exc:
-                    raise meeting.MeetingError(exc.category, str(exc).split(": ", 1)[1])
+                # answered at once; the start or stop runs in the background and shows "starting…" / "stopping…" on
+                # every page until it is done (agent and voice controls D1)
+                review_now = review_path
+                work = ((lambda: agent_runner.stop(root, review_now)) if form.get("do") == "stop"
+                        else (lambda: agent_runner.start(model_path, review_now, cfg, root)))
+                in_background(work, agent_runner.action_name(review_now),
+                              "stopping" if form.get("do") == "stop" else "starting")
+            elif action == "voice":
+                if not root:
+                    raise meeting.MeetingError("invalid", "listening needs a project root")
+                # the same start and stop as `em-browser voice --start|--stop` (agent and voice controls D6)
+                review_now = review_path
+                stopping = form.get("do") == "stop"
+                in_background((lambda: voice.stop_listening(root, review_now)) if stopping
+                              else (lambda: voice.start_listening(model_path, review_now, cfg, root)),
+                              voice.action_name(review_now), "stopping" if stopping else "starting")
             elif action == "held":
                 files.run(lambda review, model: meeting.decide_held_note(review, str(form.get("note") or ""),
                                                                          str(form.get("action") or "")))

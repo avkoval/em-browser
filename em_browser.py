@@ -30,7 +30,7 @@ try:
 except ImportError:
     sys.exit("em-browser needs PyYAML (Arch: pacman -S python-yaml; elsewhere: pip install pyyaml)")
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 COMMANDS_HELP = """commands (each has its own --help, e.g. `em-browser review --help`):
   em-browser MODEL                  write the offline HTML browser (this command; options above)
   em-browser review MODEL --review R   live reviewer: decide, comment, approve; --verbose, --background,
@@ -45,6 +45,8 @@ COMMANDS_HELP = """commands (each has its own --help, e.g. `em-browser review --
   em-browser heard MODEL --review R --preview|--apply ID|--status
                                     changes heard by voice, confirmed by you (the em-browser-voice skill)
   em-browser skill --install [--user]  install the em-browser-voice skill for Claude Code and Codex
+  em-browser voice MODEL --review R --start|--stop|--status
+                                    listen to the meeting (voice-to-clip); speech becomes meeting notes
 """
 ROOT_HELP = "project root: em-browser reads and writes only inside it (default: the model's git repository)"
 
@@ -708,6 +710,9 @@ def main(argv=None):
     if argv and argv[0] == "heard":
         import voice
         sys.exit(voice.cli(argv))
+    if argv and argv[0] == "voice":
+        import voice
+        sys.exit(voice.voice_cli(argv))
     if argv and argv[0] == "skill":
         import voice
         sys.exit(voice.skill_cli(argv))

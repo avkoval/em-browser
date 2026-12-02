@@ -224,6 +224,11 @@ puts both into another project (`--user` for every project at once). In short: p
 `em-browser heard … --preview`, ask the human (a question form; by voice only when the user talks alone), and only
 then `em-browser heard … --apply PREVIEW_ID`. Never edit the model or the review yourself.
 
+In a meeting, the host can also start and stop listening in the Meeting panel or with `em-browser voice MODEL --review
+R --start|--stop|--status` (the same code). em-browser then records with voice-to-clip, turns each stretch of speech
+into a meeting note (`#+source: voice [12:40]-[12:41]`, screened like any note) and starts the agent runner; you answer
+those notes as in meeting mode (part B), not with the skill.
+
 ## C. Developing em-browser
 
 - **Version:** every change that is committed bumps the version, in `pyproject.toml` and `__version__` in

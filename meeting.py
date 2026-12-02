@@ -594,7 +594,7 @@ def _usable_notes(state: dict, based_on) -> list[str]:
 # --- commands -----------------------------------------------------------------------------------------------------
 
 def add_note(review: str, text: str, *, now: datetime.datetime, about: dict | None = None,
-             cards: dict | None = None) -> tuple[str, list[dict]]:
+             cards: dict | None = None, source: str | None = None) -> tuple[str, list[dict]]:
     """add-discussion-note. Append-only, so it never fails on a stale revision (D8); needs today's consent (D9).
 
     ``about`` ({"slice": id} or {"screen": name}) is the card the note was added from; it must be one of ``cards``
@@ -612,10 +612,14 @@ def add_note(review: str, text: str, *, now: datetime.datetime, about: dict | No
     nid = _next(state["notes"], "N")
     body = visible(text.strip("\n"))
     head = [f"** {nid} {now:%H:%M}"] + ([f"#+about: {kind} {name}"] if about else [])
+    if source:      # where a note came from when nobody typed it: "voice [12:40]-[12:41]" (voice controls D5)
+        head.append(f"#+source: {one_line(source)}")
     lines = _append_to_section(_lines(review), "Discussion", [*head, *escape_lines(body)])
     event = {"type": "meeting/note-added", "note": nid, "text": text.strip(), "at": now.isoformat(timespec="minutes")}
     if about:
         event["about"] = {kind: name}
+    if source:
+        event["source"] = one_line(source)
     return _text(lines), [event]
 
 

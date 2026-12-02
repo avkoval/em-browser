@@ -21,17 +21,25 @@
 <div class="meeting-notice" role="note"><span class="meeting-notice-mark" aria-hidden="true">ⓘ</span>{{ L.notice }}</div>
 {% if m.agent %}
 <form class="meeting-agent" data-on:submit__prevent="@post('/api/meeting/agent', {contentType: 'form'})">
-  <span class="meta">{{ L.agent }}: <b class="agent-{{ m.agent.state|replace(' ', '-') }}">{{ m.agent.text }}</b></span>
+  <span class="meta">{{ L.agent }}: <b class="agent-{{ m.agent.state|replace(' ', '-') }}">{% if m.agent.spinner %}<span class="spinner" aria-hidden="true"></span>{% endif %}{{ m.agent.text }}</b></span>
   {% if m.agent.elsewhere %}<span class="meta">({{ L.agent_elsewhere.format(files=m.agent.elsewhere|join(', ')) }})</span>{% endif %}
   {% if 'stop' in m.agent.buttons %}<input type="hidden" name="do" value="stop">
   <button type="submit" class="btn" data-variant="outline" data-size="xs">{{ L.agent_stop }}</button>
-  {% else %}<input type="hidden" name="do" value="start">
+  {% elif 'start' in m.agent.buttons %}<input type="hidden" name="do" value="start">
   <button type="submit" class="btn" data-size="xs">{{ L.agent_start }}</button>{% endif %}
+  {% if m.agent.error %}<span class="meeting-error-text" role="alert">{{ m.agent.error }}</span>{% endif %}
 </form>
 {% endif %}
 {% if m.voice %}{#- the voice agent (voice review 2026-12-02, D13): its status and the review's voice log -#}
 <div class="meeting-voice">
-  {% if m.voice.status %}<span class="meta">{{ L.voice }}: <b class="{{ 'voice-stale' if m.voice.stale else 'voice-ok' }}">{{ m.voice.status }}</b></span>{% endif %}
+  <form class="meeting-agent" data-on:submit__prevent="@post('/api/meeting/voice', {contentType: 'form'})">
+  <span class="meta">{{ L.voice }}: <b class="{{ 'voice-stale' if m.voice.stale else 'voice-ok' }}">{% if m.voice.spinner %}<span class="spinner" aria-hidden="true"></span>{% endif %}{{ m.voice.status or L.voice_off }}</b></span>
+  {% if 'stop' in m.voice.buttons %}<input type="hidden" name="do" value="stop">
+  <button type="submit" class="btn" data-variant="outline" data-size="xs">{{ L.voice_stop }}</button>
+  {% elif 'start' in m.voice.buttons %}<input type="hidden" name="do" value="start">
+  <button type="submit" class="btn" data-size="xs">{{ L.voice_start }}</button>{% endif %}
+  {% if m.voice.error %}<span class="meeting-error-text" role="alert">{{ m.voice.error }}</span>{% endif %}
+  </form>
   {% if m.voice.log %}<ul class="voice-log">{% for line in m.voice.log[:20] %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
 </div>
 {% endif %}

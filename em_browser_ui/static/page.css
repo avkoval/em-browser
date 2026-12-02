@@ -239,3 +239,10 @@ svg text { fill: var(--foreground); pointer-events: none; }
 .review-files form { display: inline; }
 .review-files button.link { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline;
   cursor: pointer; font: inherit; }
+
+/* starting… / stopping… (review 2026-12-02, agent and voice controls D1): CSS only. */
+.spinner { display: inline-block; width: 0.8em; height: 0.8em; margin-right: 5px; vertical-align: -0.1em;
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+  animation: em-spin 0.8s linear infinite; }
+@keyframes em-spin { to { transform: rotate(360deg); } }
+.meeting-error-text { color: var(--destructive); font-size: 12.5px; }

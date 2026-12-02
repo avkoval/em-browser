@@ -248,24 +248,33 @@ def voice_log(review: str) -> list[str]:
     return [line[2:].strip() for line in lines[found[0] + 1:found[1]] if line.startswith("- ")]
 
 
-def view(review: str, status: dict | None, *, now: datetime.datetime, labels: dict) -> dict | None:
-    """show-voice-agent: the status line, the last confirmed change and the voice log, newest first; None hides it."""
+def view(review: str, status: dict | None, *, now: datetime.datetime, labels: dict, installed: bool = False,
+         action: dict | None = None) -> dict | None:
+    """show-voice-agent: the status line, the last confirmed change, the voice log (newest first) and the Start /
+    Stop listening button; None hides it (no voice-to-clip, nothing heard yet)."""
     log = list(reversed(voice_log(review)))
-    if not status and not log:
+    if not status and not log and not installed:
         return None
     line, stale = None, False
     if status:
         at = datetime.datetime.fromisoformat(status["at"])
-        since = at.strftime("%H:%M")
+        since = datetime.datetime.fromisoformat(status.get("since") or status["at"]).strftime("%H:%M")
         if status["status"] == "stopped":
             line = labels["voice_stopped"].format(at=since)
         elif now - at > STALE:
-            line, stale = labels["voice_stale"].format(at=since), True
+            line, stale = labels["voice_stale"].format(at=at.strftime("%H:%M")), True
         else:
             key = "voice_meeting" if status.get("source") == "meeting" else "voice_listen"
             line = labels[key].format(agent=status.get("agent") or "agent", at=since)
     last = log[0].split(" ", 1)[0] if log else None
-    return {"status": line, "stale": stale, "last_change": last, "log": log}
+    listening = bool(status and status["status"] == "listening" and not stale)
+    buttons = ["stop"] if listening else ["start"] if installed else []
+    shown = {"status": line, "stale": stale, "last_change": last, "log": log, "buttons": buttons, "spinner": False}
+    if action and not action.get("error"):          # starting… / stopping…: a spinner, no button (D1, D3)
+        shown.update(status=f"{action['action']}…", buttons=[], spinner=True)
+    elif action:
+        shown["error"] = action["error"]
+    return shown
 
 
 def panel(root: Path | None, review_path: Path, lang: str = "en", now: datetime.datetime | None = None) -> dict | None:
@@ -276,7 +285,10 @@ def panel(root: Path | None, review_path: Path, lang: str = "en", now: datetime.
         review = Path(review_path).read_text(encoding="utf-8")
     except OSError:
         return None
-    return view(review, status, now=now or datetime.datetime.now(), labels=LABELS.get(lang, LABELS["en"]))
+    import server_control
+    action = server_control.action_state(root, action_name(review_path)) if root else None
+    return view(review, status, now=now or datetime.datetime.now(), labels=LABELS.get(lang, LABELS["en"]),
+                installed=bool(voice_to_clip()), action=action)
 
 
 def read_status(path: Path) -> dict | None:
@@ -286,6 +298,285 @@ def read_status(path: Path) -> dict | None:
         return data if data.get("status") in STATUSES else None
     except (OSError, ValueError, KeyError, TypeError):
         return None
+
+
+# --- listening from the Meeting panel or the command line (review 2026-12-02, agent and voice controls) -------
+
+SILENCE = {"дякую за перегляд!", "дякую за перегляд.", "thank you.", "thank you!", "thanks for watching!",
+           "субтитры сделал dimatorzok", "продолжение следует...", "you", "."}   # Whisper's phrases on silence
+SENTENCE_END = re.compile(r"[.!?…]\s*$")
+VOICE_DEFAULTS = {"pause_seconds": 20, "max_note_seconds": 120}
+
+
+def action_name(review: Path) -> str:
+    return f"voice-{Path(review).stem}"
+
+
+def voice_to_clip() -> str | None:
+    import os
+    import shutil
+    return os.environ.get("EM_BROWSER_VOICE_TO_CLIP") or shutil.which("voice-to-clip")
+
+
+def voice_settings(cfg: dict) -> dict:
+    conf = {**VOICE_DEFAULTS, **((cfg or {}).get("voice") or {})}
+    return {k: float(conf[k]) for k in VOICE_DEFAULTS}
+
+
+def recorder_status(exe: str) -> dict | None:
+    """``voice-to-clip meeting status`` as {mode, status, cursor}; None when there was never a meeting."""
+    import subprocess
+    result = subprocess.run([exe, "meeting", "status"], capture_output=True, text=True, timeout=20)
+    if result.returncode != 0:
+        return None
+    fields = dict(re.findall(r"^(\w+):\s+(.*?)\s*$", result.stdout, re.MULTILINE))
+    cursor = re.search(r"\(cursor (\d+)\)", result.stdout)
+    return {"mode": fields.get("mode", "meeting"), "status": fields.get("status", "stopped"),
+            "cursor": int(cursor.group(1)) if cursor else 0}
+
+
+def tail(exe: str, since: int, wait: float) -> tuple[list[dict], int, str]:
+    """New transcript lines through ``voice-to-clip meeting tail --json`` (never voice-to-clip's files, D5)."""
+    import subprocess
+    result = subprocess.run([exe, "meeting", "tail", "--since", str(since), "--wait", str(int(wait)), "--json"],
+                            capture_output=True, text=True, timeout=wait + 30)
+    entries, cursor, status = [], since, "stopped"
+    for line in result.stdout.splitlines():
+        if line.startswith("cursor:"):
+            cursor = int(line.split(":", 1)[1])
+        elif line.startswith("status:"):
+            status = line.split(":", 1)[1].strip()
+        elif line.startswith("{"):
+            try:
+                entries.append(json.loads(line))
+            except ValueError:
+                continue
+    return entries, cursor, status
+
+
+def _clock(seconds: float) -> str:
+    s = int(seconds)
+    return f"{s // 3600}:{s // 60 % 60:02d}:{s % 60:02d}" if s >= 3600 else f"{s // 60:02d}:{s % 60:02d}"
+
+
+def note_of(entries: list[dict]) -> tuple[str, str]:
+    """A stretch of speech as a note: ``Them: …`` lines (one per change of speaker) and its source."""
+    lines: list[list] = []
+    for e in entries:
+        who = "Me" if e.get("who") == "me" else "Them"
+        if lines and lines[-1][0] == who:
+            lines[-1][1] += " " + e["text"].strip()
+        else:
+            lines.append([who, e["text"].strip()])
+    text = "\n".join(f"{who}: {words}" for who, words in lines)
+    return text, f"voice [{_clock(entries[0]['start'])}]-[{_clock(entries[-1]['end'])}]"
+
+
+def chunk(pending: list[dict], new: list[dict], *, pause: float, max_seconds: float,
+          idle: bool = False) -> tuple[list[list[dict]], list[dict]]:
+    """feed-voice-into-meeting: cut the transcript into notes — at a pause, or after ``max_seconds`` of talk at the
+    next sentence end; ``idle`` (nothing new for a pause) closes the note in progress. Silence phrases are dropped."""
+    notes, current = [], list(pending)
+    for e in sorted(new, key=lambda e: e["start"]):
+        if meeting.sanitize(e.get("text", "")).strip().lower() in SILENCE:
+            continue
+        if current and e["start"] - current[-1]["end"] >= pause:
+            notes.append(current)
+            current = []
+        current.append(e)
+        if e["end"] - current[0]["start"] >= max_seconds and SENTENCE_END.search(e["text"]):
+            notes.append(current)
+            current = []
+    if idle and current:
+        notes.append(current)
+        current = []
+    return notes, current
+
+
+def _add_notes(files, notes: list[list[dict]], now: datetime.datetime) -> list[dict]:
+    events = []
+    for entries in notes:
+        text, source = note_of(entries)
+        events += files.run(lambda review, model: meeting.add_note(review, text, now=now, source=source))
+    if notes:
+        events += files.process()       # screened like a pasted note; a held one waits for the host
+    return events
+
+
+def follow(files, exe: str, since: int, conf: dict, *, root: Path, review_path: Path, log=print) -> None:
+    """The follower process: read the recording from its cursor, add notes, report listening, end when it stops."""
+    pending: list[dict] = []
+    started = datetime.datetime.now().replace(microsecond=0)
+    while True:
+        entries, since, status = tail(exe, since, conf["pause_seconds"])
+        notes, pending = chunk(pending, entries, pause=conf["pause_seconds"], max_seconds=conf["max_note_seconds"],
+                               idle=not entries or status != "recording")
+        try:
+            for event in _add_notes(files, notes, datetime.datetime.now().replace(microsecond=0)):
+                log(f"voice: {event}")
+        except MeetingError as exc:
+            log(f"voice: a note was not added: {exc}")
+        state = "listening" if status == "recording" else "stopped"
+        event = report_status(state, "meeting", "em-browser", now=datetime.datetime.now().replace(microsecond=0))
+        event["since"] = started.isoformat(timespec="seconds")
+        status_file(root, review_path).write_text(json.dumps(event), encoding="utf-8")
+        if status != "recording":
+            return
+
+
+def follower_pid_file(root: Path, review: Path) -> Path:
+    import server_control
+    return server_control.state_dir(root) / f"voice-{Path(review).stem}.pid"
+
+
+def follower_running(root: Path, review: Path) -> int | None:
+    import server_control
+    try:
+        pid = int(json.loads(follower_pid_file(root, review).read_text(encoding="utf-8"))["pid"])
+    except (OSError, ValueError, KeyError):
+        return None
+    return pid if server_control.alive(pid) else None
+
+
+def start_listening(model: Path, review: Path, cfg: dict, root: Path, *, today: datetime.date | None = None,
+                    wait_seconds: float = 15) -> list[dict]:
+    """start-voice-listening: the same code for the Meeting panel's button and ``em-browser voice --start`` (D6)."""
+    import server_control
+    with server_control.transition(root, action_name(review), "starting"):
+        return _start_listening(model, review, cfg, root, today=today or datetime.date.today(),
+                                wait_seconds=wait_seconds)
+
+
+def _start_listening(model, review, cfg, root, *, today, wait_seconds) -> list[dict]:
+    import os
+    import subprocess
+    import time
+    exe = voice_to_clip()
+    if not exe:
+        raise MeetingError("not-found", "voice-to-clip not found; install it (github.com/avkoval/voice-to-clip)")
+    if not meeting.today_consent(meeting.parse(Path(review).read_text(encoding="utf-8")), today):
+        raise MeetingError("consent missing", "record that the participants were told before listening")
+    events = []
+    before = recorder_status(exe)
+    if before and before["status"] == "recording":
+        since, started = before["cursor"], False     # follow the running one from now on, not started twice
+    else:
+        subprocess.Popen([exe, "--meeting"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+        deadline = time.monotonic() + wait_seconds
+        while True:
+            now_status = recorder_status(exe)
+            if now_status and now_status["status"] == "recording":
+                break
+            if time.monotonic() > deadline:
+                raise MeetingError("not-found", "voice-to-clip did not start recording; see its window")
+            time.sleep(0.5)
+        since, started = 0, True
+    if not follower_running(root, review):
+        import server_control
+        log = server_control.state_dir(root) / "voice.log"
+        server_control.rotate(log)
+        argv = [sys.executable, "-m", "em_browser", "voice", str(model), "--review", str(review), "--root", str(root),
+                "--follow", "--since", str(since)]
+        with log.open("a", encoding="utf-8") as out:
+            out.write(f"--- {datetime.datetime.now().isoformat(timespec='seconds')} listening\n")
+            out.flush()
+            process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
+                                       start_new_session=True, env={**os.environ, "PYTHONPATH": os.pathsep.join(
+                                           p for p in (str(Path(__file__).resolve().parent),
+                                                       os.environ.get("PYTHONPATH")) if p)})
+        follower_pid_file(root, review).write_text(json.dumps({"pid": process.pid}), encoding="utf-8")
+    now = datetime.datetime.now().replace(microsecond=0)
+    status = {**report_status("listening", "meeting", "em-browser", now=now), "since": now.isoformat()}
+    status_file(root, review).write_text(json.dumps(status), encoding="utf-8")
+    events.append({"type": "voice/listening-started", "recorder": "voice-to-clip --meeting" if started
+                   else "already recording", "started": started, "cursor": since})
+    import agent_runner           # Q2: the notes need the agent runner to become proposals
+    if not agent_runner.running(root, review):
+        try:
+            record = agent_runner.start(model, review, cfg, root, today=today)
+            events.append({"type": "agent/started", "pid": record["pid"]})
+        except agent_runner.AgentError as exc:
+            events.append({"type": "agent/not-started", "reason": str(exc)})
+    return events
+
+
+def stop_listening(root: Path, review: Path, *, wait_seconds: float = 15) -> list[dict]:
+    """stop-voice-listening: the microphone off at once, whoever started it; the same code for button and CLI."""
+    import server_control
+    with server_control.transition(root, action_name(review), "stopping"):
+        return _stop_listening(root, review, wait_seconds=wait_seconds)
+
+
+def _stop_listening(root, review, *, wait_seconds) -> list[dict]:
+    import os
+    import signal
+    import subprocess
+    import time
+    import server_control
+    exe = voice_to_clip()
+    status = recorder_status(exe) if exe else None
+    follower = follower_running(root, review)
+    if not (status and status["status"] == "recording") and not follower:
+        return []
+    if status and status["status"] == "recording":
+        subprocess.run([exe, "meeting", "stop"], capture_output=True, text=True, timeout=20)
+    deadline = time.monotonic() + wait_seconds
+    while follower and server_control.alive(follower) and time.monotonic() < deadline:
+        time.sleep(0.2)      # it reads the last lines, adds the last note, reports stopped
+    if follower and server_control.alive(follower):
+        os.kill(follower, signal.SIGTERM)
+    follower_pid_file(root, review).unlink(missing_ok=True)
+    now = datetime.datetime.now().replace(microsecond=0)
+    status_file(root, review).write_text(json.dumps(report_status("stopped", None, "em-browser", now=now)),
+                                         encoding="utf-8")
+    return [{"type": "voice/listening-stopped", "recorder": "voice-to-clip meeting stop"}]
+
+
+def voice_cli(argv: list[str]) -> int:
+    """``em-browser voice MODEL --review R --start|--stop|--status``; ``--follow`` is the follower process itself."""
+    import em_browser
+    ap = argparse.ArgumentParser(prog="em-browser voice",
+                                 description="Start or stop listening to the meeting (voice-to-clip); what is said "
+                                             "becomes meeting notes for the agent. The Meeting panel's buttons do the "
+                                             "same.")
+    ap.add_argument("model", help="path to event-model.yaml")
+    ap.add_argument("--review", help="Org review file (or `review` in em-browser.yaml)")
+    ap.add_argument("-c", "--config", help="config file (default: em-browser.yaml next to the model, if present)")
+    ap.add_argument("--root", help=em_browser.ROOT_HELP)
+    mode = ap.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--start", action="store_true", help="start listening (and the agent, if it is not running)")
+    mode.add_argument("--stop", action="store_true", help="stop listening; the microphone is off at once")
+    mode.add_argument("--status", action="store_true", help="what the Meeting panel's Voice section shows")
+    mode.add_argument("--follow", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--since", type=int, default=0, help=argparse.SUPPRESS)
+    a = ap.parse_args(argv[1:] if argv and argv[0] == "voice" else argv)
+    try:
+        files = meeting._files(a)
+        root = files.root or files.review.parent
+        cfg = em_browser.load_config(files.model, a.config, a.root)[0]
+        if a.follow:
+            exe = voice_to_clip()
+            if not exe:
+                raise MeetingError("not-found", "voice-to-clip not found")
+            follow(files, exe, a.since, voice_settings(cfg), root=root, review_path=files.review,
+                   log=lambda message: print(message, flush=True))
+            return 0
+        if a.status:
+            shown = panel(root, files.review)
+            print(f"voice: {(shown or {}).get('status') or ('not listening' if voice_to_clip() else 'voice-to-clip not installed')}")
+            return 0
+        events = (start_listening(files.model, files.review, cfg, root) if a.start
+                  else stop_listening(root, files.review))
+    except em_browser.OutsideProject as exc:
+        print(f"error: outside project: {exc}", file=sys.stderr)
+        return 2
+    except MeetingError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    print("\n".join(f"{e['type']}: {', '.join(f'{k}={v}' for k, v in e.items() if k != 'type')}" for e in events)
+          or "nothing was recording")
+    return 0
 
 
 # --- the agent skill (D9, D12) ------------------------------------------------------------------------------------

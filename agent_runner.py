@@ -302,8 +302,18 @@ def running_elsewhere(root: Path, review: Path) -> list[str]:
     return names
 
 
+def action_name(review: Path) -> str:
+    return f"agent-{review.stem}"
+
+
 def start(model: Path, review: Path, cfg: dict, root: Path, *, today: datetime.date | None = None) -> dict:
-    """start-agent: checks (D7, D8/Q4), then a detached ``em-browser agent … --run`` that logs to agent.log."""
+    """start-agent: checks (D7, D8/Q4), then a detached ``em-browser agent … --run`` that logs to agent.log. While it
+    starts, every page shows "starting…" (agent and voice controls D1)."""
+    with server_control.transition(root, action_name(review), "starting"):
+        return _start(model, review, cfg, root, today=today)
+
+
+def _start(model: Path, review: Path, cfg: dict, root: Path, *, today: datetime.date | None = None) -> dict:
     conf = settings(cfg)
     if running(root, review):
         raise AgentError("conflict", f"an agent is already running for {review.name}")
@@ -328,7 +338,13 @@ def start(model: Path, review: Path, cfg: dict, root: Path, *, today: datetime.d
 
 
 def stop(root: Path, review: Path) -> dict:
-    """stop-agent: a run in progress ends; its items stay in the inbox for the next start."""
+    """stop-agent: a run in progress ends; its items stay in the inbox for the next start. While it ends (up to
+    10 s), every page shows "stopping…" (agent and voice controls D1)."""
+    with server_control.transition(root, action_name(review), "stopping"):
+        return _stop(root, review)
+
+
+def _stop(root: Path, review: Path) -> dict:
     record = running(root, review)
     if not record:
         raise AgentError("not-found", f"no agent is running for {review.name}")
@@ -342,6 +358,16 @@ def stop(root: Path, review: Path) -> dict:
 
 def view(root: Path, review: Path) -> dict:
     """show-agent-status: what the Meeting panel and ``--status`` show."""
+    action = server_control.action_state(root, action_name(review))
+    if action and not action.get("error"):          # starting… / stopping…: a spinner, no button (D2)
+        return {"state": action["action"], "text": f"{action['action']}…", "buttons": [], "spinner": True}
+    shown = _view(root, review)
+    if action:
+        shown["error"] = action["error"]
+    return shown
+
+
+def _view(root: Path, review: Path) -> dict:
     record = running(root, review)
     if not record:
         return {"state": "not running", "text": "not running", "buttons": ["start"]}
