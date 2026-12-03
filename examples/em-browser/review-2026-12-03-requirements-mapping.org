@@ -1,0 +1,17 @@
+#+TITLE: Business requirements mapping
+#+LANGUAGE: en
+#+TODO: TODO COMMENTED | ACCEPTED REJECTED
+#+TODO: OPEN | DECIDED
+
+* Decisions
+
+** TODO D1 Derive links in both directions from the register and the model
+
+Store the requirement code and text in CSV. Use each slice's =req= list to
+build backlinks, so a mapping is edited in one place. The table also shows
+registered requirements with zero slices and slice codes missing from the
+register. Include the view in both the exported HTML and live reviewer.
+
+* Slices to review [0/1]
+
+- [ ] =browse-business-requirements= — requirements, gaps, deep links and live updates.

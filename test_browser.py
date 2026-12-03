@@ -57,7 +57,7 @@ class StaticPageInBrowser(unittest.TestCase):
         self.assertTrue(page.locator("#index").is_visible())
         page.locator("#index a", has_text="Lending").click()
         self.assertEqual(page.evaluate("location.hash"), "#lending")
-        page.locator("a.card[data-id=sc-borrow-copy]").click()
+        page.locator("a.card[data-id=cmd-borrow-copy]").click()
         self.assertEqual(self.visible_detail(page), ["borrow-copy"])
         self.assertEqual(page.locator("a.card.sel").count(), 1)
         self.assertGreater(page.locator("section.timeline:visible a.card.dim").count(), 0)
@@ -68,6 +68,21 @@ class StaticPageInBrowser(unittest.TestCase):
         page.locator("#results a:visible").first.click()
         page.wait_for_timeout(150)
         self.assertEqual(page.evaluate("location.hash"), "#lending/cmd-borrow-copy")
+        self.assertEqual(self.errors, [])
+
+    def test_a_card_links_directly_to_its_requirement_in_the_register(self):
+        page = self.open("library", "#lending/s:borrow-copy")
+        page.locator("#side .req a:visible", has_text="R-04").click()
+        row = page.locator('tr[id="!requirements/R-04"]')
+        row.wait_for()
+        self.assertEqual(page.evaluate("location.hash"), "#!requirements/R-04")
+        self.assertIn("21 days", row.inner_text())
+        self.assertIn("selected", row.get_attribute("class"))
+        row.get_by_role("link", name="borrow-copy").click()
+        self.assertEqual(self.visible_detail(page), ["borrow-copy"])
+        page.locator("header").get_by_role("link", name="Business requirements").click()
+        page.locator("#requirements-view").wait_for()
+        self.assertEqual(page.locator("#requirements-view tbody tr:visible").count(), 6)
         self.assertEqual(self.errors, [])
 
     def test_deep_links_theme_and_zoom(self):

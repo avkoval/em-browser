@@ -86,7 +86,7 @@
 <h3>{{ v.L.reads_h if s.type == 'state-view' else v.L.events_h }}</h3>{{ pills(s.events) or Markup('<span class="none">—</span>') }}
 {{ slice_review(v, sid) }}
 {% if s._req %}<h3>{{ v.L.req_h }}</h3>
-  {% for code in s._req %}<div class="req"><b>{{ code }}</b> {{ (v.data.reqs.get(code) or {}).get('text', '') }}</div>{% endfor %}{% endif %}
+  {% for code in s._req %}<div class="req"><a href="#!requirements/{{ code|urlencode }}">{{ code }}</a> {{ (v.data.reqs.get(code) or {}).get('text', '') }}</div>{% endfor %}{% endif %}
 <h3>{{ v.L.scenarios }} ({{ n }})</h3>
 {% for sc in s.gwt or [] %}{{ scenario(v, sc, 'gwt') }}{% endfor %}
 {% for sc in s.gt or [] %}{{ scenario(v, sc, 'gt') }}{% endfor %}

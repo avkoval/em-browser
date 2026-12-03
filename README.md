@@ -16,6 +16,8 @@ Instructions for AI agents writing models and review files: [AGENTS.md](AGENTS.m
   models, events. Slices are columns.
 - **Click a card:** the slice — type, screen and channels, command, read model, events, requirements with their text, a
   task link, the YAML line, and every scenario as Given / When / Then.
+- **Business requirements:** every registered requirement and its linked model cards. Cards link back to their
+  requirement rows. Unlinked requirements and codes missing from the register are visible in the table.
 - **Click an event:** which slices produce it and which read it (across chapters), with an example.
 - **Click an arrow:** only the scenarios behind that connection (e.g. the scenarios in which this command produces this
   event).
@@ -251,8 +253,8 @@ title: Library                     # page title (default: the model's `model` ke
 lang: en                           # en | uk
 output: viewer.html                # default: <model>.html next to the model
 chapters: {lending: 2 Lending}     # chapter titles; override the model's own
-requirements: [requirements.csv]   # CSV registers with the requirement text, shown on the slice
-requirement_columns: {code: code, text: text}
+requirements: [requirements.csv]   # CSV registers shown in Business requirements and on linked cards
+requirement_columns: {code: code, text: text}  # optional fields: reference, source (URL), status
 task_id: "T-{n:04d}"               # a task code per slice; n = slice order in the model (or set `task:` on a slice)
 task_url: "https://tracker.example.com/issue/{task}"   # makes the task code a link
 review: review-2026-11-27.org             # optional Org review, relative to this config file

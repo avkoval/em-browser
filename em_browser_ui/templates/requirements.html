@@ -1,0 +1,54 @@
+{% macro toolbar(v) -%}
+<span id="requirements-nav">
+  {% if v.requirement_slices %}
+  <a class="btn" data-size="sm" data-attr:data-variant="$_requirementsopen ? 'primary' : 'outline'"
+     href="#!requirements">{{ v.L.requirements_mapping }}</a>
+  {% endif %}
+</span>
+{%- endmacro %}
+
+{% macro panel(v) -%}
+<section id="requirements-view" data-show="$_requirementsopen" style="display:none" aria-labelledby="requirements-title">
+  <h2 id="requirements-title">{{ v.L.requirements_mapping }}</h2>
+  {% set registry = v.data.reqs %}
+  {% set show_source = (registry.values() | selectattr('reference') | first) or (registry.values() | selectattr('source') | first) %}
+  {% set show_status = registry.values() | selectattr('status') | first %}
+  {% if v.requirement_slices %}
+  <div class="requirements-scroll">
+    <table>
+      <thead><tr>
+        <th scope="col">{{ v.L.requirement_code }}</th>
+        <th scope="col">{{ v.L.requirement_text }}</th>
+        {% if show_source %}<th scope="col">{{ v.L.source }}</th>{% endif %}
+        {% if show_status %}<th scope="col">{{ v.L.requirement_status }}</th>{% endif %}
+        <th scope="col">{{ v.L.linked_slices }}</th>
+      </tr></thead>
+      <tbody>
+        {% for code, sids in v.requirement_slices.items() %}
+        {% set req = registry.get(code, {}) %}
+        {% set route = '!requirements/' ~ code %}
+        <tr id="{{ route }}" data-class:selected='$route == {{ route|js }}'
+            data-effect='$route == {{ route|js }} && el.scrollIntoView({block: "nearest"})'>
+          <th scope="row"><a href="#!requirements/{{ code|urlencode }}">{{ code }}</a></th>
+          <td>{{ req.text if code in registry else v.L.requirement_unknown }}</td>
+          {% if show_source %}
+          <td>
+            {% if req.source and req.source.startswith(('https://', 'http://')) %}
+            <a href="{{ req.source }}" target="_blank" rel="noopener">{{ req.reference or v.L.source }}</a>
+            {% else %}{{ req.reference or req.source or '' }}{% endif %}
+          </td>
+          {% endif %}
+          {% if show_status %}<td>{{ req.status or '' }}</td>{% endif %}
+          <td>
+            {% for sid in sids %}
+            <div><a href="{{ v.slice_href(sid) }}">{{ sid }}</a></div>
+            {% else %}<strong>{{ v.L.requirement_unlinked }}</strong>{% endfor %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<p>{{ v.L.none }}</p>{% endif %}
+</section>
+{%- endmacro %}

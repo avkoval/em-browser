@@ -33,10 +33,13 @@ from em_browser import (
     card_places,
     build_model_data,
     diagram_info,
+    load_requirements,
     load_review,
     not_ready,
     page_data,
     preview_proposals,
+    requirement_paths,
+    requirements_revision,
     yaml,
 )
 from em_browser_ui import (
@@ -84,9 +87,10 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
     agent_status = agent_runner.files_of(root, review_path)["status"] if root else None
     review_watchers: set[asyncio.Event] = set()
     model = build_model_data(model_path, cfg, base, lang)
-    last_model_attempt = model["modelRevision"]
-    watch_paths = {model_path.parent, review_path.parent}
-    watch_names = {model_path.name, review_path.name}
+    last_model_attempt = (model["modelRevision"], model["requirementsRevision"])
+    registers = requirement_paths(cfg, base)
+    watch_paths = {model_path.parent, review_path.parent, *(path.parent for path in registers)}
+    watch_names = {model_path.name, review_path.name, *(path.name for path in registers)}
     # the agent's and the voice agent's status show in the Meeting panel (voice review 2026-12-02, D13)
     voice_status = voice.status_file(root, review_path) if root else None
     for status_path in (agent_status, voice_status):
@@ -102,13 +106,14 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
         nonlocal model, last_model_attempt
         try:
             source = model_path.read_bytes()
-        except OSError:
+            requirements = load_requirements(cfg, base)
+        except (OSError, ValueError):
             return model
-        revision = hashlib.sha256(source).hexdigest()
+        revision = (hashlib.sha256(source).hexdigest(), requirements_revision(requirements))
         if revision != last_model_attempt:
             last_model_attempt = revision
             try:
-                model = build_model_data(model_path, cfg, base, lang, source=source)
+                model = build_model_data(model_path, cfg, base, lang, source=source, requirements=requirements)
             except (OSError, ValueError, TypeError, KeyError, AttributeError, yaml.YAMLError) as exc:
                 logger.warning("Keeping the previous model while %s cannot be loaded: %s", model_path, exc)
         return model
@@ -208,7 +213,8 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
     def model_events(data, review):
         """Patches after the YAML model changed: timelines, index, search, chapter list; the open detail re-fetches."""
         events = [SSE.patch_elements(fragment) for fragment in render_model_fragments(data, review, lang=lang)]
-        events.append(SSE.patch_signals({"_modelrev": data["modelRevision"], "_status": data["reviewStatuses"],
+        events.append(SSE.patch_signals({"_modelrev": data["modelRevision"],
+                                         "_requirementsrev": data["requirementsRevision"], "_status": data["reviewStatuses"],
                                          "_chapters": [c["id"] for c in data["chapters"]]}))
         return events
 
@@ -384,6 +390,7 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
             try:
                 last_hash = _review_hash(review_path)
                 last_revision = request.query_params.get("model_revision", model["modelRevision"])
+                last_requirements = request.query_params.get("requirements_revision", model["requirementsRevision"])
                 last_proposals = proposals_signature()
                 last_cards = card_signature()
                 last_agent = panel_signature()
@@ -411,11 +418,12 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
                         process()   # notes typed in Emacs, proposals accepted in Emacs
                     data, review = snapshot()
                     revision, current_hash = data["modelRevision"], _review_hash(review_path)
+                    model_changed = revision != last_revision or data["requirementsRevision"] != last_requirements
                     items, names = popup_state()
                     switched = review_path != last_path
                     if switched:
                         last_path = review_path
-                        last_revision = None         # redraw the model fragments: statuses come from the review
+                        model_changed = True        # redraw the fragments: statuses come from the review
                     patches, seen, popped, known_files = popup_events(seen, popped, known_files, items, names,
                                                                       switched=switched, lang=lang)
                     for event in patches:
@@ -423,16 +431,17 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
                     proposals = proposals_signature()
                     cards = card_signature()
                     agent_now = panel_signature()
-                    if current_hash == last_hash and revision == last_revision and agent_now == last_agent:
+                    if current_hash == last_hash and not model_changed and agent_now == last_agent:
                         if not changes:
                             yield ": keep-alive\n\n"
                         continue
-                    if revision != last_revision or proposals != last_proposals or cards != last_cards:
+                    if model_changed or proposals != last_proposals or cards != last_cards:
                         for event in model_events(data, review):
                             yield event
                     for event in review_events(data, review):
                         yield event
                     last_hash, last_revision, last_proposals, last_cards = current_hash, revision, proposals, cards
+                    last_requirements = data["requirementsRevision"]
                     last_agent = agent_now
             finally:
                 review_watchers.discard(stop_event)

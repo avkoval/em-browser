@@ -6,6 +6,7 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import yaml
 
@@ -74,6 +75,41 @@ class EveryViewIsRendered(unittest.TestCase):
         self.assertIn('"review"', re.search(r'"_chapters": (\[[^\]]*\])', page).group(1))
         self.assertIn("$route.split('/')[0] == '!review'", page)
 
+
+
+class RequirementsMapping(unittest.TestCase):
+    def test_the_register_shows_every_requirement_with_links_to_its_model_slices(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp).resolve()
+            model = folder / "event-model.yaml"
+            model.write_text("""slices:
+  - id: one
+    chapter: tests
+    req: [R-01, R-01, R-99]
+  - id: two
+    chapter: tests
+    req: [R-01]
+""", encoding="utf-8")
+            (folder / "em-browser.yaml").write_text("requirements: [reqs.csv]\n", encoding="utf-8")
+            (folder / "reqs.csv").write_text(
+                "code,text,reference,source,status\n"
+                "R-01,One & two,Task 769,https://example.com/769,For review\n"
+                "R-02,Unlinked requirement,,javascript:alert(1),\n", encoding="utf-8",
+            )
+            page = generate(model)
+            def row(code):
+                return re.search(rf'<tr id="!requirements/{code}".*?</tr>', page, re.DOTALL).group()
+
+            linked = row("R-01")
+            self.assertIn("One &amp; two", linked)
+            self.assertEqual(linked.count('href="#tests/s:one"'), 1)
+            self.assertIn('href="#tests/s:two"', linked)
+            self.assertIn('href="https://example.com/769"', linked)
+            self.assertIn("For review", linked)
+            self.assertIn("No linked cards", row("R-02"))
+            self.assertNotIn('href="javascript:', row("R-02"))
+            self.assertIn("Missing from register", row("R-99"))
+            self.assertIn('href="#tests/s:one"', row("R-99"))
 
 class OrgMarkup(unittest.TestCase):
     """Review texts are Org: rendered as HTML, escaped first, so a review file cannot inject markup or scripts."""
@@ -288,6 +324,38 @@ class ReviewServerFragments(unittest.TestCase):
         self.assertIn('id="review-save-error"', response.text)
         self.assertIn("review file changed", response.text)
 
+
+    def test_a_live_register_edit_refreshes_the_mapping_and_the_card_text(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp).resolve()
+            model = folder / "event-model.yaml"
+            model.write_text("slices: [{id: one, chapter: tests, req: [R-01]}]\n", encoding="utf-8")
+            review = folder / "review.org"
+            review.write_text("* Slices to review [0/1]\n\n- [ ] =one=\n", encoding="utf-8")
+            (folder / "em-browser.yaml").write_text("requirements: [reqs.csv]\n", encoding="utf-8")
+            register = folder / "reqs.csv"
+            register.write_text("code,text\nR-01,Original text\n", encoding="utf-8")
+            cfg, base = em_browser.load_config(model, None)
+            data = em_browser.build_model_data(model, cfg, base, "en")
+            app = review_server.create_app(model, cfg, base, "en", review)
+
+            async def register_changed(*paths, **options):
+                self.assertIn(register.parent, paths)
+                self.assertTrue(options["watch_filter"](None, str(register)))
+                yield {(None, str(register))}
+
+            register.write_text("code,text\nR-01,Updated text\n", encoding="utf-8")
+            with TestClient(app) as client, patch("review_server.awatch", register_changed):
+                response = client.get("/api/review/stream", params={
+                    "model_revision": data["modelRevision"], "requirements_revision": data["requirementsRevision"],
+                })
+                self.assertIn('id="requirements-view"', response.text)
+                self.assertIn("Updated text", response.text)
+                self.assertIn(data["modelRevision"], response.text)
+                self.assertNotIn("Original text", response.text)
+                detail = client.get("/fragments/detail", params={"datastar": '{"route":"tests/s:one"}'},
+                                    headers={"Datastar-Request": "true"})
+                self.assertIn("Updated text", detail.text)
 
 if __name__ == "__main__":
     unittest.main()

@@ -162,6 +162,31 @@ slices:
         params: {os_theme: dark, picked_theme: light, reopened: true, network: false}
         then: {theme: light}
 
+  - id: browse-business-requirements
+    chapter: model-browsing
+    type: state-view
+    screen: business-requirements-mapping
+    read_model: requirements-with-linked-slices
+    events: [model/viewer-generated, model/snapshot-read]
+    gt:
+      - name: the register shows every requirement with links to its model slices
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {route: '#!requirements', register_codes: [R-01, R-02], slice_references: {borrow-copy: [R-01]}}
+        then: {rows: [{code: R-01, slices: [borrow-copy]}, {code: R-02, coverage: unlinked}],
+               server_required: false}
+      - name: a card links directly to its requirement in the register
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {selected_slice: borrow-copy, requirement: R-01}
+        then: {route: '#!requirements/R-01', selected_code: R-01, backlinks: [borrow-copy]}
+      - name: a card reference with no register entry is visible as an unknown code
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {register_codes: [R-01], slice_references: {borrow-copy: [R-01, R-99]}}
+        then: {unknown_codes: [R-99], backlinks: {R-99: [borrow-copy]}}
+      - name: a live register edit refreshes the mapping and the card text
+        given: [{type: model/snapshot-read, revision: model-a}]
+        params: {mode: review-server, changed_file: requirements.csv}
+        then: {updated_views: [business-requirements-mapping, slice-detail], model_revision: model-a}
+
   - id: refresh-model-on-file-change
     chapter: model-browsing
     type: automation

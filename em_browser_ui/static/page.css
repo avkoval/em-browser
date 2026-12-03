@@ -258,3 +258,18 @@ svg text { fill: var(--foreground); pointer-events: none; }
 .later-form .input { flex: 1 1 200px; }
 .screen-later { margin-top: 8px; display: grid; gap: 4px; }
 .screen-later-slice { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+
+#requirements-view { padding: 1rem; overflow: auto; }
+#requirements-view h2 { margin: 0 0 1rem; }
+.requirements-scroll { overflow-x: auto; }
+.requirements-scroll table { width: 100%; border-collapse: collapse; }
+.requirements-scroll th, .requirements-scroll td {
+  padding: .65rem .75rem;
+  border-bottom: 1px solid var(--border);
+  text-align: start;
+  vertical-align: top;
+}
+.requirements-scroll thead th { background: var(--muted); }
+.requirements-scroll a, .req a { text-decoration: underline; }
+.requirements-scroll tbody th { white-space: nowrap; }
+.requirements-scroll tr.selected { background: var(--accent); }

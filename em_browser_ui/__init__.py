@@ -185,6 +185,10 @@ class View:
         self.chapters = data["chapters"]
         self.chapter_ids = [c["id"] for c in self.chapters]
         self.default_chapter = self.chapter_ids[0] if len(self.chapter_ids) == 1 else ""
+        self.requirement_slices = {code: [] for code in data.get("reqs", {})}
+        for sid, slice_ in self.slices.items():
+            for code in dict.fromkeys(slice_.get("_req") or []):
+                self.requirement_slices.setdefault(code, []).append(sid)
         self.producers: dict[str, list[str]] = {}
         self.readers: dict[str, list[str]] = {}
         for s in self.slices.values():
@@ -483,8 +487,10 @@ def render_model_fragments(data: dict, review: dict | None, *, lang: str, editab
     """Everything that depends on the YAML model, each with its own id, for a morph patch after the model changes."""
     view = View(data, review, editable=editable, lang=lang)
     timeline = env.get_template("timeline.html").module
+    requirements = env.get_template("requirements.html").module
     return [str(timeline.canvas(view)), str(timeline.index(view)), str(timeline.search(view)),
-            str(timeline.chapter_select(view)), str(env.get_template("screens.html").module.all(view))]
+            str(timeline.chapter_select(view)), str(env.get_template("screens.html").module.all(view)),
+            str(requirements.toolbar(view)), str(requirements.panel(view))]
 
 
 def render_review_body(data: dict, review: dict, *, lang: str, editable: bool = True) -> str:

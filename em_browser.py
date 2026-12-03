@@ -30,7 +30,7 @@ try:
 except ImportError:
     sys.exit("em-browser needs PyYAML (Arch: pacman -S python-yaml; elsewhere: pip install pyyaml)")
 
-__version__ = "0.7.1"
+__version__ = "0.8.0"
 COMMANDS_HELP = """commands (each has its own --help, e.g. `em-browser review --help`):
   em-browser MODEL                  write the offline HTML browser (this command; options above)
   em-browser review MODEL --review R   live reviewer: decide, comment, approve; --verbose, --background,
@@ -123,17 +123,32 @@ def chapter_titles(model, cfg):
     return titles
 
 
+def requirement_paths(cfg, base):
+    return [confine(base / pathlib.Path(path).expanduser(), cfg.get("_root"))
+            for path in cfg.get("requirements") or []]
+
+
 def load_requirements(cfg, base):
-    """Requirement registers: CSV files with a code column and a text column (names configurable)."""
-    cols = {"code": "code", "text": "text", **(cfg.get("requirement_columns") or {})}
+    """Read CSV registers in order, preserving optional review status and source metadata."""
+    cols = {field: field for field in ("code", "text", "reference", "source", "status")}
+    cols.update(cfg.get("requirement_columns") or {})
     reqs = {}
-    for p in cfg.get("requirements") or []:
-        path = confine(base / pathlib.Path(p).expanduser(), cfg.get("_root"))
-        with open(path, newline="") as f:
-            for r in csv.DictReader(f):
-                if r.get(cols["code"]):
-                    reqs[r[cols["code"]]] = {"text": r.get(cols["text"], "")}
+    for path in requirement_paths(cfg, base):
+        with path.open(encoding="utf-8-sig", newline="") as file:
+            for row in csv.DictReader(file):
+                code = row.get(cols["code"])
+                if not code:
+                    continue
+                entry = {"text": row.get(cols["text"]) or ""}
+                for field in ("reference", "source", "status"):
+                    if value := row.get(cols[field]):
+                        entry[field] = value
+                reqs[code] = entry
     return reqs
+
+
+def requirements_revision(reqs):
+    return hashlib.sha256(json.dumps(reqs).encode()).hexdigest()
 
 
 def resolve_path(value, base):
@@ -359,7 +374,7 @@ def with_proposals(slices, proposals):
     return slices
 
 
-def build_model_data(model_path, cfg, base, lang, *, source=None, proposals=None):
+def build_model_data(model_path, cfg, base, lang, *, source=None, proposals=None, requirements=None):
     if source is None:
         source = model_path.read_bytes()
     text = source.decode()
@@ -392,13 +407,14 @@ def build_model_data(model_path, cfg, base, lang, *, source=None, proposals=None
             for ev in s.get("events") or []:
                 producer_chapter.setdefault(ev, s["_chapter"])
     chapters = list(dict.fromkeys(s["_chapter"] for s in slices))
-    reqs = load_requirements(cfg, base)
+    reqs = load_requirements(cfg, base) if requirements is None else requirements
     return {
         "title": cfg.get("title") or model.get("model") or model_path.stem,
         "titles": {c: title_of(c) for c in chapters},
         "chapters": [layout(c, title_of, slices, producer_chapter, S) for c in chapters],
         "slices": {s["id"]: s for s in slices},
-        "reqs": {c: reqs[c] for s in slices for c in s["_req"] if c in reqs},
+        "reqs": reqs,
+        "requirementsRevision": requirements_revision(reqs),
         "taskUrl": cfg.get("task_url"),
         "model": model_path.name,
         "modelRevision": hashlib.sha256(source).hexdigest(),
@@ -426,7 +442,7 @@ def preview_proposals(model_path, cfg, base, lang, model_data, review_file):
     if not proposals:
         return model_data
     try:
-        return build_model_data(model_path, cfg, base, lang, proposals=proposals)
+        return build_model_data(model_path, cfg, base, lang, proposals=proposals, requirements=model_data["reqs"])
     except (OSError, ValueError, TypeError, KeyError, AttributeError, yaml.YAMLError):
         return model_data       # the model on disk does not load: keep showing the last good one
 
@@ -496,7 +512,8 @@ def build(model_path, cfg, base, lang, review_path=None, diagram_path=None, revi
         meeting_view["voice"] = voice.panel(root, review_file, lang)
     data = page_data(model_data, review, diagram, root, meeting_state)
     page = render_page(data, review, lang=lang, editable=editable, meeting=meeting_view,
-                       stream_url=f"/api/review/stream?model_revision={data['modelRevision']}" if editable else "")
+                       stream_url=(f"/api/review/stream?model_revision={data['modelRevision']}"
+                                   f"&requirements_revision={data['requirementsRevision']}") if editable else "")
     return page, len(data["chapters"]), len(model_data["slices"])
 
 
