@@ -406,6 +406,22 @@ class View:
         return entries
 
     # --- index -------------------------------------------------------------------------------------------------
+    def diagram_entries(self) -> list[dict]:
+        """The Diagrams view's cards: the whole context map, the mind map, each chapter's map, then the attached ones."""
+        dv = self.data.get("diagramViews") or {}
+        out = []
+        if dv.get("contextMap"):
+            out.append({"id": "context-map", "title": self.L["context_map_whole"], "kind": "context", "derived": True,
+                        "rendered": dv["contextMap"], "about": []})
+        if dv.get("mindmap"):
+            out.append({"id": "mindmap", "title": self.L["mindmap"], "kind": "mindmap", "derived": True,
+                        "rendered": dv["mindmap"], "about": []})
+        for cid, rendered in (dv.get("chapterMaps") or {}).items():
+            out.append({"id": f"context-map-{cid}", "title": f"{self.L['context_map']} · {self.data['titles'].get(cid, cid)}",
+                        "kind": "context", "derived": True, "rendered": rendered,
+                        "about": [{"kind": "chapter", "name": cid}]})
+        return out + list(dv.get("attached") or [])
+
     def later_lines(self, s: dict) -> list[str]:
         """"later: <reason>" under a slice's column, in at most two lines of the column's width."""
         if not s.get("_later"):

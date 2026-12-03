@@ -18,7 +18,9 @@ refused.
 
 Actions:
 - propose: a model change as YAML with `add_slices`, `replace_slices` (full slices), `remove_slices` (ids),
-  `glossary` (term: text), `chapters` ({id, title}), `screens` (name: {mockup: PlantUML Salt}); a title, a rationale,
+  `glossary` (term: text), `chapters` ({id, title}), `screens` (name: {mockup: PlantUML Salt}), `diagrams` (id:
+  {title, kind, format, source, about: [slice:id, chapter:id, screen:name]}, in a format listed as rendering here:
+  D2 for architecture and containers, PlantUML for sequences, activities and mind maps); a title, a rationale,
   and the notes it comes from. A slice has id, chapter, type (state-change | state-view | automation | translation),
   screen, channels, command, events, read_model, gwt (Given/When/Then scenarios) or gt (Given/Then), req. Events are
   past tense `<context>/<name>`, commands imperative. Scenarios use concrete values; cover failures with then_error.

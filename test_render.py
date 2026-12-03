@@ -111,6 +111,19 @@ class RequirementsMapping(unittest.TestCase):
             self.assertIn("Missing from register", row("R-99"))
             self.assertIn('href="#tests/s:one"', row("R-99"))
 
+    def test_a_card_reference_with_no_register_entry_is_visible_as_an_unknown_code(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp).resolve()
+            model = folder / "event-model.yaml"
+            model.write_text("slices:\n  - id: one\n    chapter: tests\n    req: [R-01, R-99]\n", encoding="utf-8")
+            (folder / "em-browser.yaml").write_text("requirements: [reqs.csv]\n", encoding="utf-8")
+            (folder / "reqs.csv").write_text("code,text\nR-01,Registered\n", encoding="utf-8")
+            page = generate(model)
+            unknown = re.search(r'<tr id="!requirements/R-99".*?</tr>', page, re.DOTALL).group()
+            self.assertIn("Missing from register", unknown)          # the unknown code has its own row
+            self.assertIn('href="#tests/s:one"', unknown)            # with the card that refers to it
+            self.assertIn('href="#!requirements/R-99"', page)        # and the card links to that row
+
 class OrgMarkup(unittest.TestCase):
     """Review texts are Org: rendered as HTML, escaped first, so a review file cannot inject markup or scripts."""
 

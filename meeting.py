@@ -472,7 +472,7 @@ def inbox(state: dict, model: str | None = None) -> dict:
 def change_words(summary: dict) -> str:
     """A proposal's change in one line: ``adds cancel-reservation; changes borrow-copy``."""
     words = {"add_slices": "adds", "replace_slices": "changes", "remove_slices": "removes", "glossary": "glossary",
-             "chapters": "chapters", "screens": "screens"}
+             "chapters": "chapters", "screens": "screens", "diagrams": "diagrams"}
     return "; ".join(f"{words[k]} {', '.join(v)}" for k, v in summary.items() if v)
 
 
@@ -883,7 +883,9 @@ def apply_accepted(review: str, model: str, *, today: datetime.date) -> tuple[st
 
 # --- the change block: whole slices, glossary and chapter entries (D3, D4, D15) ----------------------------------
 
-CHANGE_KEYS = {"add_slices", "replace_slices", "remove_slices", "glossary", "chapters", "screens"}
+CHANGE_KEYS = {"add_slices", "replace_slices", "remove_slices", "glossary", "chapters", "screens", "diagrams"}
+# a proposal may add or change an attached diagram, written inline (review 2026-12-03, diagrams D6)
+DIAGRAM_KEYS = {"title", "kind", "format", "source", "image", "about"}
 SCREEN_KEYS = {"mockup", "image"}       # a proposal may add or change a screen's mockup (review 2026-11-30 Q2)
 MAX_MOCKUP = 20_000
 SLICE_KEYS = {"id", "chapter", "type", "req", "requirements", "screen", "channels", "command", "route", "events",
@@ -936,6 +938,21 @@ def parse_change(text: str) -> dict:
             and (not entry.get("image") or re.match(r"https?://", entry["image"]))
             for name, entry in screens.items()):
         raise MeetingError("invalid", "screens are name: {mockup: Salt text, image: http(s) link}")
+    import diagrams as diagram_formats
+    diagrams = change.get("diagrams", {})
+    if not isinstance(diagrams, dict) or not all(
+            isinstance(name, str) and re.match(r"^[a-z0-9][a-z0-9-]*$", name) and isinstance(entry, dict) and entry
+            and set(entry) <= DIAGRAM_KEYS
+            and all(isinstance(entry.get(k), str) for k in ("title", "kind", "format", "source", "image") if k in entry)
+            and entry.get("kind", "other") in diagram_formats.KINDS
+            and entry.get("format", "plantuml") in diagram_formats.FORMATS
+            and len(entry.get("source") or "") <= 2 * MAX_MOCKUP
+            and (not entry.get("image") or re.match(r"https?://", entry["image"]))
+            and (entry.get("source") or entry.get("image"))
+            and isinstance(entry.get("about", []), list) and all(isinstance(a, str) for a in entry.get("about", []))
+            for name, entry in diagrams.items()):
+        raise MeetingError("invalid", "diagrams are id: {title, kind, format, source (inline text) or image (http(s) "
+                                      "link), about: [slice:id, chapter:id, screen:name]}")
     ids = [s["id"] for key in ("add_slices", "replace_slices") for s in change.get(key) or []] + removed
     if len(ids) != len(set(ids)):
         raise MeetingError("invalid", "a slice appears twice in the change")
@@ -981,6 +998,8 @@ def change_summary(change: dict) -> dict:
         summary["chapters"] = [c["id"] for c in change["chapters"]]
     if change.get("screens"):
         summary["screens"] = sorted(change["screens"])
+    if change.get("diagrams"):
+        summary["diagrams"] = sorted(change["diagrams"])
     return summary
 
 
@@ -998,14 +1017,20 @@ def slice_hashes(model: str) -> dict[str, str]:
 
 
 def screen_hashes(model: str) -> dict[str, str]:
-    screens = _model_dict(model).get("screens") or {}
-    return {f"screen:{name}": _hash(entry) for name, entry in screens.items()} if isinstance(screens, dict) else {}
+    data = _model_dict(model)
+    found = {}
+    for key, prefix in (("screens", "screen"), ("diagrams", "diagram")):
+        entries = data.get(key) or {}
+        if isinstance(entries, dict):
+            found.update({f"{prefix}:{name}": _hash(entry) for name, entry in entries.items()})
+    return found
 
 
 def _touched_hashes(change: dict, model: str) -> dict[str, str]:
     current = {**slice_hashes(model), **screen_hashes(model)}
     touched = [s["id"] for s in change.get("replace_slices") or []] + list(change.get("remove_slices") or [])
     touched += [f"screen:{name}" for name in change.get("screens") or {}]
+    touched += [f"diagram:{name}" for name in change.get("diagrams") or {}]
     return {key: current[key] for key in touched if key in current}
 
 
@@ -1158,6 +1183,8 @@ def apply_change(model: str, change: dict) -> str:
                                                  for k, v in change["glossary"].items()], data.get("glossary"))
     if change.get("screens"):
         lines = _set_screens(lines, data, change["screens"])
+    if change.get("diagrams"):
+        lines = _set_screens(lines, data, change["diagrams"], key="diagrams")
     if change.get("chapters"):
         current = data.get("chapters")
         entries = ([f"{_dump_entry(c['id'])}: {_dump_entry(c['title'])}" for c in change["chapters"]]
@@ -1169,20 +1196,20 @@ def apply_change(model: str, change: dict) -> str:
     return result
 
 
-def _set_screens(lines: list[str], data: dict, screens: dict) -> list[str]:
-    """Merge proposed screens into the top-level ``screens:`` block; the block is rewritten, the rest stays."""
-    merged = {name: dict(entry) for name, entry in (data.get("screens") or {}).items() if isinstance(entry, dict)}
+def _set_screens(lines: list[str], data: dict, screens: dict, key: str = "screens") -> list[str]:
+    """Merge proposed screens (or diagrams) into their top-level block; the block is rewritten, the rest stays."""
+    merged = {name: dict(entry) for name, entry in (data.get(key) or {}).items() if isinstance(entry, dict)}
     for name, entry in screens.items():
         merged[name] = {**merged.get(name, {}), **entry}
-    block = ["screens:"]
+    block = [f"{key}:"]
     for name, entry in merged.items():
         block.append(f"  {_dump_entry(name)}:")
-        for key, value in entry.items():
+        for field, value in entry.items():
             if isinstance(value, str) and "\n" in value:
-                block += [f"    {key}: |", *(f"      {line}" if line else "" for line in value.rstrip("\n").split("\n"))]
+                block += [f"    {field}: |", *(f"      {line}" if line else "" for line in value.rstrip("\n").split("\n"))]
             else:
-                block.append(f"    {key}: {_dump_entry(value)}")
-    found = _top_level(lines, "screens")
+                block.append(f"    {field}: {_dump_entry(value)}")
+    found = _top_level(lines, key)
     if found:
         return lines[:found[0]] + block + lines[found[1]:]
     at = next((i for i, l in enumerate(lines) if l.startswith("slices:")), len(lines))

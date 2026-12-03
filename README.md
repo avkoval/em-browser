@@ -217,6 +217,30 @@ applies it to the model, or proposes it to the group. Export to Event Modelers w
 warning.
 Full examples: [lending library](examples/library/event-model.yaml) and [Em Browser's own workflow](examples/em-browser/event-model.yaml).
 
+## Diagrams
+
+The **Diagrams** view (`#!diagrams`) shows other views of the system next to the event model. em-browser draws three
+from the model itself, so they never disagree with it: a **context map** (contexts from message names such as
+`loan/started`, flows through automations and translations), a **sequence** per slice (a tab in the slice panel, with
+refusals as alternative branches), and a **mind map** of chapters, slices and messages. Other diagrams are attached in
+a `diagrams:` section with the cards they are about:
+
+```yaml
+diagrams:
+  lending-containers:
+    title: Lending containers
+    kind: c4                       # sequence | activity | state | component | c4 | deployment | mindmap | context | other
+    file: diagrams/lending.d2      # or source: | inline; the format from the extension, the text, or format:
+    about: [chapter:lending, slice:borrow-copy]
+  workshop: {title: Workshop board, kind: other, image: 'https://miro.com/app/board/…'}   # a link, never fetched
+```
+
+Formats: PlantUML, D2, Graphviz, Mermaid (with `mmdc`, or through draw.io) and draw.io files. Each is rendered at
+generation time by its local command to cleaned SVG and put into the page inline, so the static file still works
+offline and the page runs no diagram library; a format whose tool is missing shows its source with how to install it.
+`em-browser tools` lists what renders on this computer (`--json` for agents); the reviewer prints it with `--verbose`.
+Message names in a diagram that the model does not have are flagged as possibly stale.
+
 ## Exchange with Event Modelers (EM-Studio)
 
 em-browser reads and writes the JSON of Martin Dilger's tooling (EM-Studio, [app.eventmodelers.ai](https://app.eventmodelers.ai),

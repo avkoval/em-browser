@@ -98,7 +98,10 @@ def prompt(box: dict, model: Path, review: Path, cli: str) -> str:
            f"(also revise, ask, flag; see the instructions). Run `em-browser <command> --help` for the options."
            if cli == "claude" else
            "Answer with the actions JSON only (one action per item; the change is YAML text).")
-    return (f"Model: {model}\nReview: {review}\n\n{how}\n\nThe inbox (JSON):\n"
+    import diagrams        # a proposed diagram must be in a format that renders here (diagrams review D12)
+    formats = ", ".join(diagrams.available()) or "none"
+    return (f"Model: {model}\nReview: {review}\nDiagram formats that render here: {formats}\n\n{how}\n\n"
+            f"The inbox (JSON):\n"
             f"{json.dumps(box, ensure_ascii=False, indent=2, default=str)}\n")
 
 

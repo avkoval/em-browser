@@ -91,6 +91,38 @@ screens:
 - A mockup can also be a file inside the project: `mockup_file: screens/catalogue.puml` (relative to the model).
 - In meeting mode, a proposal may change screens: `screens: {catalogue: {mockup: "…"}}` in the change.
 
+### Diagrams
+
+Besides the event model, a model can carry other views in a top-level `diagrams:` section: a C4 or container view, a
+deployment, a process, a mind map. The event model stays the source of truth for behaviour; a diagram says which cards
+it is about, so em-browser can point at it when the model moves on. em-browser itself draws a context map, a sequence
+per slice and a mind map from the model; do not draw those by hand.
+
+```yaml
+diagrams:
+  lending-containers:
+    title: Lending containers
+    kind: c4                    # sequence | activity | state | component | c4 | deployment | mindmap | context | other
+    format: d2                  # or from the file extension: .puml .d2 .dot .mmd .drawio
+    file: diagrams/lending-containers.d2     # or source: | with the text inline
+    about: [chapter:lending, slice:borrow-copy, screen:catalogue]
+```
+
+Run `em-browser tools` (or `--json`) first, and write a diagram only in a format that renders on this computer, unless
+the human asks for another. Pick the language that fits the part:
+
+| Part | Language |
+|---|---|
+| architecture, containers, context maps, deployment | **D2** (clearest automatic layout for boxes and arrows) |
+| sequences, activities, state machines, mind maps, C4 with standard shapes | **PlantUML** |
+| large dependency graphs | **Graphviz** (`dot`) |
+| the team already keeps it in Mermaid (GitLab, Markdown) | **Mermaid** |
+| people edit it by hand in draw.io | **draw.io** (`.drawio` file) |
+| drawn elsewhere (Miro, a whiteboard) | `kind: other` with an `image:` link; never fetched |
+
+Name messages in a diagram as the model does (`loan/started`): em-browser flags a `context/name` that the model does
+not have as possibly stale. Screen mockups stay PlantUML Salt in `screens:`.
+
 ### Running the reviewer
 
 Prefer giving the human the command with absolute paths, so they start it themselves:

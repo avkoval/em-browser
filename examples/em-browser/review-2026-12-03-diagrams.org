@@ -1,0 +1,133 @@
+#+title: em-browser — diagrams next to the event model: model review
+#+date: 2026-12-03
+#+TODO: TODO COMMENTED | ACCEPTED REJECTED
+#+TODO: OPEN | DECIDED
+
+Model: [[file:event-model.yaml][event-model.yaml]], new chapter =diagrams= (3 slices) and a new scenario on
+=submit-proposal=.
+
+The event model shows behaviour slice by slice. In a team review, a talk with the customer or a business analyst, or
+for the solution architect, other views help too: how the parts fit together (a context map, C4 containers), how one
+feature runs (a sequence), a process (an activity), a mind map. Proposal: em-browser shows such diagrams next to the
+timeline, linked to the cards they are about. The event model stays the source of truth for behaviour: every other
+diagram is either *derived* from it (so it cannot disagree) or *attached* with the cards it is about (so em-browser can
+point at it when the model moves on).
+
+Review the decisions, check the slices, answer the questions, then approve.
+
+Approved 2026-12-03
+
+* Decisions
+
+** ACCEPTED D1 Attached diagrams live in a =diagrams:= section, like screens
+#+begin_src yaml
+diagrams:
+  lending-c4:
+    title: Lending containers
+    kind: c4                          # sequence | activity | component | c4 | deployment | mindmap | other
+    file: diagrams/lending-c4.puml    # or source: | with the PlantUML text inline
+    about: [chapter:lending, slice:borrow-copy, screen:catalogue]
+#+end_src
+Rendered with the local PlantUML like a mockup: the same cache, the cleaned SVG (no scripts, no outside links), the 10 s
+limit, files only inside the project, the source shown when PlantUML is missing or fails. C4 uses PlantUML's bundled
+C4 library (=!include <C4/C4_Container>=), nothing fetched from the network.
+
+** ACCEPTED D2 Where diagrams show
+- A *Diagrams* view (=#!diagrams=, a button next to *Business requirements*): the whole context map first, then every
+  attached diagram, grouped by kind.
+- Each diagram opens in a pop-up like a screen (=#!diagrams/lending-c4=), with its source one click away.
+- A chapter's index lists the diagrams about it; a slice panel and a screen pop-up list the diagrams about that card.
+
+** ACCEPTED D3 em-browser points at diagrams that may be stale
+An =about= reference to a card that is not in the model is a warning. A message name in a diagram's text
+(=loan/begun=) that the model does not have is flagged on the diagram ("not in the model, renamed?"). That is a text
+match, so it only catches names written as =context/name=; it is a hint, not a check.
+
+** ACCEPTED D4 The context map is derived from the model
+Each /context/ (the part before the slash in =loan/started=) is a box with its commands and events; arrows are the
+flows between contexts: an automation whose read model reads one context and whose command goes to another, a read
+model that reads several. A translation's source is an external context outside the boundary. Per chapter and for the
+whole model.
+
+** ACCEPTED D5 Each slice has a derived sequence
+A *Sequence* tab in the slice panel, next to the scenarios: state change = actor → screen → command → events (from its
+first scenario, with its example values); each refusal an =alt= branch; state view = events → read model → screen;
+automation = todo list → processor → command → events. Drawn by em-browser as PlantUML text and rendered like the rest.
+
+** ACCEPTED D6 The meeting agent and voice may propose diagrams
+A proposal's change may hold =diagrams:= like =screens:= (the same screening and secret check). So "draw how the
+payment provider fits in" in a meeting can become a proposed C4 diagram the group accepts.
+
+** ACCEPTED D7 Not exported to Event Modelers
+Their JSON has no place for diagrams; export leaves them out and says so (as it does for the glossary).
+
+* Decisions after the answers
+
+** ACCEPTED D8 Any diagram language; the writer picks the best one for the part
+Follows from Q1. A diagram's text may be PlantUML, D2, Graphviz (dot) or Mermaid: =format: d2=, or from the file
+extension (=.puml=, =.d2=, =.dot=, =.mmd=). Each is rendered at generation time by its own local command (=plantuml=,
+=d2=, =dot=, =mmdc=) to SVG, with the same rules as mockups: cleaned SVG, 10 s limit, cache per format and text, files
+inside the project. The page never runs a diagram library. A format whose tool is missing shows the source with how to
+install it; the others still render. Checked on this computer 2026-12-03: plantuml 1.2026.8, d2 0.8.1 and graphviz
+16.1.2 installed, mmdc (Mermaid CLI) not.
+
+** ACCEPTED D9 Guidance for agents on which language fits which part
+=AGENTS.md= gets a short table, and the agent chooses per diagram:
+- *D2*: architecture, containers, context maps, deployment: the clearest automatic layout for boxes and arrows.
+- *PlantUML*: sequences, activities, state machines, mind maps, C4 with its standard shapes; screen mockups stay Salt.
+- *Graphviz*: large dependency graphs.
+- *Mermaid*: when the team already writes Mermaid elsewhere (GitLab, Markdown) and wants the same text here.
+- A diagram drawn outside (Miro, draw.io): =kind: other= with an =image:= link, shown as a link, never fetched.
+
+** ACCEPTED D10 Derived diagrams use the best installed language
+The context map (D4) is drawn with D2 when =d2= is installed, else with PlantUML. The slice sequence (D5) and the mind
+map (Q2) are PlantUML, which em-browser already needs for mockups.
+
+** ACCEPTED D11 draw.io files too
+Asked on 2026-12-03 ("we can also generate drawio diagrams and the tooling is available here too"). =format: drawio=
+or a =.drawio= file: rendered with =drawio -x -f svg= (draw.io desktop 31.4.5 is installed here). People can keep
+editing such a file in draw.io; an agent can write one too (draw.io's XML), though D2 or PlantUML text is easier to
+review in a diff. draw.io also reads Mermaid, so Mermaid renders through it when the Mermaid CLI is missing. draw.io
+starts a whole desktop app per export, so its time limit is 60 s instead of 10 s, and the cache matters more.
+
+** ACCEPTED D12 em-browser checks which diagram tools are installed
+=em-browser tools= lists each format with its tool, version and whether it is installed (with an install hint when
+not); =--json= for agents. The reviewer prints the list when it starts with =--verbose=, the Diagrams view shows it at
+the bottom, and the meeting agent's instructions include it. =AGENTS.md= (D9) tells agents to run =em-browser tools=
+first and write diagrams only in a format that renders here, unless the human asks for another.
+
+* Slices to review [0/5]
+
+- [X] =show-attached-diagram= — new: the diagrams section, the Diagrams view, cards, pop-up, stale hints, safety
+- [X] =derive-context-map= — new: contexts and flows from message names; external systems; per chapter and whole
+- [X] =derive-slice-sequence= — new: the Sequence tab for state changes, refusals, read models, automations
+- [X] =submit-proposal= — new scenario: a proposal may add or change an attached diagram
+- [X] =list-diagram-tools= — new: =em-browser tools= (and =--json=), the reviewer's start line, the Diagrams view, the agent
+
+* Open questions
+
+** DECIDED Q1 PlantUML only, or also Mermaid or D2?
+Mermaid is popular in Markdown and GitLab, but rendering it needs its JavaScript library (about 3 MB) in the page or a
+Node tool; D2 needs the =d2= binary. PlantUML is already used for mockups and covers sequence, activity, component, C4,
+deployment and mind maps.
+
+Agent recommendation: PlantUML only for now; =kind: other= with an =image:= link covers a diagram drawn elsewhere
+(Miro, draw.io), shown as a link like a screen image.
+*** Answer
+yes, all tooling available should be supported
+
+** DECIDED Q2 A derived mind map of the model too?
+Chapters → slices → their commands, read models and events, as a PlantUML mind map: an overview for a customer who
+does not read the timeline.
+
+Agent recommendation: yes, as a third derived view in the Diagrams view; it costs little once D4 is there.
+*** Answer
+yes
+
+** DECIDED Q3 Which scenario does the sequence show?
+(a) The first scenario that succeeds, refusals as =alt= branches (D5). (b) A tab per scenario. (c) A sequence per
+storyline across its slices instead of per slice.
+
+Agent recommendation: (a) per slice now; (c) later, once storylines are used more.
+*** Answer
+(a)

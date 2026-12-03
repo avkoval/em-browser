@@ -69,6 +69,14 @@ record). A terminal screen (its scenarios carry `cli:` command lines, or `screen
 terminal session instead: each command line with its outcomes and refusals, and a read model's example as output.
 Escape or a click outside closes it.
 
+### Diagrams
+
+**Diagrams** (next to Business requirements) shows the context map of the whole model and of each chapter, a mind map
+of the model, and every diagram attached to the model (C4, deployment, activities, draw.io files…), each with the cards
+it is about; click one to see it large and its source. A slice's panel has a **Sequence** tab next to its scenarios. A
+diagram that mentions a message the model no longer has is marked "renamed?". Everything is in the HTML file itself, as
+SVG, so a page sent by e-mail shows the diagrams too.
+
 ### Slices for later
 
 A slice the group wants built later: open any of its cards and press **For later…**, give the reason ("after the

@@ -5,6 +5,7 @@
 {%- import 'screens.html' as sc -%}
 {%- import 'popups.html' as pu -%}
 {%- import 'requirements.html' as rq -%}
+{%- import 'diagrams.html' as dg -%}
 <!doctype html>
 <html lang="{{ v.lang }}">
 <head>
@@ -25,15 +26,16 @@
                         "_reviewopen": false, "_meetingopen": false, "_screentab": "", "_consent": (meeting or {}).note_input or false, "_reviewtab": "overview", "_saving": false, "_sha": (review or {}).sha256 or "",
                         "_status": v.statuses, "_dirty": v.text_flags(), "_saved": v.text_flags(),
                         "_modelrev": d.modelRevision, "_requirementsrev": d.requirementsRevision, "_reviewrev": (review or {}).sha256 or "",
-                        "_chapters": v.chapter_ids, "_pops": [], "_popclosed": []}|js }}'
+                        "_chapters": v.chapter_ids, "_pops": [], "_popclosed": [], "_slicetab": "scenarios"}|js }}'
       data-computed:chap='(c => $_chapters.includes(c) ? c : $_chapters.length == 1 ? $_chapters[0] : "")($route.split("/")[0])'
       data-computed:_requirementsopen="$route.split('/')[0] == '!requirements'"
+      data-computed:_diagramsopen="$route.split('/')[0] == '!diagrams'"
       data-computed:target='$chap ? $route.split("/").slice(1).join("/") : ""'
       data-init="$route = decodeURIComponent(location.hash.slice(1));
                  $_zoom = +localStorage.getItem('em-zoom') || 1;
                  $_theme = localStorage.getItem('em-theme') || ''"
-      data-on:hashchange__window="$route = decodeURIComponent(location.hash.slice(1)); $_screentab = ''"
-      data-on:keydown__window="evt.key == 'Escape' && ($_pops.length ? ($_popclosed = [...$_popclosed, $_pops[0]], $_pops = $_pops.slice(1)) : ($_searchopen = false, $_reviewopen = false, $_meetingopen = false, location.hash = $chap))"
+      data-on:hashchange__window="$route = decodeURIComponent(location.hash.slice(1)); $_screentab = ''; $_slicetab = 'scenarios'"
+      data-on:keydown__window="evt.key == 'Escape' && ($_pops.length ? ($_popclosed = [...$_popclosed, $_pops[0]], $_pops = $_pops.slice(1)) : $route.startsWith('!diagrams/') ? (location.hash = '!diagrams') : ($_searchopen = false, $_reviewopen = false, $_meetingopen = false, location.hash = $chap))"
       data-effect="$route.split('/')[0] == '!review' && ($_reviewopen = true, $_meetingopen = false); $route == '!meeting' && ($_meetingopen = true, $_reviewopen = false); $route.startsWith('!review/D') && ($_reviewtab = 'decisions'); $route.startsWith('!review/Q') && ($_reviewtab = 'questions')">
 {#- Theme and zoom are per-viewer preferences: remembered in this browser, never sent to a server. -#}
 {#- No stored choice: follow the OS. The .dark class switches the shadcn/Basecoat tokens. -#}
@@ -55,15 +57,16 @@
   </span>
   <span style="flex:1"></span>
   {{ rq.toolbar(v) }}
+  {{ dg.toolbar(v) }}
   {% if meeting %}
   <button type="button" class="btn" data-size="sm" title="{{ L.meeting }}"
     data-attr:data-variant="$_meetingopen && !$target ? 'primary' : 'outline'"
-    data-on:click="$_requirementsopen ? location.hash = '!meeting' : ($_meetingopen = !$_meetingopen || !!$target, $_reviewopen = false, $target && (location.hash = $chap))">{{ L.meeting }}</button>
+    data-on:click="($_requirementsopen || $_diagramsopen) ? location.hash = '!meeting' : ($_meetingopen = !$_meetingopen || !!$target, $_reviewopen = false, $target && (location.hash = $chap))">{{ L.meeting }}</button>
   {% endif %}
   {% if review %}
   <button type="button" class="btn" data-size="sm" title="{{ L.review_status }}"
     data-attr:data-variant="$_reviewopen && !$target ? 'primary' : 'outline'"
-    data-on:click="$_requirementsopen ? location.hash = '!review' : ($_reviewopen = !$_reviewopen || !!$target, $_meetingopen = false, $target && (location.hash = $chap))">{{ L.review }}</button>
+    data-on:click="($_requirementsopen || $_diagramsopen) ? location.hash = '!review' : ($_reviewopen = !$_reviewopen || !!$target, $_meetingopen = false, $target && (location.hash = $chap))">{{ L.review }}</button>
   {% endif %}
   <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" data-on:click="$_zoom = Math.max(0.3, $_zoom / 1.2)">−</button>
   <span class="zoom" data-text="Math.round($_zoom * 100) + '%'">100%</span>
@@ -72,7 +75,8 @@
     data-on:click="$_theme = ($_theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) == 'dark' ? 'light' : 'dark'">◐</button>
 </header>
 {{ rq.panel(v) }}
-<main id="main" data-show="!$_requirementsopen" data-class:nopanel="(!$target || $target.startsWith('screen:')) && !$_reviewopen && !$_meetingopen">
+{{ dg.view(v) }}
+<main id="main" data-show="!$_requirementsopen && !$_diagramsopen" data-class:nopanel="(!$target || $target.startsWith('screen:')) && !$_reviewopen && !$_meetingopen">
   <div id="canvas">
     {{ tl.index(v) }}
     {{ tl.canvas(v) }}

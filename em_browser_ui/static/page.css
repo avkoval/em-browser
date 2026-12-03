@@ -273,3 +273,26 @@ svg text { fill: var(--foreground); pointer-events: none; }
 .requirements-scroll a, .req a { text-decoration: underline; }
 .requirements-scroll tbody th { white-space: nowrap; }
 .requirements-scroll tr.selected { background: var(--accent); }
+
+/* Diagrams (review 2026-12-03): the Diagrams view, its pop-ups, a slice's sequence. */
+#diagrams-view { padding: 16px; max-width: 1400px; }
+.diagram-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.diagram-card { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px;
+  align-content: start; min-width: 0; }
+.diagram-card h3 { margin: 0; font-size: 14px; }
+.diagram-thumb { display: block; max-height: 220px; overflow: hidden; }
+.diagram-thumb svg { max-width: 100%; height: auto; max-height: 220px; }
+.diagram-svg { overflow: auto; max-height: 75vh; }
+.diagram-svg svg { max-width: 100%; height: auto; }
+.diagram-backdrop { position: fixed; z-index: 49; }
+.diagram-card .diagram-close, .diagram-card .diagram-source { display: none; }
+.diagram-card.open { position: fixed; z-index: 50; inset: 24px; margin: auto; width: min(1200px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px); overflow: auto; background: var(--card); box-shadow: 0 12px 40px rgb(0 0 0 / 25%); }
+.diagram-card.open .diagram-thumb { max-height: none; overflow: visible; pointer-events: none; }
+.diagram-card.open .diagram-thumb svg { max-height: none; }
+.diagram-card.open .diagram-close, .diagram-card.open .diagram-source { display: block; }
+.diagram-card.open .diagram-source { pointer-events: auto; }
+.diagram-about, .diagram-links { display: flex; gap: 4px; flex-wrap: wrap; }
+.diagram-source pre { max-height: 40vh; overflow: auto; font-size: 12px; }
+.diagram-tools { margin-top: 16px; }
+.slice-sequence svg { max-width: 100%; height: auto; }

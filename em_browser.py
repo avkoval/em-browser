@@ -30,7 +30,7 @@ try:
 except ImportError:
     sys.exit("em-browser needs PyYAML (Arch: pacman -S python-yaml; elsewhere: pip install pyyaml)")
 
-__version__ = "0.8.0"
+__version__ = "0.9.0"
 COMMANDS_HELP = """commands (each has its own --help, e.g. `em-browser review --help`):
   em-browser MODEL                  write the offline HTML browser (this command; options above)
   em-browser review MODEL --review R   live reviewer: decide, comment, approve; --verbose, --background,
@@ -45,6 +45,7 @@ COMMANDS_HELP = """commands (each has its own --help, e.g. `em-browser review --
   em-browser heard MODEL --review R --preview|--apply ID|--status
                                     changes heard by voice, confirmed by you (the em-browser-voice skill)
   em-browser skill --install [--user]  install the em-browser-voice skill for Claude Code and Codex
+  em-browser tools [--json]          which diagram formats render here (plantuml, d2, graphviz, mermaid, drawio)
   em-browser voice MODEL --review R --start|--stop|--status
                                     listen to the meeting (voice-to-clip); speech becomes meeting notes
 """
@@ -423,6 +424,8 @@ def build_model_data(model_path, cfg, base, lang, *, source=None, proposals=None
         # user journeys across slices (exchange review D14); unknown slice ids are left out
         # screens: mockups and images by screen name (review 2026-11-30 D8); proposed mockups for the preview
         "screensSection": model.get("screens") if isinstance(model.get("screens"), dict) else {},
+        # attached diagrams (review 2026-12-03, diagrams D1)
+        "diagramsSection": model.get("diagrams") if isinstance(model.get("diagrams"), dict) else {},
         "proposedScreens": {name: {"by": p["decision"], **entry} for p in proposals or []
                             for name, entry in ((p["change"].get("screens") or {}).items())
                             if isinstance(entry, dict)},
@@ -478,9 +481,11 @@ def card_places(model_data):
 def page_data(model_data, review, diagram, root=None, meeting_state=None):
     """Model data plus what the page shows next to it: review statuses per slice, the diagram, the screens (with
     rendered mockups), the meeting state for card discussions (review server only), the version."""
+    import diagrams
     import screens
     return {**model_data, "reviewStatuses": slice_review_statuses(model_data["slices"], review), "diagram": diagram,
-            "screenViews": screens.views(model_data, root), "meetingState": meeting_state, "version": __version__}
+            "screenViews": screens.views(model_data, root), "diagramViews": diagrams.views(model_data, root),
+            "meetingState": meeting_state, "version": __version__}
 
 
 def build(model_path, cfg, base, lang, review_path=None, diagram_path=None, review_editable=False, *, model_data=None,
@@ -582,6 +587,9 @@ def serve_review(argv):
         except agent_runner.AgentError as exc:
             print(f"warning: the agent was not started: {exc}", file=sys.stderr, flush=True)
     print(f"em-browser review: {url} (Ctrl+C stops)", flush=True)
+    if a.verbose:           # which diagram formats render here (diagrams review D12)
+        import diagrams
+        print(diagrams.summary_line(), flush=True)
     if a.open:
         import threading
 
@@ -741,6 +749,9 @@ def main(argv=None):
     if argv and argv[0] == "heard":
         import voice
         sys.exit(voice.cli(argv))
+    if argv and argv[0] == "tools":
+        import diagrams
+        sys.exit(diagrams.cli(argv))
     if argv and argv[0] == "voice":
         import voice
         sys.exit(voice.voice_cli(argv))

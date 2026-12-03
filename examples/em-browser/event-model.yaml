@@ -40,6 +40,15 @@ glossary:
   background server: em-browser review --background; the server detaches, logs to .em-browser/review-PORT.log and
     keeps its process id in .em-browser/review-PORT.pid
   slice hash: SHA-256 of one slice's YAML; a proposal records the hashes of the slices it changes
+  attached diagram: a diagram someone (or an agent) wrote as text in a diagram language (PlantUML, D2, Graphviz,
+    Mermaid), kept in the model's diagrams section with the cards it is about, and rendered locally to SVG
+  diagram format: the language of a diagram's text, chosen per diagram by whoever writes it; each format is rendered by
+    its own local command (plantuml, d2, dot, mmdc, drawio), never in the browser
+  diagram tools: the local commands that render diagram formats, with their versions; em-browser tools lists which are
+    installed, so an agent writes diagrams only in a format that renders here
+  derived diagram: a diagram em-browser draws from the model itself (context map, a slice's sequence), so it can never
+    disagree with the model
+  context: the part of a message name before the slash (loan in loan/started); the unit of the context map
   slice for later: "a slice whose design is agreed but whose implementation is deferred on purpose; it carries
     'later: <reason>' in the model, and agents do not implement it until the key is removed"
   heard change: a change to the model or the review that an agent understood from speech (voice-to-clip's meeting or
@@ -60,6 +69,7 @@ chapters:
   - {id: screens, title: Screens}
   - {id: agent, title: Agent runner}
   - {id: voice, title: Voice-confirmed changes}
+  - {id: diagrams, title: Diagrams}
 
 # Review 2026-12-02 (screen sketches) D1: the agent's commands are a terminal screen.
 screens:
@@ -815,6 +825,12 @@ slices:
           - {type: proposal/submitted, decision: D7, state: TODO, based_on: [N1], change: {add_slices: [cancel-reservation]},
              slice_hashes: {}, model_changed: false}
       # Review 2026-11-30 Q2: the agent may propose screens and their mockups.
+      # Review 2026-12-03 (diagrams): the agent may add or change an attached diagram, like a mockup.
+      - name: a proposal may add or change an attached diagram
+        given: [{type: meeting/note-added, note: N8, text: 'Draw how the payment provider fits in.'}]
+        when: {type: proposal/submit, title: Payment provider in the containers, based_on: [N8],
+               change: {diagrams: {lending-c4: {title: Lending containers, kind: c4, source: '@startuml …'}}}}
+        then: [{type: proposal/submitted, decision: D11, change: {diagrams: [lending-c4]}}]
       # Review 2026-12-02 (slices for later): a discussion may move a slice to later, or bring it back.
       - name: a proposal may mark a slice for later or bring it back
         given: [{type: meeting/note-added, note: N6, text: 'Cancelling can wait until after the pilot.'}]
@@ -2059,3 +2075,189 @@ slices:
       - name: the Voice section offers Start listening when nothing records and Stop listening while it records
         given: [{type: voice/listening-started}]
         then: {voice: {status: 'listening to the meeting (em-browser, since 14:00)', buttons: [Stop listening]}}
+
+  # Review 2026-12-03 (diagrams): other views of the system next to the event model.
+  - id: show-attached-diagram
+    chapter: diagrams
+    type: state-view
+    screen: diagram-popup
+    read_model: attached-diagrams
+    events: [model/viewer-generated, diagram/rendered, diagram/render-failed]
+    gt:
+      - name: an attached diagram is rendered and listed in the Diagrams view and on the cards it is about
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params:
+          diagrams: {lending-c4: {title: Lending containers, kind: c4, file: diagrams/lending-c4.puml,
+                                  about: ['chapter:lending', 'slice:borrow-copy']}}
+        then: {diagrams_view: [Lending containers], slice_panel: {borrow-copy: [Lending containers]},
+               chapter: {lending: [Lending containers]}, popup: svg, url: 'viewer.html#!diagrams/lending-c4'}
+      # Asked on 2026-12-03: "we must be most generic … allow agent to decide the best form for a specific part".
+      - name: a D2 diagram is rendered with the local d2 like a PlantUML one with plantuml
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {diagrams: {lending-containers: {title: Lending containers, format: d2,
+                                                 source: "web -> lending: loan/start\nlending -> db"}}}
+        then: {diagram: lending-containers, renderer: 'd2 - -', popup: svg, scripts: 0}
+      - name: the format comes from the file extension when it is not given
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {diagrams: {a: {file: diagrams/a.puml}, b: {file: diagrams/b.d2}, c: {file: diagrams/c.dot},
+                            d: {file: diagrams/d.mmd}, e: {file: diagrams/e.drawio}}}
+        then: {formats: {a: plantuml, b: d2, c: graphviz, d: mermaid, e: drawio}}
+      # Review 2026-12-03 (diagrams) D11: draw.io files, edited by hand in draw.io.
+      - name: a draw.io file is rendered with the local draw.io and stays editable in draw.io
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {diagrams: {flow: {title: Lending flow, file: diagrams/lending.drawio}}}
+        then: {diagram: flow, renderer: 'drawio -x -f svg', popup: svg, time_limit: 60 s, edit_hint: open in draw.io}
+      - name: Mermaid is rendered with draw.io when the Mermaid CLI is missing
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {diagrams: {d: {format: mermaid, source: 'graph TD; A-->B'}}, mmdc: missing, drawio: installed}
+        then: {diagram: d, renderer: drawio, popup: svg}
+      - name: a format whose tool is not installed shows the source with how to install it
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {diagrams: {d: {format: mermaid, source: 'graph TD; A-->B'}}, mmdc: missing, drawio: missing}
+        then: {diagram: d, shown: source, warning: 'Mermaid CLI (mmdc) not found; install it or use another format'}
+      - name: an unknown format is refused with the list of formats
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {diagrams: {x: {format: visio, source: '…'}}}
+        then: {diagram: x, error: 'format is one of plantuml, d2, graphviz, mermaid, drawio'}
+      - name: a diagram drawn elsewhere is a link with its kind and cards
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {diagrams: {board: {title: Workshop board, kind: other, image: 'https://miro.com/app/board/x'}}}
+        then: {diagram: board, link: 'https://miro.com/app/board/x', fetched: false}
+      - name: a diagram can be written inline in the model instead of a file
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {diagrams: {loan-flow: {title: Loan flow, kind: activity,
+                                        source: "@startuml\nstart\n:Borrow;\nstop\n@enduml"}}}
+        then: {popup: svg, source_shown_on_request: true}
+      - name: a diagram file outside the project is refused
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {diagrams: {x: {title: X, file: ../shared/x.puml}}}
+        then: {diagram: x, error: outside project, svg: null}
+      - name: without PlantUML the diagram source is shown instead
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {plantuml: missing, diagrams: {lending-c4: {file: diagrams/lending-c4.puml}}}
+        then: {diagram: lending-c4, shown: source, warning: 'PlantUML not found (Arch: pacman -S plantuml)'}
+      - name: an about reference to a card that is not in the model is a warning
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {diagrams: {lending-c4: {about: ['slice:borrow-copy', 'slice:lend-ebook']}}}
+        then: {warning: 'diagram lending-c4: slice lend-ebook is not in the model'}
+      - name: a message named in a diagram that the model does not have is flagged as possibly stale
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {diagram_text: 'Borrower -> Lending : loan/start\nLending -> Bus : loan/begun',
+                 model_messages: [loan/start, loan/started]}
+        then: {diagram_warning: 'mentions loan/begun, which is not in the model (renamed?)'}
+
+  - id: derive-context-map
+    chapter: diagrams
+    type: state-view
+    screen: diagrams-view
+    read_model: context-map
+    events: [model/viewer-generated]
+    gt:
+      - name: the contexts of the model and the flows between them are drawn from message names
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {slices: {borrow-copy: {command: loan/start, events: [loan/started]},
+                          overdue-loans: {read_model: overdue-loans, events: [loan/started]},
+                          remind-overdue: {type: automation, read_model: overdue-loans, command: reminder/send,
+                                           events: [reminder/sent]}}}
+        then:
+          contexts: {loan: {commands: [loan/start], events: [loan/started]},
+                     reminder: {commands: [reminder/send], events: [reminder/sent]}}
+          flows: [{from: loan, to: reminder, via: 'remind-overdue (automation)'}]
+      - name: an external system is a context of its own, outside the boundary
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {slices: {import-catalogue: {type: translation, command: catalogue/import, events: [title/added]}}}
+        then: {contexts: {catalogue: {external: true}}, flows: [{from: catalogue, to: title, via: import-catalogue}]}
+      - name: the context map is drawn with D2 when it is installed and with PlantUML otherwise
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {d2: missing}
+        then: {context_map: {format: plantuml}}
+      - name: each chapter has its own context map and the Diagrams view has the whole one
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {chapters: [catalogue, lending]}
+        then: {diagrams_view: [Context map (whole model)], chapter_maps: [catalogue, lending]}
+
+  - id: derive-slice-sequence
+    chapter: diagrams
+    type: state-view
+    screen: slice-detail
+    read_model: slice-sequence
+    events: [model/viewer-generated]
+    gt:
+      - name: a state change becomes a sequence from the screen through the command to its events
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {slice: borrow-copy}
+        then:
+          sequence: ['actor User', 'User -> catalogue : loan/start (loan l-1, copy c-001, …)',
+                     'catalogue -> loan : loan/start', 'loan -> loan : loan/started (due 2026-12-15)']
+      - name: each refusal becomes an alternative branch with its error
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {slice: borrow-copy, then_errors: [conflict]}
+        then: {sequence_contains: ['alt a copy already out is a conflict', 'loan --> catalogue : rejected: conflict']}
+      - name: a read model is drawn from the events it reads to the screen that shows it
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {slice: overdue-loans}
+        then: {sequence: ['loan -> overdue-loans : loan/started', 'overdue-loans -> desk : overdue-loans']}
+      - name: an automation is drawn from its todo list through the processor to the command
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {slice: remind-overdue}
+        then: {sequence: ['overdue-loans -> processor : todo', 'processor -> reminder : reminder/send',
+                          'reminder -> reminder : reminder/sent']}
+      - name: the sequence is a tab of the slice panel next to the scenarios
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {selected_slice: borrow-copy}
+        then: {slice_panel_tabs: [Scenarios, Sequence], sequence: svg}
+
+  # Review 2026-12-03 (diagrams) Q2 ("yes"): a mind map of the model, for readers who do not read the timeline.
+  - id: derive-model-mindmap
+    chapter: diagrams
+    type: state-view
+    screen: diagrams-view
+    read_model: model-mindmap
+    events: [model/viewer-generated]
+    gt:
+      - name: the model is drawn as a mind map of chapters, slices and their messages
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {chapters: {lending: [borrow-copy, return-copy]}}
+        then:
+          mindmap: ['* library', '** Lending', '*** borrow-copy', '**** loan/start', '**** loan/started',
+                    '*** return-copy']
+      - name: a slice for later is marked in the mind map
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {slices: {borrow-copy: {later: after the pilot}}}
+        then: {mindmap_contains: '*** borrow-copy (later)'}
+
+  # Review 2026-12-03 (diagrams) D12: which diagram tools are installed, for agents and people.
+  - id: list-diagram-tools
+    chapter: diagrams
+    type: state-view
+    screen: terminal
+    read_model: diagram-tools
+    events: [model/viewer-generated]
+    gt:
+      - name: the installed diagram tools are listed with their versions and the formats they render
+        given: []
+        params: {cli: em-browser tools}
+        then:
+          tools:
+            - {format: plantuml, tool: plantuml, version: 1.2026.8, installed: true}
+            - {format: d2, tool: d2, version: 0.8.1, installed: true}
+            - {format: graphviz, tool: dot, version: 16.1.2, installed: true}
+            - {format: mermaid, tool: 'mmdc (or drawio)', installed: true, via: drawio}
+            - {format: drawio, tool: drawio, version: 31.4.5, installed: true}
+      - name: a missing tool says how to install it
+        given: []
+        params: {cli: em-browser tools, d2: missing}
+        then: {tools: [{format: d2, installed: false, hint: 'Arch: pacman -S d2; macOS: brew install d2'}]}
+      - name: the list is JSON for agents
+        given: []
+        params: {cli: em-browser tools --json}
+        then: {formats_available: [plantuml, d2, graphviz, mermaid, drawio]}
+      - name: the reviewer says which diagram formats render when it starts
+        given: []
+        params: {cli: 'em-browser review model/event-model.yaml --verbose'}
+        then: {console: 'diagrams: plantuml, d2, graphviz, mermaid (via drawio), drawio; missing: none'}
+      - name: the Diagrams view and the meeting agent see the same list
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {open: '#!diagrams'}
+        then: {diagrams_view_footer: 'renders here: plantuml, d2, graphviz, mermaid, drawio',
+               agent_instructions: formats available on this computer}

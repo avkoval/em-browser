@@ -1,17 +1,29 @@
-#+TITLE: Business requirements mapping
+#+title: em-browser — business requirements mapping: model review
+#+date: 2026-12-03
 #+LANGUAGE: en
 #+TODO: TODO COMMENTED | ACCEPTED REJECTED
 #+TODO: OPEN | DECIDED
 
+Model: [[file:event-model.yaml][event-model.yaml]], chapter =model-browsing=: new slice =browse-business-requirements=.
+
+A *Business requirements* view lists every requirement of the configured CSV registers with the cards that refer to it
+(through each slice's =req= list), and each card links back to its requirement row. Registered requirements no card
+refers to, and codes a card uses that the register does not have, are visible in the table. It works in the static file
+and in the live reviewer, where an edit of the CSV refreshes the view.
+
+Implemented in 0.8.0 (commit e7c5e92) before this review was decided; the review records the decision after the fact.
+
+Review the decision, check the slice, then approve.
+
+Approved 2026-12-03
+
 * Decisions
 
-** TODO D1 Derive links in both directions from the register and the model
-
-Store the requirement code and text in CSV. Use each slice's =req= list to
-build backlinks, so a mapping is edited in one place. The table also shows
-registered requirements with zero slices and slice codes missing from the
-register. Include the view in both the exported HTML and live reviewer.
+** ACCEPTED D1 Derive links in both directions from the register and the model
+Store the requirement code and text in CSV. Use each slice's =req= list to build backlinks, so a mapping is edited in
+one place. The table also shows registered requirements with zero slices and slice codes missing from the register.
+Include the view in both the exported HTML and live reviewer.
 
 * Slices to review [0/1]
 
-- [ ] =browse-business-requirements= — requirements, gaps, deep links and live updates.
+- [X] =browse-business-requirements= — requirements, gaps, deep links and live updates.

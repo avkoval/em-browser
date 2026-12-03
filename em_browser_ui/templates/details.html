@@ -1,4 +1,5 @@
 {%- import 'later.html' as lt -%}
+{%- import 'diagrams.html' as dg -%}
 {#- Detail panels. The static page pre-renders all of them; the review server renders one per request. -#}
 {% macro msg(m, cls) -%}
 {% if m is mapping %}<div class="msg {{ cls }}"><span class="t">{{ m.type or '' }}</span>
@@ -87,10 +88,22 @@
 {{ slice_review(v, sid) }}
 {% if s._req %}<h3>{{ v.L.req_h }}</h3>
   {% for code in s._req %}<div class="req"><a href="#!requirements/{{ code|urlencode }}">{{ code }}</a> {{ (v.data.reqs.get(code) or {}).get('text', '') }}</div>{% endfor %}{% endif %}
-<h3>{{ v.L.scenarios }} ({{ n }})</h3>
+{{ dg.about_card(v, 'slice', sid) }}
+{% set has_sequence = sid in ((v.data.get('diagramViews') or {}).get('sequences') or {}) %}
+{% if has_sequence %}{#- review 2026-12-03 (diagrams) D5: the derived sequence next to the scenarios -#}
+<div class="tabs slice-tabs"><nav role="tablist">
+  {% for tab, label in [('scenarios', v.L.scenarios ~ ' (' ~ n ~ ')'), ('sequence', v.L.sequence)] %}
+  <button type="button" role="tab" data-on:click="$_slicetab = '{{ tab }}'"
+    data-attr:aria-selected="$_slicetab == '{{ tab }}' ? 'true' : 'false'">{{ label }}</button>
+  {% endfor %}
+</nav></div>
+<div class="slice-sequence" data-show="$_slicetab == 'sequence'">{{ dg.sequence(v, sid) }}</div>
+<div data-show="$_slicetab != 'sequence'">
+{% else %}<h3>{{ v.L.scenarios }} ({{ n }})</h3><div>{% endif %}
 {% for sc in s.gwt or [] %}{{ scenario(v, sc, 'gwt') }}{% endfor %}
 {% for sc in s.gt or [] %}{{ scenario(v, sc, 'gt') }}{% endfor %}
 {% if not n %}<span class="none">{{ v.L.none }}</span>{% endif %}
+</div>
 {% if not s._proposal or s._proposal.kind != 'proposed' %}{{ discuss(v, 'slice', sid) }}{% endif %}
 {% if s._proposal and s._proposal.kind == 'replaced' %}{% set after = s._proposal.after %}
 <h3>{{ v.L.proposed_scenarios }} ({{ s._proposal.by }})</h3>

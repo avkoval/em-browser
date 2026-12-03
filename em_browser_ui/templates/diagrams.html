@@ -1,0 +1,68 @@
+{#- Diagrams next to the event model (review 2026-12-03, diagrams): the Diagrams view (#!diagrams), a pop-up per
+    diagram (#!diagrams/<id>), the diagrams about a card, and a slice's derived sequence. All SVG is rendered and
+    cleaned in Python; the page runs no diagram library. -#}
+
+{% macro picture(v, r) %}
+{% if r and r.svg %}<div class="diagram-svg">{{ Markup(r.svg) }}</div>
+{% elif r %}<div class="alert" data-variant="destructive"><section>{{ r.error }}</section></div>
+  {% if r.source %}<pre class="mockup-source">{{ r.source }}</pre>{% endif %}{% endif %}
+{% if r and r.svg and r.source %}<details class="diagram-source"><summary class="meta">{{ v.L.diagram_source }}{% if r.format %} ({{ r.format }}){% endif %}</summary><pre>{{ r.source }}</pre></details>{% endif %}
+{% endmacro %}
+
+{% macro about(v, d) %}
+{% for a in d.about %}{% if a.kind == 'slice' %}<a class="pill" href="{{ v.slice_href(a.name) }}">{{ a.name }}</a>
+{% elif a.kind == 'chapter' %}<a class="pill" href="#{{ a.name }}">{{ v.data.titles.get(a.name, a.name) }}</a>
+{% else %}<span class="pill">{{ a.kind }} {{ a.name }}</span>{% endif %}{% endfor %}
+{% endmacro %}
+
+
+{% macro card(v, d) %}
+{%- set route = '!diagrams/' ~ d.id -%}
+<article class="diagram-card" id="diagram-{{ d.id }}" data-class:open='$route == {{ route|js }}'
+  role="dialog" aria-label="{{ d.title }}">
+  <h3><a href="#{{ route }}">{{ d.title }}</a></h3>
+  <div class="meta">{{ v.L.derived if d.derived else d.kind }}{% if d.rendered and d.rendered.format %} · {{ d.rendered.format }}{% endif %}
+    {% if d.file and d.format == 'drawio' %} · {{ v.L.edit_in_drawio }} <code>{{ d.file }}</code>{% endif %}</div>
+  {% if d.about %}<div class="diagram-about">{{ about(v, d) }}</div>{% endif %}
+  {% if d.stale %}<div class="alert diagram-stale" role="note"><section>{{ v.L.diagram_stale.format(names=d.stale|join(', ')) }}</section></div>{% endif %}
+  {% if d.image %}<div class="meta"><a href="{{ d.image }}" target="_blank" rel="noopener">{{ d.image }}</a></div>{% endif %}
+  {% if d.rendered %}<a class="diagram-thumb" href="#{{ route }}">{{ picture(v, d.rendered) }}</a>{% endif %}
+  <div class="actions diagram-close"><button type="button" class="btn" data-variant="outline" data-size="sm"
+    data-on:click="location.hash = '!diagrams'">{{ v.L.close }}</button></div>
+</article>
+{% endmacro %}
+
+{% macro toolbar(v) -%}
+<span id="diagrams-nav">
+  <a class="btn" data-size="sm" data-attr:data-variant="$_diagramsopen ? 'primary' : 'outline'" href="#!diagrams">{{ v.L.diagrams }}</a>
+</span>
+{%- endmacro %}
+
+{% macro view(v) -%}
+{%- set dv = v.data.get('diagramViews') or {'attached': [], 'warnings': [], 'tools': [], 'chapterMaps': {}} -%}
+{%- set all = v.diagram_entries() -%}
+<section id="diagrams-view" data-show="$_diagramsopen" style="display:none" aria-labelledby="diagrams-title">
+  <h2 id="diagrams-title">{{ v.L.diagrams }}</h2>
+  {% for w in dv.warnings %}<div class="alert model-warning" role="note"><section>{{ w }}</section></div>{% endfor %}
+  <div class="diagram-grid">{% for d in all %}{{ card(v, d) }}{% else %}<p class="none">{{ v.L.no_diagrams }}</p>{% endfor %}</div>
+  <p class="meta diagram-tools">{{ v.L.renders_here }}:
+    {% for t in dv.tools %}{% if t.installed %}<span class="pill">{{ t.format }}{% if t.via %} ({{ t.via }}){% endif %}</span>{% endif %}{% endfor %}
+    {%- set missing = dv.tools|rejectattr('installed')|map(attribute='format')|list %}
+    {% if missing %} · {{ v.L.missing }}: {{ missing|join(', ') }}{% endif %}</p>
+  <div class="screen-backdrop diagram-backdrop" data-show="$route.startsWith('!diagrams/')"
+    data-on:click="location.hash = '!diagrams'"></div>
+</section>
+{%- endmacro %}
+
+{% macro about_card(v, kind, name) %}
+{%- set found = ((v.data.get('diagramViews') or {}).get('attached') or [])|selectattr('about')|list -%}
+{%- set mine = [] -%}
+{%- for d in found %}{% for a in d.about if a.kind == kind and a.name == name %}{% set _ = mine.append(d) %}{% endfor %}{% endfor -%}
+{% if mine %}<h3>{{ v.L.diagrams }}</h3>
+<div class="diagram-links">{% for d in mine %}<a class="pill" href="#!diagrams/{{ d.id }}">{{ d.title }}</a>{% endfor %}</div>{% endif %}
+{% endmacro %}
+
+{% macro sequence(v, sid) %}
+{%- set r = ((v.data.get('diagramViews') or {}).get('sequences') or {}).get(sid) -%}
+{% if r %}{{ picture(v, r) }}{% else %}<span class="none">{{ v.L.no_sequence }}</span>{% endif %}
+{% endmacro %}

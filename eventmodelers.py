@@ -233,7 +233,8 @@ def export_model(model_path: Path, cfg: dict, base: Path, *, with_chapters: bool
         if with_chapters and s.get("chapter"):
             exported["chapter"] = titles.get(s["_chapter"], s["_chapter"])
         out.append(exported)
-    not_exported = ["glossary"] if raw.get("glossary") else []
+    # their JSON has no place for these (diagrams review D7)
+    not_exported = [key for key in ("glossary", "diagrams") if raw.get(key)]
     return {"slices": out}, {"slices": len(out), "specifications": specs, "not_exported": not_exported}
 
 
