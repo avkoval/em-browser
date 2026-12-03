@@ -7,6 +7,7 @@ The same functions serve the static file (every detail pre-rendered, shown by ``
 from __future__ import annotations
 
 import json
+import math
 import re
 from pathlib import Path
 
@@ -137,7 +138,22 @@ def org_html(text: str) -> Markup:
     return Markup("".join(out))
 
 
+def diagram_dimensions(svg: str) -> tuple[float, float] | None:
+    """The outer viewBox in drawing units. D2 also has an independently sized inner SVG."""
+    tag = svg.partition(">")[0]
+    match = re.search(r"""\sviewBox\s*=\s*(["'])(.*?)\1""", tag)
+    if match:
+        try:
+            _, _, width, height = map(float, match[2].replace(",", " ").split())
+        except ValueError:
+            return None
+        if width > 0 and height > 0 and all(math.isfinite(n) for n in (width, height, width / height)):
+            return width, height
+    return None
+
+
 env = Environment(loader=FileSystemLoader(HERE / "templates"), autoescape=True, trim_blocks=True, lstrip_blocks=True)
+env.filters["diagram_dimensions"] = diagram_dimensions
 env.filters["js"] = js
 env.filters["fmt"] = fmt
 env.filters["org"] = org_html

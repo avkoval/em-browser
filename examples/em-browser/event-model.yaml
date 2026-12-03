@@ -2091,6 +2091,10 @@ slices:
                                   about: ['chapter:lending', 'slice:borrow-copy']}}
         then: {diagrams_view: [Lending containers], slice_panel: {borrow-copy: [Lending containers]},
                chapter: {lending: [Lending containers]}, popup: svg, url: 'viewer.html#!diagrams/lending-c4'}
+      - name: large diagram popups fit the drawing and allow scrolling at full size
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {open: [mindmap, context-map, context-map-lending], viewport: [1024, 768]}
+        then: {default: whole-drawing-visible, aspect_ratio: preserved, full_size: scrollable, source: available}
       # Asked on 2026-12-03: "we must be most generic … allow agent to decide the best form for a specific part".
       - name: a D2 diagram is rendered with the local d2 like a PlantUML one with plantuml
         given: [{type: model/viewer-generated, output: viewer.html}]

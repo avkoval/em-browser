@@ -6,6 +6,9 @@
 {% if r and r.svg %}<div class="diagram-svg">{{ Markup(r.svg) }}</div>
 {% elif r %}<div class="alert" data-variant="destructive"><section>{{ r.error }}</section></div>
   {% if r.source %}<pre class="mockup-source">{{ r.source }}</pre>{% endif %}{% endif %}
+{% endmacro %}
+
+{% macro source(v, r) %}
 {% if r and r.svg and r.source %}<details class="diagram-source"><summary class="meta">{{ v.L.diagram_source }}{% if r.format %} ({{ r.format }}){% endif %}</summary><pre>{{ r.source }}</pre></details>{% endif %}
 {% endmacro %}
 
@@ -26,7 +29,15 @@
   {% if d.about %}<div class="diagram-about">{{ about(v, d) }}</div>{% endif %}
   {% if d.stale %}<div class="alert diagram-stale" role="note"><section>{{ v.L.diagram_stale.format(names=d.stale|join(', ')) }}</section></div>{% endif %}
   {% if d.image %}<div class="meta"><a href="{{ d.image }}" target="_blank" rel="noopener">{{ d.image }}</a></div>{% endif %}
-  {% if d.rendered %}<a class="diagram-thumb" href="#{{ route }}">{{ picture(v, d.rendered) }}</a>{% endif %}
+  {% if d.rendered %}
+    {% set size = d.rendered.svg|diagram_dimensions if d.rendered.svg else none %}
+    {% if size %}<label class="diagram-size"><input type="checkbox" data-effect='$route != {{ route|js }} && (el.checked = false)'> {{ v.L.diagram_full_size }}</label>{% endif %}
+    <div class="diagram-thumb{% if size %} sized{% endif %}"{% if size %} style="--drawing-width:{{ size[0] }}px;--drawing-ratio:{{ size[0] / size[1] }}"{% endif %}>
+      {{ picture(v, d.rendered) }}
+      <a class="diagram-thumb-link" aria-label="{{ d.title }}" href="#{{ route }}"></a>
+    </div>
+    {{ source(v, d.rendered) }}
+  {% endif %}
   <div class="actions diagram-close"><button type="button" class="btn" data-variant="outline" data-size="sm"
     data-on:click="location.hash = '!diagrams'">{{ v.L.close }}</button></div>
 </article>
@@ -64,5 +75,5 @@
 
 {% macro sequence(v, sid) %}
 {%- set r = ((v.data.get('diagramViews') or {}).get('sequences') or {}).get(sid) -%}
-{% if r %}{{ picture(v, r) }}{% else %}<span class="none">{{ v.L.no_sequence }}</span>{% endif %}
+{% if r %}{{ picture(v, r) }}{{ source(v, r) }}{% else %}<span class="none">{{ v.L.no_sequence }}</span>{% endif %}
 {% endmacro %}

@@ -73,7 +73,8 @@ Escape or a click outside closes it.
 
 **Diagrams** (next to Business requirements) shows the context map of the whole model and of each chapter, a mind map
 of the model, and every diagram attached to the model (C4, deployment, activities, draw.io files…), each with the cards
-it is about; click one to see it large and its source. A slice's panel has a **Sequence** tab next to its scenarios. A
+it is about. Open a map to fit the whole drawing in the window. Select **Full size** to read its labels and scroll
+through it, or clear the checkbox to fit it again. Expand **Source** to see its definition. A slice's panel has a **Sequence** tab next to its scenarios. A
 diagram that mentions a message the model no longer has is marked "renamed?". Everything is in the HTML file itself, as
 SVG, so a page sent by e-mail shows the diagrams too.
 

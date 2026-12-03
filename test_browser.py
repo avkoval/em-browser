@@ -9,6 +9,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from test_render import EXAMPLES, generate
 
@@ -98,6 +99,39 @@ class StaticPageInBrowser(unittest.TestCase):
         self.assertEqual(again.evaluate("document.documentElement.dataset.theme"), theme)
         self.assertEqual(again.locator("header .zoom").inner_text(), "120%")
         self.assertEqual(self.errors, [])
+
+    def test_large_diagram_popups_fit_the_drawing_and_allow_scrolling_at_full_size(self):
+        # PlantUML sets inline dimensions. D2 supplies only a viewBox and nests its own SVG.
+        mindmap = '<svg viewBox="0 0 966 4766" style="width:966px;height:4766px" preserveAspectRatio="none"></svg>'
+        context = '<svg viewBox="0 0 2500 1200"><svg width="2500" height="1200"></svg></svg>'
+        maps = {"mindmap": {"svg": mindmap, "source": "map"}, "contextMap": {"svg": context, "source": "map"}}
+        path = Path(self.dir.name) / "maps.html"
+        with patch("diagrams.views", return_value=maps):
+            path.write_text(generate(EXAMPLES[0][0]), encoding="utf-8")
+        page = self.browser.new_page(viewport={"width": 800, "height": 600})
+        self.addCleanup(page.close)
+        for name, width, height in (("mindmap", 966, 4766), ("context-map", 2500, 1200)):
+            page.goto(path.as_uri() + "#!diagrams/" + name)
+            card = page.locator("#diagram-" + name + ".open")
+            viewport = card.locator(".diagram-svg")
+            svg = viewport.locator(":scope > svg")
+            bounds, drawing = viewport.bounding_box(), svg.bounding_box()
+            self.assertLessEqual(drawing["width"], bounds["width"] + 1)
+            self.assertLessEqual(drawing["height"], bounds["height"] + 1)
+            self.assertAlmostEqual(drawing["width"] / drawing["height"], width / height, places=3)
+            toggle = card.get_by_label("Full size")
+            toggle.check()
+            self.assertAlmostEqual(svg.bounding_box()["width"], width, delta=1)
+            self.assertAlmostEqual(svg.bounding_box()["height"], height, delta=1)
+            page.mouse.move(bounds["x"] + 40, bounds["y"] + 40)
+            page.mouse.wheel(350, 350)
+            page.wait_for_function("document.querySelector('.diagram-card.open .diagram-svg').scrollTop > 0")
+            if width > bounds["width"]:
+                page.wait_for_function("document.querySelector('.diagram-card.open .diagram-svg').scrollLeft > 0")
+            toggle.uncheck()
+            card.locator("summary").click()
+            self.assertEqual(card.locator("pre").inner_text(), "map")
+            card.get_by_role("button", name="Close (Esc)").click()
 
     def test_review_panel_and_chapter_named_review(self):
         page = self.open("em-browser", "#review")

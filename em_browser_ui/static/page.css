@@ -280,18 +280,28 @@ svg text { fill: var(--foreground); pointer-events: none; }
 .diagram-card { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px;
   align-content: start; min-width: 0; }
 .diagram-card h3 { margin: 0; font-size: 14px; }
-.diagram-thumb { display: block; max-height: 220px; overflow: hidden; }
-.diagram-thumb svg { max-width: 100%; height: auto; max-height: 220px; }
+.diagram-thumb { position: relative; max-height: 220px; overflow: hidden; }
+.diagram-thumb-link { position: absolute; inset: 0; }
+.diagram-thumb .diagram-svg > svg { max-width: 100%; height: auto; max-height: 220px; }
+.diagram-thumb.sized .diagram-svg > svg {
+  width: min(100%, calc(220px * var(--drawing-ratio)), var(--drawing-width)) !important; height: auto !important; }
 .diagram-svg { overflow: auto; max-height: 75vh; }
-.diagram-svg svg { max-width: 100%; height: auto; }
+.diagram-svg > svg { max-width: 100%; height: auto; }
 .diagram-backdrop { position: fixed; z-index: 49; }
-.diagram-card .diagram-close, .diagram-card .diagram-source { display: none; }
-.diagram-card.open { position: fixed; z-index: 50; inset: 24px; margin: auto; width: min(1200px, calc(100vw - 32px));
-  max-height: calc(100vh - 48px); overflow: auto; background: var(--card); box-shadow: 0 12px 40px rgb(0 0 0 / 25%); }
-.diagram-card.open .diagram-thumb { max-height: none; overflow: visible; pointer-events: none; }
-.diagram-card.open .diagram-thumb svg { max-height: none; }
-.diagram-card.open .diagram-close, .diagram-card.open .diagram-source { display: block; }
-.diagram-card.open .diagram-source { pointer-events: auto; }
+.diagram-card .diagram-close, .diagram-card .diagram-source, .diagram-size { display: none; }
+.diagram-card.open { position: fixed; z-index: 50; inset: 16px; margin: auto; max-width: 1200px;
+  display: flex; flex-direction: column; overflow: auto; background: var(--card); box-shadow: 0 12px 40px rgb(0 0 0 / 25%); }
+.diagram-card.open > * { flex: none; }
+.diagram-card.open .diagram-thumb:has(> .diagram-svg) { flex: 1 1 0; min-height: 3rem; max-height: none; }
+.diagram-card.open .diagram-thumb-link { display: none; }
+.diagram-card.open .diagram-thumb > .diagram-svg { container-type: size; height: 100%; max-height: none; }
+/* Size only the outer viewport. PlantUML writes inline dimensions and D2 nests another SVG inside it. */
+.diagram-card.open .diagram-thumb .diagram-svg > svg { display: block; margin-inline: auto; max-height: none; }
+.diagram-card.open .diagram-thumb.sized .diagram-svg > svg {
+  width: min(100cqw, calc(100cqh * var(--drawing-ratio)), var(--drawing-width)) !important; }
+.diagram-card.open:has(.diagram-size input:checked) .diagram-thumb.sized .diagram-svg > svg {
+  width: var(--drawing-width) !important; max-width: none; }
+.diagram-card.open .diagram-close, .diagram-card.open .diagram-source, .diagram-card.open .diagram-size { display: block; }
 .diagram-about, .diagram-links { display: flex; gap: 4px; flex-wrap: wrap; }
 .diagram-source pre { max-height: 40vh; overflow: auto; font-size: 12px; }
 .diagram-tools { margin-top: 16px; }
