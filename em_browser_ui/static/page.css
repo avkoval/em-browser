@@ -26,11 +26,18 @@ header select, header input { font: inherit; font-size: 13px; height: 32px; padd
   border-radius: var(--radius, 6px); background: var(--background); color: var(--foreground); }
 header input { width: 260px; }
 header .zoom { font-size: 12.5px; color: var(--muted-foreground); min-width: 40px; text-align: center; }
-main { display: grid; grid-template-columns: 1fr 440px; min-height: 0; }
-main.nopanel { grid-template-columns: 1fr 0; }
-#canvas { overflow: auto; min-height: 0; position: relative; }
-#side { overflow: auto; background: var(--card); border-left: 1px solid var(--border); padding: 12px 16px; }
+header .views, header .model-nav, header .panels { display: inline-flex; gap: 4px; align-items: center; }
+header .views { padding-right: 8px; border-right: 1px solid var(--border); }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 440px; min-height: 0; }
+main.nopanel { grid-template-columns: minmax(0, 1fr) 0; }
+#canvas, #requirements-view, #diagrams-view { overflow: auto; min-height: 0; position: relative; }
+#side { overflow: auto; background: var(--card); border-left: 1px solid var(--border); padding: 0 16px 12px; }
 main.nopanel #side { display: none; }
+/* side panel tabs: Card | Review | Meeting, always on top of the panel */
+.side-tabs { position: sticky; top: 0; z-index: 2; background: var(--card); margin: 0 -16px 8px; padding: 8px 16px 0;
+  border-bottom: 1px solid var(--border); }
+.side-tabs nav { display: flex; align-items: center; gap: 2px; }
+.side-tabs .side-close { margin-left: auto; }
 
 /* timeline */
 svg text { fill: var(--foreground); pointer-events: none; }

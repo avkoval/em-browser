@@ -21,6 +21,11 @@ em-browser model/event-model.yaml --review model/review-2026-11-28-topic.org -o 
 You get **one HTML file** that works offline, from disk or as an e-mail attachment. Nothing is installed or loaded
 from the network.
 
+- **Views** are on the left of the header: **Event model** (the chapters and their timelines), **Business
+  requirements** (when the model has a register) and **Diagrams**. Each view is a page with its own link.
+- **Panels** are on the right: **Review** and **Meeting** open the side panel, which stays open whichever view you
+  are on. The panel has tabs *Card · Review · Meeting*: clicking a card opens its *Card* tab, and switching to Review
+  or Meeting keeps the card selected, so the *Card* tab brings it back. **×** closes the panel.
 - The index lists chapters with counts of slices and scenarios, and the glossary.
 - A chapter is a timeline in the usual lanes: screens, commands / automations, read models, events.
 - **Click a card** for the slice: its screen, command, events, requirements and every scenario.
@@ -71,7 +76,7 @@ Escape or a click outside closes it.
 
 ### Diagrams
 
-**Diagrams** (next to Business requirements) shows the context map of the whole model and of each chapter, a mind map
+**Diagrams** (a view next to Event model and Business requirements) shows the context map of the whole model and of each chapter, a mind map
 of the model, and every diagram attached to the model (C4, deployment, activities, draw.io files…), each with the cards
 it is about. Open a map to fit the whole drawing in the window. Select **Full size** to read its labels and scroll
 through it, or clear the checkbox to fit it again. Expand **Source** to see its definition. A slice's panel has a **Sequence** tab next to its scenarios. A

@@ -1,7 +1,7 @@
 {% macro toolbar(v) -%}
 <span id="requirements-nav">
   {% if v.requirement_slices %}
-  <a class="btn" data-size="sm" data-attr:data-variant="$_requirementsopen ? 'primary' : 'outline'"
+  <a class="btn" data-size="sm" data-attr:data-variant="$_requirementsopen ? 'primary' : 'ghost'"
      href="#!requirements">{{ v.L.requirements_mapping }}</a>
   {% endif %}
 </span>

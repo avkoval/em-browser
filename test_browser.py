@@ -145,6 +145,49 @@ class StaticPageInBrowser(unittest.TestCase):
         self.assertTrue(page.locator("#review-panel .review-question").first.is_visible())
         self.assertEqual(self.errors, [])
 
+    # Review 2026-12-04 (navigation): views in the header, one side panel with Card | Review | Meeting tabs.
+    def test_switching_to_review_keeps_the_selected_card(self):
+        page = self.open("em-browser", "#review/s:check-review-slice")
+        self.assertEqual(self.visible_detail(page), ["check-review-slice"])
+        page.locator("header .panels button", has_text="Review").click()
+        page.wait_for_timeout(150)
+        self.assertTrue(page.locator("#review-panel").is_visible())
+        self.assertEqual(self.visible_detail(page), [])
+        self.assertEqual(page.evaluate("location.hash"), "#review/s:check-review-slice")
+        page.locator(".side-tabs [role=tab]", has_text="Card").click()
+        self.assertEqual(self.visible_detail(page), ["check-review-slice"])
+        self.assertFalse(page.locator("#review-panel").is_visible())
+        self.assertEqual(self.errors, [])
+
+    def test_a_panel_opened_by_its_route_can_be_switched_and_closed(self):
+        page = self.open("em-browser", "#!review/Q1")
+        self.assertTrue(page.locator("#review-panel").is_visible())
+        page.locator("header .panels button", has_text="Review").click()
+        page.wait_for_timeout(150)
+        self.assertFalse(page.locator("#side").is_visible())
+        self.assertFalse(page.evaluate("location.hash").startswith("#!review"))
+        page.locator("header .panels button", has_text="Review").click()
+        page.wait_for_timeout(150)
+        self.assertTrue(page.locator("#review-panel").is_visible())
+        page.locator(".side-tabs .side-close").click()
+        page.wait_for_timeout(150)
+        self.assertFalse(page.locator("#side").is_visible())
+        self.assertEqual(self.errors, [])
+
+    def test_the_review_panel_stays_open_next_to_the_diagrams_view(self):
+        page = self.open("em-browser", "#review")
+        page.locator("header .panels button", has_text="Review").click()
+        page.locator("header .views a", has_text="Diagrams").click()
+        page.wait_for_timeout(200)
+        self.assertTrue(page.locator("#diagrams-view").is_visible())
+        self.assertTrue(page.locator("#review-panel").is_visible())
+        self.assertFalse(page.locator("header .model-nav").is_visible())
+        page.locator("header .views a", has_text="Event model").click()
+        page.wait_for_timeout(200)
+        self.assertEqual(page.evaluate("location.hash"), "#review")
+        self.assertTrue(page.locator("#review-panel").is_visible())
+        self.assertEqual(self.errors, [])
+
 
 if __name__ == "__main__":
     unittest.main()

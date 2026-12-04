@@ -29,7 +29,7 @@
 
 {% macro close(v) %}
 <div class="actions"><button type="button" class="btn" data-variant="outline" data-size="sm"
-  data-on:click="$_reviewopen = false; location.hash = $chap">{{ v.L.close }}</button></div>
+  data-on:click="location.hash = $chap">{{ v.L.close }}</button></div>
 {% endmacro %}
 
 {% macro slice_review(v, sid) %}
@@ -49,7 +49,7 @@
   {% endif %}
   {% if check and check.text %}<div class="review-body org">{{ check.text|org_inline }}</div>{% endif %}
   <div class="actions"><button type="button" class="btn" data-variant="outline" data-size="sm"
-    data-on:click="$_reviewtab = 'slices'; $_reviewopen = true; location.hash = $chap">{{ v.L.open_review }}</button></div>
+    data-on:click="$_reviewtab = 'slices'; $_panel = 'review'">{{ v.L.open_review }}</button></div>
 </div>
 {% endif %}
 {% endmacro %}

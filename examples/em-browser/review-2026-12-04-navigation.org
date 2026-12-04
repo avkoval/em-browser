@@ -1,0 +1,49 @@
+#+title: em-browser — navigation: views and one side panel
+#+date: 2026-12-04
+#+LANGUAGE: en
+#+TODO: TODO COMMENTED | ACCEPTED REJECTED
+#+TODO: OPEN | DECIDED
+
+Model: [[file:event-model.yaml][event-model.yaml]], chapter =model-browsing=: three new scenarios in =browse-model=.
+
+The header mixed two kinds of things: *Business requirements* and *Diagrams* were pages (routes), *Review* and
+*Meeting* toggled the side panel, and a selected card silently took over the same panel. Review and Meeting were two
+booleans that a route effect forced back (=#!meeting= kept reopening Meeting when Review was clicked), and selecting a
+card hid both without saying where they went.
+
+The layout was chosen in conversation on 2026-12-04 and implemented in 0.11.0 before this review was decided; the
+review records the decisions after the fact.
+
+Review the decisions, check the slice, then approve.
+
+* Decisions
+
+** TODO D1 Views on the left, panels on the right
+The header has two groups. Left: the *views* — *Event model*, *Business requirements* (when there is a register),
+*Diagrams* — each a page with its own route (=#chapter…=, =#!requirements…=, =#!diagrams…=). The chapter picker and
+‹ › belong to the Event model view and are hidden on the others; search stays everywhere. Right: the *panel* buttons
+*Review* and *Meeting*, which open and close the side panel.
+
+The *Event model* button returns to the chapter and card last shown there.
+
+Alternative considered: making Review and Meeting full pages too. Rejected in conversation: you could no longer see
+the meeting while browsing cards.
+
+** TODO D2 One side panel with tabs Card · Review · Meeting, on every view
+The side panel is one signal (=_panel=: card, review, meeting or closed), so the panels can no longer block each other.
+It sits next to every view, so the review or the meeting stays open while you look at diagrams or requirements.
+
+- Clicking a card opens the *Card* tab. Switching to Review or Meeting keeps the card selected (and in the URL); the
+  *Card* tab, shown while a card is selected, brings it back. A card's *Open review* button works the same way.
+- *×* (or Esc) closes the panel; on a card it also deselects the card.
+
+** TODO D3 Panel routes open a panel once, then step aside
+=#!review=, =#!review/D3=, =#!review/Q1= and =#!meeting= still open their panel (links in pop-ups, chat messages). They
+are read when the URL changes, not by a standing effect. When the panel is then switched or closed by hand, the panel
+route is replaced by its chapter (=history.replaceState=), so following the same link again opens the panel again and
+nothing snaps back.
+
+* Slices to review [0/1]
+
+- [ ] =browse-model= — the three new navigation scenarios: switching to review keeps the selected card; a panel
+  opened by its route can be switched and closed; the review panel stays open next to the diagrams view.

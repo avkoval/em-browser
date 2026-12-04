@@ -6,6 +6,22 @@
 {%- import 'popups.html' as pu -%}
 {%- import 'requirements.html' as rq -%}
 {%- import 'diagrams.html' as dg -%}
+{#- Navigation (review 2026-12-04, navigation): views are pages in the URL (model, requirements, diagrams); the side
+    panel is one signal, _panel = card | review | meeting | "", available on every view. A route can open a panel
+    (#!review/D3, #!meeting, #chapter/card); switching the panel by hand never fights the route, because a panel route
+    is first replaced by its chapter. -#}
+{%- set follow_route = "!$route.startsWith('!') && ($_modelroute = $route); ($_routepanel || $_panel == 'card') && ($_panel = $_routepanel); $route.startsWith('!review/D') && ($_reviewtab = 'decisions'); $route.startsWith('!review/Q') && ($_reviewtab = 'questions')" -%}
+{%- set leave_panel_route = "($route == '!meeting' || $route == '!review' || $route.startsWith('!review/')) && (history.replaceState(null, '', '#' + $chap), $route = $chap)" -%}
+{%- macro panel_button(name, label, title) -%}
+<button type="button" class="btn" data-size="sm" title="{{ title }}"
+    data-attr:data-variant="$_panel == '{{ name }}' ? 'primary' : 'outline'"
+    data-on:click="$_panel = $_panel == '{{ name }}' ? '' : '{{ name }}'; {{ leave_panel_route }}">{{ label }}</button>
+{%- endmacro -%}
+{%- macro panel_tab(name, label, show='') -%}
+<button type="button" role="tab"{% if show %} data-show="{{ show }}"{% endif %}
+    data-attr:aria-selected="$_panel == '{{ name }}' ? 'true' : 'false'"
+    data-on:click="$_panel = '{{ name }}'; {{ leave_panel_route }}">{{ label }}</button>
+{%- endmacro -%}
 <!doctype html>
 <html lang="{{ v.lang }}">
 <head>
@@ -23,7 +39,7 @@
 </head>
 {#- Signals: route = URL hash; chap/target are derived from it. Names starting with "_" stay in the browser. -#}
 <body data-signals='{{ {"route": "", "_hover": "", "_zoom": 1, "_theme": "", "_q": "", "_searchopen": false,
-                        "_reviewopen": false, "_meetingopen": false, "_screentab": "", "_consent": (meeting or {}).note_input or false, "_reviewtab": "overview", "_saving": false, "_sha": (review or {}).sha256 or "",
+                        "_panel": "", "_modelroute": "", "_screentab": "", "_consent": (meeting or {}).note_input or false, "_reviewtab": "overview", "_saving": false, "_sha": (review or {}).sha256 or "",
                         "_status": v.statuses, "_dirty": v.text_flags(), "_saved": v.text_flags(),
                         "_modelrev": d.modelRevision, "_requirementsrev": d.requirementsRevision, "_reviewrev": (review or {}).sha256 or "",
                         "_chapters": v.chapter_ids, "_pops": [], "_popclosed": [], "_slicetab": "scenarios"}|js }}'
@@ -31,12 +47,13 @@
       data-computed:_requirementsopen="$route.split('/')[0] == '!requirements'"
       data-computed:_diagramsopen="$route.split('/')[0] == '!diagrams'"
       data-computed:target='$chap ? $route.split("/").slice(1).join("/") : ""'
-      data-init="$route = decodeURIComponent(location.hash.slice(1));
+      data-computed:_card="!!$target && !$target.startsWith('screen:')"
+      data-computed:_routepanel="(r => r == '!review' || r.startsWith('!review/') ? 'review' : r == '!meeting' ? 'meeting' : $_card ? 'card' : '')($route)"
+      data-init="$route = decodeURIComponent(location.hash.slice(1)); {{ follow_route }};
                  $_zoom = +localStorage.getItem('em-zoom') || 1;
                  $_theme = localStorage.getItem('em-theme') || ''"
-      data-on:hashchange__window="$route = decodeURIComponent(location.hash.slice(1)); $_screentab = ''; $_slicetab = 'scenarios'"
-      data-on:keydown__window="evt.key == 'Escape' && ($_pops.length ? ($_popclosed = [...$_popclosed, $_pops[0]], $_pops = $_pops.slice(1)) : $route.startsWith('!diagrams/') ? (location.hash = '!diagrams') : ($_searchopen = false, $_reviewopen = false, $_meetingopen = false, location.hash = $chap))"
-      data-effect="$route.split('/')[0] == '!review' && ($_reviewopen = true, $_meetingopen = false); $route == '!meeting' && ($_meetingopen = true, $_reviewopen = false); $route.startsWith('!review/D') && ($_reviewtab = 'decisions'); $route.startsWith('!review/Q') && ($_reviewtab = 'questions')">
+      data-on:hashchange__window="$route = decodeURIComponent(location.hash.slice(1)); $_screentab = ''; $_slicetab = 'scenarios'; {{ follow_route }}"
+      data-on:keydown__window="evt.key == 'Escape' && ($_pops.length ? ($_popclosed = [...$_popclosed, $_pops[0]], $_pops = $_pops.slice(1)) : $route.startsWith('!diagrams/') ? (location.hash = '!diagrams') : $route.startsWith('!requirements/') ? (location.hash = '!requirements') : ($_searchopen = false, $_panel = '', !$_requirementsopen && !$_diagramsopen && (location.hash = $chap)))">
 {#- Theme and zoom are per-viewer preferences: remembered in this browser, never sent to a server. -#}
 {#- No stored choice: follow the OS. The .dark class switches the shadcn/Basecoat tokens. -#}
 <span hidden data-effect="(t => (document.documentElement.dataset.theme = t, document.documentElement.classList.toggle('dark', t == 'dark')))($_theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'))"></span>
@@ -44,11 +61,19 @@
 <span hidden data-effect="localStorage.setItem('em-zoom', $_zoom)"></span>
 <header>
   <h1><a href="#">{{ d.title }}</a></h1>
+  <nav class="views" aria-label="{{ L.views }}">
+    <a class="btn" data-size="sm" href="#" data-attr:data-variant="!$_requirementsopen && !$_diagramsopen ? 'primary' : 'ghost'"
+       data-attr:href="'#' + $_modelroute">{{ L.model_view }}</a>
+    {{ rq.toolbar(v) }}
+    {{ dg.toolbar(v) }}
+  </nav>
+  <span class="model-nav" data-show="!$_requirementsopen && !$_diagramsopen">
   {{ tl.chapter_select(v) }}
   <button type="button" class="btn" data-variant="outline" data-size="icon-sm" title="{{ L.prev }}"
     data-on:click="(ids => ids.indexOf($chap) > 0 && (location.hash = ids[ids.indexOf($chap) - 1]))($_chapters)">‹</button>
   <button type="button" class="btn" data-variant="outline" data-size="icon-sm" title="{{ L.next }}"
     data-on:click="(ids => ids.indexOf($chap) < ids.length - 1 && (location.hash = ids[ids.indexOf($chap) + 1]))($_chapters)">›</button>
+  </span>
   <span class="search" data-on:click__outside="$_searchopen = false">
     <input id="q" placeholder="{{ L.search }}" autocomplete="off" data-bind:_q
       data-on:focus="$_searchopen = true" data-on:input="$_searchopen = true"
@@ -56,32 +81,32 @@
     {{ tl.search(v) }}
   </span>
   <span style="flex:1"></span>
-  {{ rq.toolbar(v) }}
-  {{ dg.toolbar(v) }}
-  {% if meeting %}
-  <button type="button" class="btn" data-size="sm" title="{{ L.meeting }}"
-    data-attr:data-variant="$_meetingopen && !$target ? 'primary' : 'outline'"
-    data-on:click="($_requirementsopen || $_diagramsopen) ? location.hash = '!meeting' : ($_meetingopen = !$_meetingopen || !!$target, $_reviewopen = false, $target && (location.hash = $chap))">{{ L.meeting }}</button>
-  {% endif %}
-  {% if review %}
-  <button type="button" class="btn" data-size="sm" title="{{ L.review_status }}"
-    data-attr:data-variant="$_reviewopen && !$target ? 'primary' : 'outline'"
-    data-on:click="($_requirementsopen || $_diagramsopen) ? location.hash = '!review' : ($_reviewopen = !$_reviewopen || !!$target, $_meetingopen = false, $target && (location.hash = $chap))">{{ L.review }}</button>
-  {% endif %}
+  {% if review or meeting %}<span class="panels">
+  {% if review %}{{ panel_button('review', L.review, L.review_status) }}{% endif %}
+  {% if meeting %}{{ panel_button('meeting', L.meeting, L.meeting) }}{% endif %}
+  </span>{% endif %}
   <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" data-on:click="$_zoom = Math.max(0.3, $_zoom / 1.2)">−</button>
   <span class="zoom" data-text="Math.round($_zoom * 100) + '%'">100%</span>
   <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" data-on:click="$_zoom = Math.min(2.5, $_zoom * 1.2)">+</button>
   <button type="button" class="btn" data-variant="outline" data-size="icon-sm" title="{{ L.theme }}"
     data-on:click="$_theme = ($_theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) == 'dark' ? 'light' : 'dark'">◐</button>
 </header>
-{{ rq.panel(v) }}
-{{ dg.view(v) }}
-<main id="main" data-show="!$_requirementsopen && !$_diagramsopen" data-class:nopanel="(!$target || $target.startsWith('screen:')) && !$_reviewopen && !$_meetingopen">
-  <div id="canvas">
+<main id="main" data-class:nopanel="!$_panel">
+  <div id="canvas" data-show="!$_requirementsopen && !$_diagramsopen">
     {{ tl.index(v) }}
     {{ tl.canvas(v) }}
   </div>
+  {{ rq.panel(v) }}
+  {{ dg.view(v) }}
   <aside id="side">
+    <div class="tabs side-tabs"><nav role="tablist" aria-orientation="horizontal">
+      {{ panel_tab('card', L.card_tab, '$_card') }}
+      {% if review %}{{ panel_tab('review', L.review) }}{% endif %}
+      {% if meeting %}{{ panel_tab('meeting', L.meeting) }}{% endif %}
+      <button type="button" class="btn side-close" data-variant="ghost" data-size="icon-sm" title="{{ L.close }}"
+        data-on:click="$_panel = ''; $_card ? (location.hash = $chap) : {{ leave_panel_route }}">×</button>
+    </nav></div>
+    <div id="card-panel" data-show="$_panel == 'card'">
     {% if editable %}
     {#- The review server renders the open detail on request (and again after a model change). -#}
     <div id="detail" data-effect="$route; $_modelrev; $_requirementsrev; $_reviewrev; @get('/fragments/detail')"><div id="detail-body"></div></div>
@@ -90,6 +115,7 @@
     <div class="detail" data-show='{{ targets|js }}.includes($target)'>{{ dt.detail(v, kind, context) }}</div>
     {% endfor %}
     {% endif %}
+    </div>
     {% if review %}{{ rv.panel(L, v.review_view(), editable, d.diagram) }}{% endif %}
     {% if meeting %}{{ mt.panel(L, meeting) }}{% endif %}
   </aside>

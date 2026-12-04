@@ -132,8 +132,7 @@
 {% endmacro %}
 
 {% macro panel(L, review, editable, diagram) %}
-<div id="review-panel" data-show="$_reviewopen && !$target">
+<div id="review-panel" data-show="$_panel == 'review'">
   <div id="review-panel-body">{{ panel_body(L, review, editable, diagram) }}</div>
-  <div class="actions"><button type="button" class="btn" data-variant="outline" data-size="sm" data-on:click="$_reviewopen = false">{{ L.close }}</button></div>
 </div>
 {% endmacro %}

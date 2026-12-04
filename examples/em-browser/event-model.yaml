@@ -166,6 +166,21 @@ slices:
         given: [{type: model/viewer-generated, output: viewer.html}]
         params: {slice: {id: return-book, implementation: implemented}}
         then: {card_badge: done, planned_and_partial_cards_badged: false}
+      # Review 2026-12-04 (navigation): views are pages; Card, Review and Meeting are tabs of one side panel.
+      - name: switching to review keeps the selected card
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {route: '#review/s:check-review-slice', clicked: Review}
+        then: {side_panel: review, route: '#review/s:check-review-slice', selected_card: check-review-slice,
+               panel_tabs: [Card, Review], card_tab_shows: check-review-slice}
+      - name: a panel opened by its route can be switched and closed
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {route: '#!review/Q1', clicked: [Review, Review]}
+        then: {after_first_click: {side_panel: closed, route: chapter}, after_second_click: {side_panel: review}}
+      - name: the review panel stays open next to the diagrams view
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {route: '#review', side_panel: review, clicked: [Diagrams, Event model]}
+        then: {view_after_diagrams: diagrams, side_panel: review, chapter_controls: hidden,
+               route_after_event_model: '#review'}
       # Review question 1.
       - name: the theme follows the OS until the viewer picks one
         given: [{type: model/viewer-generated, output: viewer.html}]

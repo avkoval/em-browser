@@ -73,7 +73,7 @@ class EveryViewIsRendered(unittest.TestCase):
     def test_chapter_named_like_a_built_in_view_is_a_chapter(self):
         page = generate(*EXAMPLES[1])
         self.assertIn('"review"', re.search(r'"_chapters": (\[[^\]]*\])', page).group(1))
-        self.assertIn("$route.split('/')[0] == '!review'", page)
+        self.assertIn("r == '!review' || r.startsWith('!review/') ? 'review'", page)
 
 
 

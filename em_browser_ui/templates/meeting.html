@@ -67,11 +67,10 @@
 {% endmacro %}
 
 {% macro panel(L, m) %}
-<div id="meeting-panel" data-show="$_meetingopen && !$target">
+<div id="meeting-panel" data-show="$_panel == 'meeting'">
   <h2>{{ L.meeting }}</h2>
   {{ note_form(L, m) }}
   <div id="meeting-panel-body">{{ body(L, m) }}</div>
-  <div class="actions"><button type="button" class="btn" data-variant="outline" data-size="sm" data-on:click="$_meetingopen = false">{{ L.close }}</button></div>
 </div>
 {% endmacro %}
 
