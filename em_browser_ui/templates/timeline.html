@@ -40,6 +40,9 @@
     <text x="{{ n.w - 14 }}" y="17" class="review-mark"
       data-text='{{ s }} == "reviewed" ? "✓" : {{ s }} == "pending" ? "!" : "?"'></text>
     {% endif %}
+    {% if n.done %}{% set x = n.w - (84 if n.waiting else 44) %}
+    <g class="done-badge"><rect x="{{ x }}" y="{{ n.h - 24 }}" width="36" height="16" rx="8"/>
+      <text x="{{ x + 18 }}" y="{{ n.h - 12 }}">done</text></g>{% endif %}
     {% if n.waiting %}<g class="waiting-badge"><rect x="{{ n.w - 44 }}" y="{{ n.h - 24 }}" width="36" height="16" rx="8"/>
       <text x="{{ n.w - 26 }}" y="{{ n.h - 12 }}">✎ {{ n.waiting }}</text><title>{{ v.L.waiting_notes }}</title></g>{% endif %}
     {% for line in n.lines %}<text x="10" y="{{ 22 + loop.index0 * 16 }}" class="label">{{ line }}</text>{% endfor %}

@@ -297,17 +297,23 @@ class View:
         nodes = []
         for n in chapter["nodes"]:
             sid = n["slice"]
+            slice_data = self.slices.get(sid, {})
+            done = not n["ghost"] and slice_data.get("implementation") == "implemented"
+            waiting_count = (
+                waiting.get(("screen", n["label"]), 0) if n["kind"] == "screen" else
+                0 if n["kind"] == "event" or n["ghost"] or sid in marked or marked.add(sid)
+                else waiting.get(("slice", sid), 0)
+            )
             nodes.append({
-                **n, "lines": wrap(n["label"], 24), "sub_text": clip(n["sub"], 32), "target": target[n["id"]],
+                **n, "lines": wrap(n["label"], 24),
+                "sub_text": clip(n["sub"], (16 if waiting_count else 22) if done else 32), "target": target[n["id"]],
                 # a selection keeps this card when it is the card, a neighbour, or an arrow touching it
                 "keep": sorted({n["id"], target[n["id"]], *neighbours[n["id"]], *(target[m] for m in neighbours[n["id"]]),
                                 *touching[n["id"]]}),
                 "near": sorted(neighbours[n["id"]]),
-                "later": bool(sid and self.slices.get(sid, {}).get("_later")),
+                "later": bool(slice_data.get("_later")), "done": done,
                 "review": sid in self.statuses, "known": sid in self.checks,
-                "waiting": (waiting.get(("screen", n["label"]), 0) if n["kind"] == "screen" else
-                            0 if n["kind"] == "event" or n["ghost"] or sid in marked or marked.add(sid)
-                            else waiting.get(("slice", sid), 0)),
+                "waiting": waiting_count,
             })
         lanes = []
         for lane in chapter["lanes"]:

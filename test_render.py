@@ -372,3 +372,18 @@ class ReviewServerFragments(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_an_implemented_slice_shows_a_done_badge_on_its_cards():
+    model = EXAMPLES[0][0]
+    source = yaml.safe_load(model.read_text())
+    completed, partial, planned = [item for item in source["slices"] if item.get("command")][:3]
+    completed["implementation"], partial["implementation"], planned["implementation"] = "implemented", "partial", "planned"
+    with tempfile.TemporaryDirectory() as temp:
+        path = Path(temp) / "event-model.yaml"
+        path.write_text(yaml.safe_dump(source))
+        page = generate(path)
+    for item in (completed, partial, planned):
+        identifier = f'cmd-{item["id"]}'
+        card = page.split(f'data-id="{identifier}"', 1)[1].split("</a>", 1)[0]
+        assert ('class="done-badge"' in card) == (item is completed)

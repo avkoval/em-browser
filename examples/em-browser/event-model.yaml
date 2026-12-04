@@ -162,6 +162,10 @@ slices:
         given: [{type: model/viewer-generated, output: viewer.html}]
         params: {slice: {id: cancel-reservation, later: ''}}
         then: {warning: 'cancel-reservation: later needs a reason (later: why and until when)'}
+      - name: an implemented slice shows a done badge on its cards
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {slice: {id: return-book, implementation: implemented}}
+        then: {card_badge: done, planned_and_partial_cards_badged: false}
       # Review question 1.
       - name: the theme follows the OS until the viewer picks one
         given: [{type: model/viewer-generated, output: viewer.html}]

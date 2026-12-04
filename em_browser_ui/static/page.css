@@ -306,3 +306,6 @@ svg text { fill: var(--foreground); pointer-events: none; }
 .diagram-source pre { max-height: 40vh; overflow: auto; font-size: 12px; }
 .diagram-tools { margin-top: 16px; }
 .slice-sequence svg { max-width: 100%; height: auto; }
+
+.card .done-badge rect { fill: #166534; stroke: none; }
+.card .done-badge text { fill: #fff; font-size: 10px; font-weight: 700; text-anchor: middle; }
