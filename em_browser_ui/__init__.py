@@ -288,10 +288,16 @@ class View:
             neighbours[b["id"]].add(a["id"])
             touching[a["id"]].add(eid)
             touching[b["id"]].add(eid)
-            edges.append({"id": eid, "d": d, "a": a["id"], "b": b["id"],
-                          "ends": [a["id"], b["id"], *(f"screen:{x['label']}" for x in (a, b) if x["kind"] == "screen")]})
-        # a screen card opens its screen (screen:<name>, review 2026-11-30 D7); other cards open themselves
-        target = {n["id"]: f"screen:{n['label']}" if n["kind"] == "screen" else n["id"] for n in chapter["nodes"]}
+            ends = [a["id"], b["id"], *([e["card"]] if e.get("long") else []),
+                    *(f"screen:{x['label']}" for x in (a, b) if x["kind"] == "screen")]
+            edges.append({"id": eid, "d": d, "a": a["id"], "b": b["id"], "ends": ends, "long": bool(e.get("long"))})
+            if e.get("long"):     # the producer and the reference card keep each other when one is selected
+                neighbours[e["card"]].add(a["id"])
+                neighbours[a["id"]].add(e["card"])
+        # a screen card opens its screen (screen:<name>, review 2026-11-30 D7); a reference card opens the event it
+        # stands for (review 2026-12-08, large chapters D1); other cards open themselves
+        target = {n["id"]: f"screen:{n['label']}" if n["kind"] == "screen" else n.get("goto") or n["id"]
+                  for n in chapter["nodes"]}
         # notes waiting for the agent: on the screen card, or on the slice's first command / read-model card
         waiting, marked = self.waiting(), set()
         nodes = []
@@ -339,6 +345,7 @@ class View:
                           "rejects": lines, "rejects_full": "\n".join(rejects),
                           "later": self.later_lines(s), "later_full": s.get("_later") or ""})
         return {"chapter": chapter, "edges": edges, "nodes": nodes, "lanes": lanes, "heads": heads, "y": bottom,
+                "long": any(e["long"] for e in edges),
                 "w": chapter["width"],
                 "h": chapter["height"] + 54 + 16 * max([len(h["rejects"]) + len(h["later"]) for h in heads] or [0])}
 
@@ -459,6 +466,62 @@ class View:
                 lines[-1] = (lines[-1] + " " + word).strip()
         return [clip(line, COLUMN_CHARS) for line in lines]
 
+    def long_arrow_chapters(self) -> list[str]:
+        return [c["id"] for c in self.chapters if any(e.get("long") for e in c["edges"])]
+
+    def chapter_map(self) -> dict | None:
+        """The index's arc diagram (review 2026-12-08, large chapters D3): chapters left to right, an arc from the
+        chapter that first produces an event to every other chapter whose read models read it."""
+        if len(self.chapters) < 2:
+            return None
+        producer = {}
+        for s in self.slices.values():
+            if s.get("type") != "state-view":
+                for ev in s.get("events") or []:
+                    producer.setdefault(ev, s)
+        links: dict[tuple[str, str], list[str]] = {}
+        for s in self.slices.values():
+            if s.get("type") != "state-view":
+                continue
+            for ev in s.get("events") or []:
+                src = producer.get(ev)
+                if src and src["_chapter"] != s["_chapter"]:
+                    lines = links.setdefault((src["_chapter"], s["_chapter"]), [])
+                    lines.append(f"{ev}: {src['id']} → {s['id']}")
+        pos = {c["id"]: i for i, c in enumerate(self.chapters)}
+        w, h, pitch, left = 160, 46, 190, 20
+        top = 30 + max([34 + 30 * (pos[b] - pos[a]) for a, b in links if pos[b] > pos[a]] or [0])
+        boxes = [{"id": c["id"], "x": left + i * pitch, "y": top, "w": w, "h": h, "title": clip(c["title"], 22),
+                  "full": c["title"], "slices": len(c["slices"])} for i, c in enumerate(self.chapters)]
+        # where each arc meets a box: on the box's top (arcs above) or bottom; arcs to the left of the box on its left
+        # half, arcs to the right on its right half, the farther ones outside, so nested arcs do not cross
+        ends: dict[tuple[str, bool], list[tuple[int, tuple[str, str]]]] = {}
+        for a, b in links:
+            above = pos[b] > pos[a]
+            ends.setdefault((a, above), []).append((pos[b] - pos[a], (a, b)))
+            ends.setdefault((b, above), []).append((pos[a] - pos[b], (a, b)))
+        x_of = {}
+        for (c, above), items in ends.items():
+            items.sort(key=lambda item: (item[0] > 0, -abs(item[0]) if item[0] < 0 else abs(item[0])))
+            step = (w - 24) / max(1, len(items) - 1) if len(items) > 1 else 0
+            for k, (_, link) in enumerate(items):
+                x = left + pos[c] * pitch + (12 + k * step if len(items) > 1 else w / 2)
+                x_of[(c, link)] = x
+        arcs, low = [], 0
+        for (a, b), lines in links.items():
+            xa, xb = x_of[(a, (a, b))], x_of[(b, (a, b))]
+            lift = 34 + 30 * abs(pos[b] - pos[a])
+            above = pos[b] > pos[a]
+            y = top if above else top + h
+            cy = y - lift if above else y + lift
+            low = low if above else max(low, lift)
+            n = len(set(line.split(":", 1)[0] for line in lines))
+            arcs.append({"from": a, "to": b, "above": above, "events": n, "lines": lines,
+                         "d": f"M{xa:g},{y:g} C{xa:g},{cy:g} {xb:g},{cy:g} {xb:g},{y:g}",
+                         "lx": (xa + xb) / 2, "ly": (y + 3 * cy) / 4 + (-4 if above else 12),
+                         "width": round(1.2 + min(7.0, n ** 0.5 * 1.4), 1)})
+        return {"boxes": boxes, "arcs": arcs, "w": left * 2 + (len(boxes) - 1) * pitch + w, "h": top + h + low + 20}
+
     def index_rows(self) -> list[dict]:
         rows = []
         for c in self.chapters:
@@ -527,7 +590,7 @@ def render_model_fragments(data: dict, review: dict | None, *, lang: str, editab
     timeline = env.get_template("timeline.html").module
     requirements = env.get_template("requirements.html").module
     return [str(timeline.canvas(view)), str(timeline.index(view)), str(timeline.search(view)),
-            str(timeline.chapter_select(view)), str(env.get_template("screens.html").module.all(view)),
+            str(timeline.chapter_select(view)), str(timeline.arrows_switch(view)), str(env.get_template("screens.html").module.all(view)),
             str(requirements.toolbar(view)), str(requirements.panel(view))]
 
 

@@ -11,7 +11,9 @@ Instructions for AI agents writing models and review files: [AGENTS.md](AGENTS.m
 
 ## What the page shows
 
-- **Index:** chapters with counts of slices by type and scenarios; the model's glossary.
+- **Index:** a chapter map (an arc from a chapter to every chapter that reads its events, with the number of events;
+  above to a later chapter, below to an earlier one), chapters with counts of slices by type and scenarios; the
+  model's glossary.
 - **One timeline per chapter**, in the usual Event Modeling lanes: screens, commands / automations / translations, read
   models, events. Slices are columns.
 - **Click a card:** the slice — type, screen and channels, command, read model, events, requirements with their text, a
@@ -21,7 +23,10 @@ Instructions for AI agents writing models and review files: [AGENTS.md](AGENTS.m
 - **Click an event:** which slices produce it and which read it (across chapters), with an example.
 - **Click an arrow:** only the scenarios behind that connection (e.g. the scenarios in which this command produces this
   event).
-- **Events read from another chapter** are dashed cards that jump to the producing chapter.
+- **Events read from another chapter** are dashed cards that jump to the producing chapter. So are events produced
+  more than `long_arrow_columns` columns earlier in the same chapter (default 6): the dashed card says which slice
+  produced the event, and the long arrow is drawn only when the event, the read model or the card is selected, or with
+  **All arrows** in the toolbar.
 - **Search** (`/`) over slices, commands, events, read models and requirement codes in all chapters.
 - Zoom, light/dark theme, and a URL per view (`page.html#lending/cmd-borrow-copy`) for bookmarks and links.
 - **Review gate:** optionally inspect an Org review's decisions, slice checklist, open questions, approval marker, and
@@ -283,6 +288,7 @@ requirements: [requirements.csv]   # CSV registers shown in Business requirement
 requirement_columns: {code: code, text: text}  # optional fields: reference, source (URL), status
 task_id: "T-{n:04d}"               # a task code per slice; n = slice order in the model (or set `task:` on a slice)
 task_url: "https://tracker.example.com/issue/{task}"   # makes the task code a link
+long_arrow_columns: 6              # farther event reads are dashed cards, their arrows drawn on selection; 0: off
 review: review-2026-11-27.org             # optional Org review, relative to this config file
 agent:                                    # optional: the meeting agent run by em-browser
   cli: claude                             # claude (default) or codex (needs reads_outside_project: allowed)

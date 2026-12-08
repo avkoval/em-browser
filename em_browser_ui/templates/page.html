@@ -38,7 +38,7 @@
 </script>
 </head>
 {#- Signals: route = URL hash; chap/target are derived from it. Names starting with "_" stay in the browser. -#}
-<body data-signals='{{ {"route": "", "_hover": "", "_zoom": 1, "_theme": "", "_q": "", "_searchopen": false,
+<body data-signals='{{ {"route": "", "_hover": "", "_zoom": 1, "_theme": "", "_allarrows": false, "_q": "", "_searchopen": false,
                         "_panel": "", "_modelroute": "", "_screentab": "", "_consent": (meeting or {}).note_input or false, "_reviewtab": "overview", "_saving": false, "_sha": (review or {}).sha256 or "",
                         "_status": v.statuses, "_dirty": v.text_flags(), "_saved": v.text_flags(),
                         "_modelrev": d.modelRevision, "_requirementsrev": d.requirementsRevision, "_reviewrev": (review or {}).sha256 or "",
@@ -51,7 +51,8 @@
       data-computed:_routepanel="(r => r == '!review' || r.startsWith('!review/') ? 'review' : r == '!meeting' ? 'meeting' : $_card ? 'card' : '')($route)"
       data-init="$route = decodeURIComponent(location.hash.slice(1)); {{ follow_route }};
                  $_zoom = +localStorage.getItem('em-zoom') || 1;
-                 $_theme = localStorage.getItem('em-theme') || ''"
+                 $_theme = localStorage.getItem('em-theme') || '';
+                 $_allarrows = localStorage.getItem('em-all-arrows') == '1'"
       data-on:hashchange__window="$route = decodeURIComponent(location.hash.slice(1)); $_screentab = ''; $_slicetab = 'scenarios'; {{ follow_route }}"
       data-on:keydown__window="evt.key == 'Escape' && ($_pops.length ? ($_popclosed = [...$_popclosed, $_pops[0]], $_pops = $_pops.slice(1)) : $route.startsWith('!diagrams/') ? (location.hash = '!diagrams') : $route.startsWith('!requirements/') ? (location.hash = '!requirements') : ($_searchopen = false, $_panel = '', !$_requirementsopen && !$_diagramsopen && (location.hash = $chap)))">
 {#- Theme and zoom are per-viewer preferences: remembered in this browser, never sent to a server. -#}
@@ -59,6 +60,7 @@
 <span hidden data-effect="(t => (document.documentElement.dataset.theme = t, document.documentElement.classList.toggle('dark', t == 'dark')))($_theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'))"></span>
 <span hidden data-effect="$_theme && localStorage.setItem('em-theme', $_theme)"></span>
 <span hidden data-effect="localStorage.setItem('em-zoom', $_zoom)"></span>
+<span hidden data-effect="localStorage.setItem('em-all-arrows', $_allarrows ? '1' : '0')"></span>
 <header>
   <h1><a href="#">{{ d.title }}</a></h1>
   <nav class="views" aria-label="{{ L.views }}">
@@ -73,6 +75,7 @@
     data-on:click="(ids => ids.indexOf($chap) > 0 && (location.hash = ids[ids.indexOf($chap) - 1]))($_chapters)">‹</button>
   <button type="button" class="btn" data-variant="outline" data-size="icon-sm" title="{{ L.next }}"
     data-on:click="(ids => ids.indexOf($chap) < ids.length - 1 && (location.hash = ids[ids.indexOf($chap) + 1]))($_chapters)">›</button>
+  {{ tl.arrows_switch(v) }}
   </span>
   <span class="search" data-on:click__outside="$_searchopen = false">
     <input id="q" placeholder="{{ L.search }}" autocomplete="off" data-bind:_q

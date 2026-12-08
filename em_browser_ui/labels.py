@@ -3,7 +3,9 @@
 LABELS = {
     "en": {
         "prev": "previous chapter", "next": "next chapter", "search": "Search: slice, event, command, requirement … ( / )",
-        "theme": "theme", "chapters": "— chapters —", "index": "Chapters", "chapter": "Chapter", "slices": "Slices",
+        "theme": "theme", "chapters": "— chapters —", "index": "Chapters", "all_arrows": "All arrows",
+        "all_arrows_hint": "Draw every long arrow; otherwise only those of the selected card",
+        "chapter_map": "How chapters read each other's events", "n_slices": "{n} slices", "n_events": "{n} events", "chapter": "Chapter", "slices": "Slices",
         "review": "Review", "review_status": "Review status",
         "views": "Views", "model_view": "Event model", "card_tab": "Card",
         "requirements_mapping": "Business requirements", "requirement_code": "Code",
@@ -86,7 +88,9 @@ LABELS = {
     },
     "uk": {
         "prev": "попередній розділ", "next": "наступний розділ", "search": "Пошук: слайс, подія, команда, вимога … ( / )",
-        "theme": "тема", "chapters": "— розділи —", "index": "Розділи моделі", "chapter": "Розділ", "slices": "Слайси",
+        "theme": "тема", "chapters": "— розділи —", "index": "Розділи моделі", "all_arrows": "Усі стрілки",
+        "all_arrows_hint": "Показати всі довгі стрілки; інакше лише стрілки вибраної картки",
+        "chapter_map": "Як розділи читають події один одного", "n_slices": "слайсів: {n}", "n_events": "подій: {n}", "chapter": "Розділ", "slices": "Слайси",
         "review": "Перевірка", "review_status": "Стан перевірки",
         "views": "Подання", "model_view": "Модель подій", "card_tab": "Картка",
         "requirements_mapping": "Бізнес-вимоги", "requirement_code": "Код",

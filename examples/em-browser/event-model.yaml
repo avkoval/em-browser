@@ -216,6 +216,99 @@ slices:
         params: {mode: review-server, changed_file: requirements.csv}
         then: {updated_views: [business-requirements-mapping, slice-detail], model_revision: model-a}
 
+  # Review 2026-12-08 (large chapters): a long arrow inside a chapter becomes a reference card under its reader.
+  - id: show-distant-events-as-reference-cards
+    chapter: model-browsing
+    type: state-view
+    screen: model-timeline
+    read_model: chapter-arrows
+    events: [model/viewer-generated, model/snapshot-read]
+    gt:
+      - name: an event read more than six columns after its producer is a dashed card under the read model
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {long_arrow_columns: 6, event: task/added, producer: {slice: add-task, column: 3},
+                 reader: {slice: show-plan, column: 12}}
+        then: {reference_card: {event: task/added, under: show-plan, sub: 'from add-task'},
+               arrow_from_card: show-plan, long_arrow: drawn on selection}
+      - name: an event read within six columns keeps its arrow
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {long_arrow_columns: 6, event: task/added, producer: {slice: add-task, column: 3},
+                 reader: {slice: show-tasks, column: 9}}
+        then: {reference_card: none, arrow: always drawn}
+      - name: clicking a reference card selects the producing event and scrolls to it
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {clicked: {reference_card: task/added, under: show-plan}}
+        then: {selected: 'event task/added of add-task', scrolled_to: add-task,
+               drawn: [arrow add-task → show-plan]}
+      - name: a long-arrow limit of 0 keeps every arrow
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {long_arrow_columns: 0, producer: {column: 3}, reader: {column: 40}}
+        then: {reference_card: none, arrow: always drawn}
+      - name: a long-arrow limit that is not a whole number is a model warning and the default is used
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {long_arrow_columns: many}
+        then: {warning: 'long_arrow_columns: a whole number of columns (0 turns reference cards off)',
+               long_arrow_columns: 6}
+
+  # Review 2026-12-08 (large chapters): long arrows are hidden until one of their ends is selected.
+  - id: show-long-arrows-on-selection
+    chapter: model-browsing
+    type: state-view
+    screen: model-timeline
+    read_model: visible-arrows
+    events: [model/viewer-generated, model/snapshot-read]
+    gt:
+      - name: selecting the producer event draws its long arrows and no others
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {long_arrows: [add-task → show-plan, add-task → show-report, close-task → show-plan],
+                 selected: 'event task/added of add-task'}
+        then: {drawn: [add-task → show-plan, add-task → show-report], hidden: [close-task → show-plan]}
+      - name: selecting a read model draws the long arrows of every event it reads
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {long_arrows: [add-task → show-plan, close-task → show-plan, add-task → show-report],
+                 selected: show-plan}
+        then: {drawn: [add-task → show-plan, close-task → show-plan], hidden: [add-task → show-report]}
+      - name: the All arrows switch draws every long arrow and is remembered in this browser
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {switch: all-arrows, reopened: true, network: false}
+        then: {drawn: every long arrow, switch: all-arrows}
+      - name: a chapter without long arrows has no switch
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {chapter: review, long_arrows: []}
+        then: {switch: hidden}
+
+  # Review 2026-12-08 (large chapters): the index draws which chapter reads which chapter's events.
+  - id: show-chapter-map
+    chapter: model-browsing
+    type: state-view
+    screen: model-index
+    read_model: chapter-connections
+    events: [model/viewer-generated, model/snapshot-read]
+    gt:
+      - name: the index shows the chapters in model order with an arc for every chapter that reads another's events
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {chapters: [presale, documents, plan],
+                 reads: {plan: {presale: [presale/opened, presale/renamed], documents: [document/uploaded]}}}
+        then: {boxes: [presale, documents, plan],
+               arcs: [{from: presale, to: plan, events: 2, side: above}, {from: documents, to: plan, events: 1,
+                       side: above}]}
+      - name: an arc to an earlier chapter is drawn below the boxes
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {chapters: [presale, plan], reads: {presale: {plan: [plan/approved]}}}
+        then: {arcs: [{from: plan, to: presale, events: 1, side: below}]}
+      - name: hovering an arc lists its events with producer and reader slices
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {hovered_arc: {from: presale, to: plan}}
+        then: {hover: ['presale/opened: open-presale → show-plan', 'presale/renamed: rename-presale → show-plan']}
+      - name: clicking a chapter box opens its timeline
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {clicked: {chapter_box: plan}}
+        then: {route: '#plan', screen: chapter-timeline}
+      - name: a model with one chapter shows no map
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {chapters: [model]}
+        then: {chapter_map: none, chapters_table: shown}
+
   - id: refresh-model-on-file-change
     chapter: model-browsing
     type: automation

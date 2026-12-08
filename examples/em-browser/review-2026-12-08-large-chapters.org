@@ -1,0 +1,58 @@
+#+title: em-browser — readable arrows in large chapters
+#+date: 2026-12-08
+#+language: en
+#+TODO: TODO COMMENTED | ACCEPTED REJECTED
+#+TODO: OPEN | DECIDED
+
+Model: [[file:event-model.yaml][event-model.yaml]], chapter =model-browsing=, slices =show-distant-events-as-reference-cards=,
+=show-long-arrows-on-selection=, =show-chapter-map=.
+
+Approved 2026-12-08
+
+Why: a real model with 168 slices in one timeline has 390 event → read-model arrows that cross 35 columns on average
+(239 cross more than 20), and every curve bends in the same gap above the Events lane, so they merge into one grey
+band. Grouping into chapters is done in that model; the three changes below are em-browser's part.
+
+* Decisions
+
+** ACCEPTED D1 A long arrow inside a chapter becomes a reference card under its read model
+When a read model reads an event whose producer is more than =long_arrow_columns= columns to the left, the event is
+drawn as a dashed card under the read model, as events from other chapters are today. Its sub-line says
+=from <producer slice>=. A short arrow from the card to the read model is always drawn.
+
+=long_arrow_columns= is a key in =em-browser.yaml=, default 6. =0= turns reference cards off (every arrow is drawn as
+today). A value that is not a whole number gives a model warning and the default is used.
+
+Clicking a reference card selects the producing event, as clicking that event does, and scrolls to it.
+
+** ACCEPTED D2 Long arrows are drawn only for the selected card, or all with a switch
+The arrow from the producer to the read model still exists, but is hidden. It is drawn when its producer event, its
+read model or its reference card is selected. A toolbar switch =All arrows= draws every long arrow; it is remembered in
+this browser like the theme. A chapter with no long arrows does not show the switch.
+
+** ACCEPTED D3 The index draws a chapter map as an arc diagram
+The index (the page with the chapters table) draws one box per chapter, left to right in model order, with the slice
+count. An arc goes from chapter A to chapter B when a read model in B reads an event first produced in A; its label is
+the number of such events and its thickness grows with it. Arcs to a later chapter are drawn above the boxes, arcs to
+an earlier chapter below, so the direction reads without arrow heads.
+
+Hovering an arc lists its events as =event: producer slice → reader slice=. Clicking a box opens that chapter's
+timeline. A model with one chapter shows only the table.
+
+Alternatives considered: a free graph layout (needs Graphviz or a JavaScript layout, neither available in the
+standalone page) and a matrix of chapters (exact, but harder to read for 10–15 chapters).
+
+* Open questions
+
+** DECIDED Q1 Should clicking an arc open a detail with the events instead of only a hover list?
+A hover list is enough to see which events connect two chapters. A detail in the Card tab would also link to each
+producer and reader slice, at the cost of a new detail kind.
+*** Answer
+not sure, lets skip it for now
+
+* Slices to review [3/3]
+
+- [X] =show-distant-events-as-reference-cards= — dashed card for a distant event, limit 6, 0 turns it off, click
+  goes to the producer.
+- [X] =show-long-arrows-on-selection= — hidden long arrows, drawn for the selected end; =All arrows= switch.
+- [X] =show-chapter-map= — arc diagram of chapters on the index, hover lists events, click opens the chapter.

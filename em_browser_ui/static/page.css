@@ -89,6 +89,16 @@ svg text { fill: var(--foreground); pointer-events: none; }
 .index td, .index th { border-bottom: 1px solid var(--border); padding: 6px 10px; text-align: left; }
 .index td.n { text-align: right; font-variant-numeric: tabular-nums; }
 .index a { color: var(--primary); text-underline-offset: 2px; }
+.chapter-map { overflow-x: auto; margin: 0 0 16px; width: calc(100vw - 32px); max-width: max-content; }
+.chapter-map .arc path { fill: none; }
+.chapter-map .arc .vis { stroke: var(--edge); opacity: .55; }
+.chapter-map .arc .hit { stroke: transparent; stroke-width: 14; }
+.chapter-map .arc:hover .vis { stroke: var(--hi); opacity: 1; }
+.chapter-map .arc text { font-size: 11px; fill: var(--muted-foreground); text-anchor: middle; }
+.chapter-map .chapter-box rect { fill: var(--card); stroke: var(--border); }
+.chapter-map .chapter-box:hover rect { stroke: var(--primary); }
+.chapter-map .chapter-box .label { font-size: 12px; font-weight: 600; fill: var(--foreground); }
+.chapter-map .chapter-box .sub { font-size: 11px; fill: var(--muted-foreground); }
 .legend { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0; font-size: 12.5px; }
 .legend span::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 3px;
   margin-right: 4px; vertical-align: -2px; background: var(--c); border: 1px solid var(--border); }

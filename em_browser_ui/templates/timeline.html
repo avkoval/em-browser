@@ -16,7 +16,8 @@
   <g>
   {% set marker = loop.index %}
   {% for e in t.edges %}
-  <a href="#{{ chapter.id }}/{{ e.id }}" class="edge" data-a="{{ e.a }}" data-b="{{ e.b }}"
+  <a href="#{{ chapter.id }}/{{ e.id }}" class="edge{{ ' long' if e.long }}" data-a="{{ e.a }}" data-b="{{ e.b }}"
+     {% if e.long %}data-show='$_allarrows || $target == {{ e.id|js }} || {{ e.ends|js }}.includes($target)'{% endif %}
      data-class:sel='$target == {{ e.id|js }}'
      data-class:dim='$target && $target != {{ e.id|js }} && !{{ e.ends|js }}.includes($target)'
      data-class:hi='!$target && [{{ e.a|js }}, {{ e.b|js }}].includes($_hover)'>
@@ -69,6 +70,28 @@
 {% macro index(v) %}
 <div id="index" class="index" data-show='!$chap'>
   <h2>{{ v.L.index }}</h2>
+  {% set m = v.chapter_map() %}
+  {% if m %}
+  {#- Review 2026-12-08 (large chapters) D3: arcs above go to a later chapter, below to an earlier one. -#}
+  <div class="chapter-map"><svg viewBox="0 0 {{ m.w }} {{ m.h }}" width="{{ m.w }}" height="{{ m.h }}" role="img"
+       aria-label="{{ v.L.chapter_map }}">
+    {% for a in m.arcs %}
+    <g class="arc{{ ' below' if not a.above }}" data-from="{{ a.from }}" data-to="{{ a.to }}">
+      <path class="vis" d="{{ a.d }}" stroke-width="{{ a.width }}"/><path class="hit" d="{{ a.d }}"/>
+      <text x="{{ a.lx }}" y="{{ a.ly }}">{{ a.events }}</text>
+      <title>{{ v.data.titles[a.from] }} → {{ v.data.titles[a.to] }}: {{ v.L.n_events.format(n=a.events) }}&#10;{{ a.lines|join('&#10;'|safe) }}</title>
+    </g>
+    {% endfor %}
+    {% for b in m.boxes %}
+    <a href="#{{ b.id }}" class="chapter-box" transform="translate({{ b.x }},{{ b.y }})">
+      <rect width="{{ b.w }}" height="{{ b.h }}" rx="6"/>
+      <text x="10" y="19" class="label">{{ b.title }}</text>
+      <text x="10" y="36" class="sub">{{ v.L.n_slices.format(n=b.slices) }}</text>
+      <title>{{ b.full }}</title>
+    </a>
+    {% endfor %}
+  </svg></div>
+  {% endif %}
   <table>
     <tr><th>{{ v.L.chapter }}</th><th>{{ v.L.slices }}</th><th>{{ v.L['state-change'] }}</th>
       <th>{{ v.L['state-view'] }}</th><th>{{ v.L.automation }}</th><th>{{ v.L.translation }}</th>
@@ -113,4 +136,12 @@
   <option value="">{{ v.L.chapters }}</option>
   {% for c in v.chapters %}<option value="{{ c.id }}">{{ c.title }}</option>{% endfor %}
 </select>
+{% endmacro %}
+
+{#- Review 2026-12-08 (large chapters) D2: only in a chapter that has long arrows; patched with the model. -#}
+{% macro arrows_switch(v) %}
+<button type="button" id="all-arrows" class="btn" data-size="sm" title="{{ v.L.all_arrows_hint }}"
+  data-show='{{ v.long_arrow_chapters()|js }}.includes($chap)'
+  data-attr:data-variant="$_allarrows ? 'primary' : 'outline'" data-attr:aria-pressed="$_allarrows"
+  data-on:click="$_allarrows = !$_allarrows">{{ v.L.all_arrows }}</button>
 {% endmacro %}

@@ -26,11 +26,16 @@ from the network.
 - **Panels** are on the right: **Review** and **Meeting** open the side panel, which stays open whichever view you
   are on. The panel has tabs *Card · Review · Meeting*: clicking a card opens its *Card* tab, and switching to Review
   or Meeting keeps the card selected, so the *Card* tab brings it back. **×** closes the panel.
-- The index lists chapters with counts of slices and scenarios, and the glossary.
+- The index draws a chapter map: a box per chapter and an arc to every chapter that reads its events, labelled with
+  the number of events (above: to a later chapter; below: to an earlier one). Hover an arc for its events, click a box
+  to open the chapter. Below it, the chapters with counts of slices and scenarios, and the glossary.
 - A chapter is a timeline in the usual lanes: screens, commands / automations, read models, events.
 - **Click a card** for the slice: its screen, command, events, requirements and every scenario.
   **Click an event** to see which slices produce and read it. **Click an arrow** for only the scenarios behind that
-  connection. A dashed event comes from another chapter; its panel jumps there.
+  connection. A dashed event comes from another chapter; its panel jumps there. A dashed event that says
+  "from <slice>" is produced earlier in the same chapter but far away (more than `long_arrow_columns` columns, default
+  6): clicking it jumps to the producer, and its long arrow appears while the event, the read model or the card is
+  selected. **All arrows** in the toolbar draws every long arrow of the chapter.
 - **Search** with `/`. **Esc** closes panels. Zoom and the light/dark choice are remembered in your browser.
 - Every view has its own link (`event-model.html#lending/cmd-borrow-copy`), good for chat messages and tickets.
 - With `--review`, the **Review** button shows the review state read-only: the gate status (READY, NEEDS REVIEW,

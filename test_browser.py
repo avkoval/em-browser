@@ -56,7 +56,7 @@ class StaticPageInBrowser(unittest.TestCase):
     def test_navigation_selection_and_search(self):
         page = self.open("library")
         self.assertTrue(page.locator("#index").is_visible())
-        page.locator("#index a", has_text="Lending").click()
+        page.locator("#index table a", has_text="Lending").click()
         self.assertEqual(page.evaluate("location.hash"), "#lending")
         page.locator("a.card[data-id=cmd-borrow-copy]").click()
         self.assertEqual(self.visible_detail(page), ["borrow-copy"])

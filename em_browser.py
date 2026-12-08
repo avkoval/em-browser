@@ -30,7 +30,7 @@ try:
 except ImportError:
     sys.exit("em-browser needs PyYAML (Arch: pacman -S python-yaml; elsewhere: pip install pyyaml)")
 
-__version__ = "0.12.0"
+__version__ = "0.13.0"
 COMMANDS_HELP = """commands (each has its own --help, e.g. `em-browser review --help`):
   em-browser MODEL                  write the offline HTML browser (this command; options above)
   em-browser review MODEL --review R   live reviewer: decide, comment, approve; --verbose, --background,
@@ -63,16 +63,18 @@ Loader.add_implicit_resolver("tag:yaml.org,2002:bool", re.compile(r"^(?:true|Tru
                              list("tTfF"))
 COL, CW, CH, GAP = 230, 190, 92, 14            # column pitch, card width and height, gap
 LEFT, TOP = 150, 20                            # lane-label column, top margin
+LONG_ARROW_COLUMNS = 6                         # review 2026-12-08 (large chapters) D1: farther reads get a card
 
 STRINGS = {   # labels used by the generator; the page's own labels are in em_browser_ui/labels.py
     "en": {"lanes": ["Screens", "Commands / automations", "Read models", "Events"],
            "state-change": "command", "automation": "automation", "translation": "external",
            "read-model": "read model", "event": "event", "from": "from {chapter}", "later": "event (later in chapter)",
+           "from-slice": "from {slice}",
            "default-chapter": "Model", "proposal-proposed": "proposed ({d})",
            "proposal-replaced": "change proposed ({d})", "proposal-removal": "removal proposed ({d})"},
     "uk": {"lanes": ["Екрани", "Команди / автоматизації", "Моделі читання", "Події"],
            "state-change": "команда", "automation": "автоматизація", "translation": "зовнішнє",
-           "read-model": "модель читання", "event": "подія", "from": "з розділу {chapter}",
+           "read-model": "модель читання", "event": "подія", "from": "з розділу {chapter}", "from-slice": "зі слайсу {slice}",
            "later": "подія (пізніше в розділі)", "default-chapter": "Модель",
            "proposal-proposed": "пропозиція ({d})", "proposal-replaced": "пропонується зміна ({d})",
            "proposal-removal": "пропонується вилучення ({d})"},
@@ -282,35 +284,40 @@ def load_review(review_path, model_slice_ids):
     return result
 
 
-def layout(chapter, title_of, slices, producer_chapter, S):
+def layout(chapter, title_of, slices, producer_chapter, S, long_arrow=LONG_ARROW_COLUMNS):
     cs = [s for s in slices if s["_chapter"] == chapter]
 
+    def distant(i, col):
+        """An event produced more than ``long_arrow`` columns to the left is read through a reference card."""
+        return bool(long_arrow) and i - col > long_arrow
+
     # cards in the events lane per column, counted the way they are drawn below: a state-view gets a dashed card for
-    # every event not produced earlier in this chapter (another chapter, or later in this one)
-    seen, counts = set(), []
-    for s in cs:
+    # every event not produced earlier in this chapter (another chapter, or later in this one), or produced far away
+    seen, counts = {}, []
+    for i, s in enumerate(cs):
         evs = s.get("events") or []
         if s.get("type") == "state-view":
-            counts.append(sum(1 for e in evs if e not in seen))
+            counts.append(sum(1 for e in evs if e not in seen or distant(i, seen[e])))
         else:
             counts.append(len(evs))
-            seen.update(evs)
+            for e in evs:
+                seen.setdefault(e, i)
     max_ev = max([1, *counts])
     lane_h = [CH + 2 * GAP, CH + 2 * GAP, CH + 2 * GAP, max_ev * (CH + GAP) + GAP]
     lane_y = [TOP]
     for h in lane_h[:-1]:
         lane_y.append(lane_y[-1] + h + 8)
-    nodes, edges, produced = [], [], {}
+    nodes, edges, produced = [], [], {}         # produced: event -> (card id, column, slice id)
 
     marks = {s["id"]: s["_proposal"] for s in cs if s.get("_proposal")}
 
-    def node(nid, kind, x, y, label, sub, sl, ref=None, ghost=False):
+    def node(nid, kind, x, y, label, sub, sl, ref=None, ghost=False, goto=None):
         mark = marks.get(sl)
         if mark and not ghost:     # a card of a slice an open proposal adds, changes or removes (meeting assistant)
             sub = S[f"proposal-{mark['kind']}"].format(d=mark["by"])
         nodes.append({"id": nid, "kind": kind, "x": x, "y": y, "w": CW, "h": CH, "label": str(label), "sub": sub,
                       "slice": sl, "ref": ref or str(label), "ghost": ghost,
-                      "mark": mark["kind"] if mark and not ghost else None})
+                      "mark": mark["kind"] if mark and not ghost else None, "goto": goto})
 
     for i, s in enumerate(cs):
         cx, sid, kind = LEFT + i * COL, s["id"], s.get("type", "state-change")
@@ -333,14 +340,25 @@ def layout(chapter, title_of, slices, producer_chapter, S):
             for j, ev in enumerate(s.get("events") or []):
                 eid = f"ev-{sid}-{j}"
                 node(eid, "event", cx, lane_y[3] + GAP + j * (CH + GAP), ev, S["event"], sid, ev)
-                produced.setdefault(ev, eid)
+                produced.setdefault(ev, (eid, i, sid))
                 if s.get("command"):
                     edges.append({"a": f"cmd-{sid}", "b": eid, "rel": "emit", "slice": sid, "event": ev})
         else:
             j = 0
             for ev in s.get("events") or []:
-                if ev in produced:
-                    edges.append({"a": produced[ev], "b": f"rm-{sid}", "rel": "feed", "slice": sid, "event": ev})
+                if ev in produced and distant(i, produced[ev][1]):
+                    # far from its producer (D1): a dashed card that leads to the producer, and the real arrow,
+                    # drawn only when one of its ends is selected (D2)
+                    src, _, src_slice = produced[ev]
+                    eid = f"ref-{sid}-{j}"
+                    node(eid, "event", cx, lane_y[3] + GAP + j * (CH + GAP), ev,
+                         S["from-slice"].format(slice=src_slice), sid, ev, ghost=True, goto=src)
+                    edges.append({"a": eid, "b": f"rm-{sid}", "rel": "feed", "slice": sid, "event": ev})
+                    edges.append({"a": src, "b": f"rm-{sid}", "rel": "feed", "slice": sid, "event": ev,
+                                  "long": True, "card": eid})
+                    j += 1
+                elif ev in produced:
+                    edges.append({"a": produced[ev][0], "b": f"rm-{sid}", "rel": "feed", "slice": sid, "event": ev})
                 else:      # produced in another chapter (or later in this one): a dashed reference card
                     src = producer_chapter.get(ev)
                     sub = S["from"].format(chapter=title_of(src)) if src and src != chapter else S["later"]
@@ -411,11 +429,15 @@ def build_model_data(model_path, cfg, base, lang, *, source=None, proposals=None
             for ev in s.get("events") or []:
                 producer_chapter.setdefault(ev, s["_chapter"])
     chapters = list(dict.fromkeys(s["_chapter"] for s in slices))
+    long_arrow = cfg.get("long_arrow_columns", LONG_ARROW_COLUMNS)
+    if isinstance(long_arrow, bool) or not isinstance(long_arrow, int) or long_arrow < 0:
+        warnings.append("long_arrow_columns: a whole number of columns (0 turns reference cards off)")
+        long_arrow = LONG_ARROW_COLUMNS
     reqs = load_requirements(cfg, base) if requirements is None else requirements
     return {
         "title": cfg.get("title") or model.get("model") or model_path.stem,
         "titles": {c: title_of(c) for c in chapters},
-        "chapters": [layout(c, title_of, slices, producer_chapter, S) for c in chapters],
+        "chapters": [layout(c, title_of, slices, producer_chapter, S, long_arrow) for c in chapters],
         "slices": {s["id"]: s for s in slices},
         "reqs": reqs,
         "requirementsRevision": requirements_revision(reqs),
