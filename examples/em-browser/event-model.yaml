@@ -245,6 +245,42 @@ slices:
           - {type: review/snapshot-read, revision: hash-a, accepted: 2, pending_decisions: 1,
              unchecked_slices: 2, open_questions: 1, unknown_slices: 0, rejected: 0, approved: false}
 
+  - id: export-review-workbook
+    chapter: review
+    type: state-change
+    screen: review-overview
+    command: review/export-xlsx
+    events: [review/workbook-exported]
+    gwt:
+      - name: the review panel downloads a workbook from the active review's saved state
+        given:
+          - {type: review/file-switched, to: model/review-2026-12-08-export.org}
+          - {type: review/snapshot-read, revision: revision-b, approved: false,
+             open_questions: [Q1], decided_questions: [{id: Q2, answer: Use the saved review}],
+             decisions: [{id: D1, state: ACCEPTED}, {id: D2, state: REJECTED}]}
+        when: {type: review/export-xlsx, via: review-panel, language: en}
+        then:
+          - {type: review/workbook-exported, filename: review-2026-12-08-export.xlsx, revision: revision-b,
+             sheets: [Open questions, Closed questions, Decisions], open_questions: [Q1],
+             closed_questions: [{id: Q2, answer: Use the saved review}],
+             decisions: [{id: D1, status: ACCEPTED}, {id: D2, status: REFUSED}],
+             decision_status_options: [TODO, COMMENTED, ACCEPTED, REFUSED], review_changed: false}
+      - name: the review command exports the selected Org file without starting the server
+        given: [{type: review/snapshot-read, review: model/review-2026-12-08-export.org, revision: revision-b}]
+        when: {type: review/export-xlsx, via: cli,
+               cli: em-browser review model/event-model.yaml --review model/review-2026-12-08-export.org --export-xlsx reports/current.xlsx}
+        then:
+          - {type: review/workbook-exported, output: reports/current.xlsx, revision: revision-b,
+             sheets: [Open questions, Closed questions, Decisions], review_changed: false, server_started: false}
+      - name: the review command uses the usual review discovery and defaults the workbook name
+        given: [{type: review/snapshot-read, review: model/review-2026-12-08-export.org, revision: revision-b}]
+        when: {type: review/export-xlsx, via: cli, cli: em-browser review model/event-model.yaml --export-xlsx}
+        then: [{type: review/workbook-exported, output: model/review-2026-12-08-export.xlsx, revision: revision-b}]
+      - name: the review command refuses an output path outside the project
+        given: [{type: review/snapshot-read, review: model/review-2026-12-08-export.org, revision: revision-b}]
+        when: {type: review/export-xlsx, via: cli, output: ../current.xlsx}
+        then_error: outside-project
+
   - id: show-review-gate
     chapter: review
     type: state-view

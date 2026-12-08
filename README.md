@@ -144,6 +144,8 @@ em-browser review --stop --port 8765
 ```
 
 Without `--review` (and without `review:` in the config), the reviewer opens the newest review file next to the model.
+The Review panel downloads an Excel snapshot of the active review. Use `em-browser review MODEL --export-xlsx [FILE]`
+to export the selected review from the CLI without starting the server.
 While it runs, the Review panel lists the review files next to the model and switches between them without a restart;
 a review file that appears meanwhile is offered on every open page. New decisions and open questions (from the meeting
 agent, a voice change, an import, Emacs) pop up on every open page, with Accept / Reject for a proposal and a link to it.

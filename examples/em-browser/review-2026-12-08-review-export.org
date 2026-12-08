@@ -1,0 +1,29 @@
+#+title: em-browser — export the current review to Excel
+#+date: 2026-12-08
+#+language: en
+#+TODO: TODO COMMENTED | ACCEPTED REJECTED
+#+TODO: OPEN | DECIDED
+
+Model: [[file:event-model.yaml][event-model.yaml]], chapter =review=, slice =export-review-workbook=.
+
+Approved 2026-12-08
+
+* Decisions
+
+** ACCEPTED D1 Export the saved review as a three-sheet Excel workbook
+The live Review panel offers an Excel download for the active review, including after switching files. The export
+uses the saved Org content when requested and works while the review is still in progress.
+
+The workbook has three sheets: Open questions, Closed questions and Decisions. Question rows include their IDs,
+text, meeting-note references when present, and answers and acknowledgements on the closed sheet. Decisions include
+their IDs, titles, rationale or comments and current statuses. The status dropdown offers =TODO=, =COMMENTED=,
+=ACCEPTED= and =REFUSED=. =REFUSED= represents =REJECTED= in the Org review. Edits in Excel are local to that workbook.
+Sheet names and headings use the selected browser or CLI language.
+
+The same export is available without starting a server through =em-browser review MODEL --export-xlsx [FILE]=.
+The command uses the review selected by =--review=, the configured review, or the newest review beside the model.
+With no output path, it writes an =.xlsx= file beside the review. Output must stay inside the project root.
+
+* Slices to review [1/1]
+
+- [X] =export-review-workbook= — active review download, CLI export, default file naming, and project-root checks.

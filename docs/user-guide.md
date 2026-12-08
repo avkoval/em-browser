@@ -106,6 +106,22 @@ The Review panel lists the review files next to the model with their state; a cl
 file, without a restart. When a new review file appears (an agent just wrote one), each page offers it: *Open it*.
 `em-browser review MODEL` without `--review` opens the newest one.
 
+### Export the review to Excel
+
+In the live Review panel, select **Download Excel** to save the active review. The workbook has open questions, closed
+questions with answers, and decisions. The decision-status dropdown offers `TODO`, `COMMENTED`, `ACCEPTED`, and
+`REFUSED` (`REJECTED` in Org). Changes in Excel stay in the workbook. Each export reads the latest saved Org content.
+
+Use the CLI to export without launching the server:
+
+```sh
+em-browser review model/event-model.yaml --review model/review.org --export-xlsx review.xlsx
+```
+
+Omit the output path to write `review.xlsx` next to `review.org`. With no `--review`, the command uses the configured
+review or the newest one next to the model. The output must be inside the project. Use `--lang uk` for Ukrainian sheet
+names and headings.
+
 ### Starting and stopping
 
 `em-browser review … --background` runs the reviewer without holding the terminal; it prints the address and its log

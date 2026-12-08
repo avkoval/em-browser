@@ -30,11 +30,12 @@ try:
 except ImportError:
     sys.exit("em-browser needs PyYAML (Arch: pacman -S python-yaml; elsewhere: pip install pyyaml)")
 
-__version__ = "0.11.0"
+__version__ = "0.12.0"
 COMMANDS_HELP = """commands (each has its own --help, e.g. `em-browser review --help`):
   em-browser MODEL                  write the offline HTML browser (this command; options above)
   em-browser review MODEL --review R   live reviewer: decide, comment, approve; --verbose, --background,
                                     --status, --stop, --open, --port
+  em-browser review MODEL --export-xlsx [FILE]   export the selected review as an Excel workbook
   em-browser check MODEL --review R    the review gate for agents and CI (exit 0 = READY and approved)
   em-browser export MODEL           Event Modelers JSON (EM-Studio); --with-chapters
   em-browser import FILE -o OUT     Event Modelers JSON -> a new model; --propose into a review
@@ -185,7 +186,8 @@ def load_review(review_path, model_slice_ids):
                               "slices": 0, "checked": 0, "questions": 0, "decided_questions": 0}
         return result
 
-    text = review_path.read_text()
+    source = review_path.read_bytes()
+    text = source.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
     lines = text.splitlines()
     heading = re.compile(r"^\*+\s+(TODO|COMMENTED|ACCEPTED|REJECTED)\s+(\S+)\s+(.+?)\s*$", re.IGNORECASE | re.MULTILINE)
     decision_matches = list(heading.finditer(text))
@@ -211,14 +213,15 @@ def load_review(review_path, model_slice_ids):
             current = None
 
     result["open_questions"] = [
-        {key: q.get(key, "") for key in ("number", "title", "body", "raw", "text", "decided", "answer", "layout")}
+        {key: q.get(key, "") for key in ("number", "title", "body", "raw", "text", "decided", "answer", "layout",
+                                        "notes", "ack")}
         for q in parse_questions(lines)
     ]
 
     approved = re.search(r"^\s*Approved(?:\s+(\d{4}-\d{2}-\d{2}))?\s*$", text, re.IGNORECASE | re.MULTILINE)
     result["approved"] = bool(approved)
     result["approved_on"] = approved.group(1) if approved else None
-    result["sha256"] = hashlib.sha256(review_path.read_bytes()).hexdigest()
+    result["sha256"] = hashlib.sha256(source).hexdigest()
     result["references"] = sorted(set(re.findall(r"::id:\s*([A-Za-z0-9_.:/-]+)", text)))
     model_slice_ids = set(model_slice_ids)
     check_ids = {item["id"] for item in result["slice_checks"]}
@@ -527,6 +530,8 @@ def serve_review(argv):
     ap = argparse.ArgumentParser(prog="em-browser review", description="serve an interactive local Org review")
     ap.add_argument("model", nargs="?", help="path to event-model.yaml (not needed for --stop / --status)")
     ap.add_argument("--review", help="Org review file to edit (default: `review` in em-browser.yaml, else the newest review file next to the model)")
+    ap.add_argument("--export-xlsx", nargs="?", const="", metavar="FILE",
+                    help="export the saved review without starting the server (default: <review>.xlsx beside the Org file)")
     ap.add_argument("--diagram", help="diagram source or SVG path to show with the review")
     ap.add_argument("-c", "--config", help="config file (default: em-browser.yaml next to the model, if present)")
     ap.add_argument("--root", help=ROOT_HELP)
@@ -542,6 +547,8 @@ def serve_review(argv):
     ap.add_argument("--agent", action="store_true",
                     help="also start the meeting agent (em-browser agent), and stop it with the server")
     a = ap.parse_args(argv)
+    if a.export_xlsx is not None and (a.stop or a.status):
+        ap.error("--export-xlsx cannot be used with --stop or --status")
     if a.stop or a.status:
         anchor = pathlib.Path(a.model).expanduser().resolve() if a.model else pathlib.Path.cwd() / "event-model.yaml"
         root = project_root(anchor, a.root)
@@ -562,9 +569,21 @@ def serve_review(argv):
                 sys.exit("no review file next to the model; give --review or `review` in em-browser.yaml")
             review_path = newest[0]["path"]
         review_path = confine(review_path, cfg["_root"])
+        if a.export_xlsx is not None:
+            from review_export import workbook_bytes
+
+            output = confine(a.export_xlsx or review_path.with_suffix(".xlsx"), cfg["_root"])
+            if output.suffix.lower() != ".xlsx" or output == review_path:
+                ap.error("the workbook output must be a separate .xlsx file")
+            review = load_review(review_path, ())
+            if not review["exists"]:
+                sys.exit(review["error"])
+            output.write_bytes(workbook_bytes(review, lang))
+            print(output)
+            return 0
         diagram_path = cli_or_config_path(a.diagram, cfg.get("diagram"), base)
         diagram_path = confine(diagram_path, cfg["_root"]) if diagram_path else None
-    except OutsideProject as exc:
+    except (OutsideProject, OSError, UnicodeError) as exc:
         sys.exit(str(exc))
     try:
         from review_server import ReviewServer, create_app

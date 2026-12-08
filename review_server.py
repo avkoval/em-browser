@@ -13,13 +13,14 @@ import hashlib
 import json
 import logging
 from pathlib import Path
+from urllib.parse import quote
 
 from datastar_py.starlette import DatastarResponse, read_signals
 from datastar_py.starlette import ServerSentEventGenerator as SSE
 from markupsafe import escape
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import HTMLResponse, JSONResponse
+from starlette.responses import HTMLResponse, JSONResponse, Response
 from starlette.routing import Route
 from uvicorn import Config, Server
 from watchfiles import awatch
@@ -32,6 +33,7 @@ from em_browser import (
     review_files,
     card_places,
     build_model_data,
+    confine,
     diagram_info,
     load_requirements,
     load_review,
@@ -54,6 +56,7 @@ from em_browser_ui import (
     render_review_body,
 )
 from review_editor import ReviewEditError, ReviewEditor, file_sha256
+from review_export import WORKBOOK_MIME, workbook_bytes
 
 # Notes, consent and held-note decisions are accepted only from this computer (review 2026-11-29 D10).
 LOCAL_HOSTS = {"127.0.0.1", "::1"}
@@ -265,6 +268,20 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
         data, review = snapshot()
         return DatastarResponse(review_events(data, review, _text_fields(payload)))
 
+    def export_review(_request: Request):
+        try:
+            path = confine(review_path, root)
+            review = load_review(path, ())
+        except (OSError, ValueError):
+            return JSONResponse({"error": "Review file unavailable"}, status_code=404)
+        if not review["exists"]:
+            return JSONResponse({"error": "Review file unavailable"}, status_code=404)
+        filename = path.with_suffix(".xlsx").name
+        encoded = quote(filename, safe="")
+        disposition = f'attachment; filename="{filename}"' if encoded == filename else f"attachment; filename*=UTF-8''{encoded}"
+        return Response(workbook_bytes(review, lang), media_type=WORKBOOK_MIME,
+                        headers={"Content-Disposition": disposition, "Cache-Control": "no-store"})
+
     async def meeting_api(request: Request):
         """Add a note, record consent, release or discard a held note; answered with fragment patches."""
         action = request.path_params["action"]
@@ -452,6 +469,7 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
         Route("/", index),
         Route("/fragments/detail", detail, methods=["GET"]),
         Route("/api/review", review_api, methods=["GET", "POST"]),
+        Route("/api/review/export.xlsx", export_review, methods=["GET"]),
         Route("/api/review/stream", review_stream, methods=["GET"]),
         Route("/api/meeting/{action}", meeting_api, methods=["POST"]),
         Route("/api/review/switch", switch_api, methods=["POST"]),

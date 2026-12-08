@@ -25,6 +25,7 @@
 {% endfor %}</ul></details>
 {% endif %}
 <h2>{{ L.review }} <span class="badge {{ status|lower|replace(' ', '-') }}"{{ ' data-variant=destructive' if status == 'BLOCKED' }}>{{ L.ready if status == 'READY' else L.blocked if status == 'BLOCKED' else L.needs_review }}</span></h2>
+{% if editable and review.exists %}<a class="btn" data-variant="outline" data-size="sm" href="/api/review/export.xlsx" download>{{ L.export_xlsx }}</a>{% endif %}
 <div id="review-save-error" role="alert"></div>
 <div class="tabs review-panel-tabs"><nav role="tablist" aria-orientation="horizontal">
   {% for tab, label, count in [('overview', L.overview, None),

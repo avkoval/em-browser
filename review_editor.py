@@ -63,7 +63,9 @@ def parse_questions(lines: list[str]) -> list[dict]:
             if ANSWER_HEADING.match(line):
                 question["answer_line"], in_answer = index, True
             elif line.startswith("#+"):
-                continue  # keyword lines such as the meeting assistant's #+notes: are metadata, not question text
+                key, _, value = line[2:].partition(":")
+                if key.lower() in ("notes", "ack"):
+                    question[key.lower()] = value.strip()
             elif not in_answer:
                 question["raw"] = f"{question['raw']}\n{line}" if question["raw"] else line
                 if line.strip():
