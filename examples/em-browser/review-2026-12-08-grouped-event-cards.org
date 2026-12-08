@@ -1,0 +1,51 @@
+#+title: em-browser — grouped event cards and a thinner chapter map
+#+date: 2026-12-08
+#+language: en
+#+TODO: TODO COMMENTED | ACCEPTED REJECTED
+#+TODO: OPEN | DECIDED
+
+Model: [[file:event-model.yaml][event-model.yaml]], chapter =model-browsing=, slices =group-cards-by-chapter=,
+=group-distant-cards=, =hide-thin-chapter-arcs=. Follows [[file:review-2026-12-08-large-chapters.org][review-2026-12-08-large-chapters.org]].
+
+Approved 2026-12-08
+
+Why: after a real model of 169 slices was split into 13 chapters, long arrows are gone, but every event a read model
+reads from elsewhere is its own dashed card. That model has 317 such cards. One read model has 25 cards stacked under
+it, which makes its chapter's Events lane about 2 600 px tall. The chapter map has 57 arcs; 32 of them carry only one
+or two events.
+
+Measured on that model, the grouping below gives 116 cards instead of 317, and the tallest stack has 10 cards instead
+of 25 (a read model that reads from 10 chapters). Grouping same-chapter reads by producer slice instead was measured
+too; it leaves stacks of 12, so one card for the whole chapter is proposed.
+
+* Decisions
+
+** ACCEPTED D1 One dashed card per other chapter under a read model
+Under a read model, the events it reads from one other chapter are one dashed card: =from <chapter> · N events=. Its
+hover lists the events. Events produced later in the same chapter are likewise one card: =later in chapter · N events=.
+A single event keeps today's card with the event's name.
+
+Clicking a group card selects it, and the Card tab lists its events, each with a link to the slice that produces it
+and that slice's chapter. An event's own detail still lists every read model that reads it.
+
+** ACCEPTED D2 Distant reads within the chapter are one card too
+The reference cards of review 2026-12-08 (large chapters) D1 are grouped the same way: the distant events a read model
+reads from its own chapter are one card, =earlier in this chapter · N events=. Selecting it draws the long arrows of
+all its events (large chapters D2) and lists them in the Card tab with links to their producers. A single distant
+event keeps its card =from <slice>=, which leads to the producer, as now.
+
+** ACCEPTED D3 The chapter map hides thin arcs until a chapter is hovered
+An arc with fewer than =chapter_map_min_events= events (a key in =em-browser.yaml=, default 3) is hidden. Hovering a
+chapter box shows all of that chapter's arcs, including the hidden ones. A line under the map says how many arcs are
+hidden and how to see them. =1= shows every arc; a value that is not a whole number of at least 1 gives a model warning
+and the default is used.
+
+On the measured model, 25 of the 57 arcs stay visible.
+
+* Open questions
+
+* Slices to review [3/3]
+
+- [X] =group-cards-by-chapter= — one card per other chapter and for "later in chapter"; Card tab lists the events.
+- [X] =group-distant-cards= — one card for distant reads of the same chapter; selecting it draws their long arrows.
+- [X] =hide-thin-chapter-arcs= — arcs under 3 events hidden until a chapter is hovered; =chapter_map_min_events=.

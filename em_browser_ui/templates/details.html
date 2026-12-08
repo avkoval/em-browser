@@ -122,6 +122,13 @@
 {% for e in v.event_examples(ev) %}{{ msg(e, 'e') }}{% else %}<span class="none">—</span>{% endfor %}
 {% if not node.ghost and node.slice %}{{ lt.control(v, node.slice) }}{% endif %}
 {% if node.ghost and prod %}<div class="actions"><a class="btn" data-variant="outline" data-size="sm" href="{{ v.slice_href(prod[0]) }}">{{ v.L.go_producer }}</a></div>{% endif %}
+{% elif kind == 'group' %}
+{#- Review 2026-12-08 (grouped event cards) D1, D2: the events one dashed card stands for. -#}
+{% set node = c.node %}
+<div class="meta">{{ v.L.event_group }} · {{ node.sub }}</div><h2>{{ node.label }}</h2>
+<div class="meta">{{ v.L.read_by }} {{ slice_link(v, node.slice) }}</div>
+<h3>{{ v.L.event_list }}</h3>
+{% for r in v.group_rows(node) %}<div class="group-row"><b>{{ r.event }}</b> ← {% if r.producer %}{{ slice_link(v, r.producer) }} <span class="meta">({{ r.chapter }})</span>{% else %}<span class="none">—</span>{% endif %}</div>{% endfor %}
 {% elif kind == 'edge' %}
 {% set e = c.edge %}{% set s = v.slices[e.slice] %}
 {% set by_id = {} %}{% for nd in c.chapter.nodes %}{% set _ = by_id.update({nd.id: nd}) %}{% endfor %}

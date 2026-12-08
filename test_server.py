@@ -3,6 +3,7 @@
 These start real processes on free ports. One test per model scenario, named after it.
 """
 
+import io
 import json
 import os
 import shutil
@@ -14,6 +15,7 @@ import tempfile
 import time
 import unittest
 import urllib.request
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -121,6 +123,91 @@ class Server(unittest.TestCase):
         self.assertIn(f"port {self.port} is in use (em-browser review, pid {pid}); em-browser review --stop --port "
                       f"{self.port}", result.stderr)
         self.assertNotIn("Traceback", result.stderr)
+
+    # Review 2026-12-08 (free port).
+    def test_without_a_port_the_server_takes_the_next_free_one_after_8765(self):
+        self.assertEqual(self.em(*self.review_args("--background")).returncode, 0)
+        pid = server_control.read_record(self.root, self.port)["pid"]
+        port, note = server_control.choose_port(self.root, "127.0.0.1", self.port, explicit=False)
+        self.assertGreater(port, self.port)
+        self.assertEqual(note, f"port {self.port} is in use (em-browser review, pid {pid}); using {port}")
+        with socket.socket() as other:              # a port held by another program: no holder in the note
+            other.bind(("127.0.0.1", 0))
+            other.listen()
+            held = other.getsockname()[1]
+            port, note = server_control.choose_port(self.root, "127.0.0.1", held, explicit=False)
+            self.assertEqual(note, f"port {held} is in use; using {port}")
+
+    def test_in_the_background_the_next_free_port_names_the_log_and_pid_files(self):
+        self.assertEqual(self.em(*self.review_args("--background")).returncode, 0)
+        shutil.copy(self.root / "model" / "review.org", self.root / "model" / "review-2.org")
+        args = ["review", "model/event-model.yaml", "--review", "model/review-2.org", "--background"]
+        import em_browser
+        cwd = os.getcwd()
+        os.chdir(self.root)                         # the detached child starts in the project, as from a terminal
+        try:
+            with mock.patch("em_browser.DEFAULT_PORT", self.port):
+                self.assertEqual(em_browser.serve_review(args[1:]), 0)
+        finally:
+            os.chdir(cwd)
+        records = sorted(p.name for p in (self.root / ".em-browser").glob("review-*.pid"))
+        self.assertEqual(len(records), 2, records)
+        other = next(int(name[7:-4]) for name in records if name != f"review-{self.port}.pid")
+        self.addCleanup(self.em, "review", "model/event-model.yaml", "--stop", "--port", str(other))
+        self.assertGreater(other, self.port)
+        self.assertTrue((self.root / ".em-browser" / f"review-{other}.log").exists())
+        self.assertEqual(get(f"http://127.0.0.1:{other}/"), 200)
+
+    def run_in_project(self, args, **patches):
+        """``em-browser`` in-process from the project folder, with the default port moved to this test's port."""
+        import em_browser
+        cwd, out = os.getcwd(), io.StringIO()
+        os.chdir(self.root)
+        try:
+            with mock.patch("em_browser.DEFAULT_PORT", self.port), redirect_stdout(out):
+                code = em_browser.serve_review(args)
+        finally:
+            os.chdir(cwd)
+        return code, out.getvalue()
+
+    def test_a_running_reviewer_of_the_same_model_and_review_is_reused_instead_of_starting_a_second_one(self):
+        process = self.em(*self.review_args(), wait=False)
+        self.wait_for_server()
+        with mock.patch("server_control.open_browser") as opened:
+            code, out = self.run_in_project(["model/event-model.yaml", "--review", "model/review.org", "--open"])
+        self.assertEqual(code, 0)
+        self.assertEqual(out.strip(), f"em-browser review: http://127.0.0.1:{self.port}/ is already running "
+                                      f"(pid {process.pid})")
+        opened.assert_called_once_with(f"http://127.0.0.1:{self.port}/")
+        self.assertEqual(len(list((self.root / ".em-browser").glob("review-*.pid"))), 1)
+
+    def test_a_reviewer_of_the_same_model_with_another_review_file_is_not_reused(self):
+        self.em(*self.review_args(), wait=False)
+        self.wait_for_server()
+        shutil.copy(self.root / "model" / "review.org", self.root / "model" / "review-2.org")
+        code, out = self.run_in_project(["model/event-model.yaml", "--review", "model/review-2.org", "--background"])
+        other = int(out.split("http://127.0.0.1:", 1)[1].split("/", 1)[0])
+        self.addCleanup(self.em, "review", "model/event-model.yaml", "--stop", "--port", str(other))
+        self.assertEqual(code, 0)
+        self.assertGreater(other, self.port)
+
+    def test_a_foreground_reviewer_is_listed_by_status_and_stopped_by_its_port(self):
+        process = self.em(*self.review_args(), wait=False)
+        self.wait_for_server()
+        record = server_control.read_record(self.root, self.port)
+        self.assertEqual((record["pid"], record["mode"], record["log"]), (process.pid, "foreground", None))
+        status = self.em("review", "model/event-model.yaml", "--status")
+        self.assertIn(f"port {self.port}  pid {process.pid}", status.stdout)
+        self.assertIn("foreground", status.stdout)
+        self.assertEqual(self.em("review", "model/event-model.yaml", "--stop", "--port", str(self.port)).returncode, 0)
+        process.wait(timeout=10)
+        self.assertIsNone(server_control.read_record(self.root, self.port))
+
+    def test_when_the_next_twenty_ports_are_in_use_too_the_start_is_refused(self):
+        with mock.patch("server_control.port_free", return_value=False):
+            with self.assertRaises(SystemExit) as refused:
+                server_control.choose_port(self.root, "127.0.0.1", 8765, explicit=False)
+        self.assertEqual(str(refused.exception), "ports 8765–8784 are in use; choose another with --port")
 
     def test_the_log_is_appended_and_moved_aside_when_it_passes_1_mb(self):
         log = server_control.log_file(self.root, self.port)

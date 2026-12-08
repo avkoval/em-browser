@@ -48,7 +48,7 @@
       <text x="{{ n.w - 26 }}" y="{{ n.h - 12 }}">✎ {{ n.waiting }}</text><title>{{ v.L.waiting_notes }}</title></g>{% endif %}
     {% for line in n.lines %}<text x="10" y="{{ 22 + loop.index0 * 16 }}" class="label">{{ line }}</text>{% endfor %}
     <text x="10" y="{{ n.h - 10 }}" class="sub">{{ n.sub_text }}</text>
-    <title>{{ n.label }}</title>
+    <title>{{ n.title or n.label }}</title>
   </a>
   {% endfor %}
   {% for h in t.heads %}
@@ -73,17 +73,19 @@
   {% set m = v.chapter_map() %}
   {% if m %}
   {#- Review 2026-12-08 (large chapters) D3: arcs above go to a later chapter, below to an earlier one. -#}
-  <div class="chapter-map"><svg viewBox="0 0 {{ m.w }} {{ m.h }}" width="{{ m.w }}" height="{{ m.h }}" role="img"
+  <div class="chapter-map" data-signals:_maphover="''"><svg viewBox="0 0 {{ m.w }} {{ m.h }}" width="{{ m.w }}" height="{{ m.h }}" role="img"
        aria-label="{{ v.L.chapter_map }}">
     {% for a in m.arcs %}
-    <g class="arc{{ ' below' if not a.above }}" data-from="{{ a.from }}" data-to="{{ a.to }}">
+    <g class="arc{{ ' below' if not a.above }}{{ ' thin' if a.thin }}" data-from="{{ a.from }}" data-to="{{ a.to }}"
+       {% if a.thin %}data-show='[{{ a.from|js }}, {{ a.to|js }}].includes($_maphover)'{% endif %}>
       <path class="vis" d="{{ a.d }}" stroke-width="{{ a.width }}"/><path class="hit" d="{{ a.d }}"/>
       <text x="{{ a.lx }}" y="{{ a.ly }}">{{ a.events }}</text>
       <title>{{ v.data.titles[a.from] }} → {{ v.data.titles[a.to] }}: {{ v.L.n_events.format(n=a.events) }}&#10;{{ a.lines|join('&#10;'|safe) }}</title>
     </g>
     {% endfor %}
     {% for b in m.boxes %}
-    <a href="#{{ b.id }}" class="chapter-box" transform="translate({{ b.x }},{{ b.y }})">
+    <a href="#{{ b.id }}" class="chapter-box" transform="translate({{ b.x }},{{ b.y }})"
+       data-on:mouseenter='$_maphover = {{ b.id|js }}' data-on:mouseleave="$_maphover = ''">
       <rect width="{{ b.w }}" height="{{ b.h }}" rx="6"/>
       <text x="10" y="19" class="label">{{ b.title }}</text>
       <text x="10" y="36" class="sub">{{ v.L.n_slices.format(n=b.slices) }}</text>
@@ -91,6 +93,7 @@
     </a>
     {% endfor %}
   </svg></div>
+  {% if m.thin %}<p class="meta">{{ v.L.thin_arcs.format(n=m.thin, m=m.min_events) }}</p>{% endif %}
   {% endif %}
   <table>
     <tr><th>{{ v.L.chapter }}</th><th>{{ v.L.slices }}</th><th>{{ v.L['state-change'] }}</th>

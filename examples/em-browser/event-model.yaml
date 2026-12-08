@@ -309,6 +309,88 @@ slices:
         params: {chapters: [model]}
         then: {chapter_map: none, chapters_table: shown}
 
+  # Review 2026-12-08 (grouped event cards) D1: one dashed card per other chapter under a read model.
+  - id: group-cards-by-chapter
+    chapter: model-browsing
+    type: state-view
+    screen: model-timeline
+    read_model: grouped-event-cards
+    events: [model/viewer-generated, model/snapshot-read]
+    gt:
+      - name: events a read model reads from one other chapter are one dashed card with their count
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {read_model: submission-readiness, reads: {tasks: [task/added, task/estimated, task/removed],
+                 formula: [formula/selected]}}
+        then: {cards_under_read_model: ['from Tasks · 3 events', formula/selected], hover: 'task/added, task/estimated, task/removed'}
+      - name: a single event from another chapter keeps its own card
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {read_model: submission-readiness, reads: {formula: [formula/selected]}}
+        then: {cards_under_read_model: [formula/selected], sub: from Formula}
+      - name: events produced later in the chapter are one dashed card with their count
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {read_model: plan-schedule, later_in_chapter: [stage/created, stage/renamed]}
+        then: {cards_under_read_model: ['later in chapter · 2 events']}
+      - name: clicking a group card lists its events with links to their producers
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {clicked: 'from Tasks · 3 events', under: submission-readiness}
+        then: {card_tab: [{event: task/added, producer: add-task, chapter: tasks},
+                          {event: task/estimated, producer: estimate-task, chapter: tasks},
+                          {event: task/removed, producer: remove-task, chapter: tasks}]}
+      - name: an event detail still lists a read model that reads it through a group card
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {selected_event: task/added}
+        then: {readers: [submission-readiness]}
+
+  # Review 2026-12-08 (grouped event cards) D2: distant reads within the chapter are one card too.
+  - id: group-distant-cards
+    chapter: model-browsing
+    type: state-view
+    screen: model-timeline
+    read_model: grouped-distant-cards
+    events: [model/viewer-generated, model/snapshot-read]
+    gt:
+      - name: several distant events of the same chapter are one dashed card earlier in this chapter
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {long_arrow_columns: 6, read_model: plan-schedule, column: 20,
+                 reads: {task/added: {producer: add-task, column: 2}, task/staged: {producer: stage-task, column: 5}}}
+        then: {cards_under_read_model: ['earlier in this chapter · 2 events']}
+      - name: selecting a group card of the same chapter draws the long arrows of all its events
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {selected: 'earlier in this chapter · 2 events', under: plan-schedule}
+        then: {drawn: [add-task → plan-schedule, stage-task → plan-schedule],
+               card_tab: [{event: task/added, producer: add-task}, {event: task/staged, producer: stage-task}]}
+      - name: a single distant event keeps its card that leads to the producer
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {long_arrow_columns: 6, read_model: plan-schedule, column: 20,
+                 reads: {task/added: {producer: add-task, column: 2}}}
+        then: {cards_under_read_model: [task/added], sub: from add-task, click: selects the producing event}
+
+  # Review 2026-12-08 (grouped event cards) D3: the chapter map hides thin arcs until a chapter is hovered.
+  - id: hide-thin-chapter-arcs
+    chapter: model-browsing
+    type: state-view
+    screen: model-index
+    read_model: chapter-connections-shown
+    events: [model/viewer-generated, model/snapshot-read]
+    gt:
+      - name: arcs with fewer than three events are hidden until one of their chapters is hovered
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {chapter_map_min_events: 3, arcs: [{from: tasks, to: plan, events: 9},
+                 {from: users, to: plan, events: 1}]}
+        then: {shown: [tasks → plan], on_hover: {users: [tasks → plan, users → plan]}}
+      - name: a chapter-map limit of 1 shows every arc
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {chapter_map_min_events: 1, arcs: [{from: users, to: plan, events: 1}]}
+        then: {shown: [users → plan]}
+      - name: a chapter-map limit that is not a whole number above 0 is a model warning and the default is used
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {chapter_map_min_events: 0}
+        then: {warning: 'chapter_map_min_events: a whole number of events, at least 1', chapter_map_min_events: 3}
+      - name: the map says how many thin arcs are hidden
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {chapter_map_min_events: 3, arcs_below_limit: 32}
+        then: {note: '32 arcs with fewer than 3 events are shown when a chapter is hovered'}
+
   - id: refresh-model-on-file-change
     chapter: model-browsing
     type: automation
@@ -1413,7 +1495,7 @@ slices:
     type: state-change
     screen: terminal
     command: server/start
-    events: [server/started]
+    events: [server/started, server/reused]
     gwt:
       - name: in the foreground the terminal shows the address and then only warnings
         given: []
@@ -1432,10 +1514,44 @@ slices:
         then:
           - {type: server/started, mode: background, url: 'http://127.0.0.1:8765/', pid: 41872,
              log: .em-browser/review-8765.log, pid_file: .em-browser/review-8765.pid, terminal_returned: true}
+      # Review 2026-12-08 (free port): only a port given with --port is refused when it is in use.
       - name: a port already in use is reported, not a traceback
         given: [{type: server/started, mode: background, port: 8765, pid: 41872}]
         when: {type: server/start, model: model/event-model.yaml, review: model/review.org, port: 8765}
         then_error: 'port 8765 is in use (em-browser review, pid 41872); em-browser review --stop --port 8765'
+      - name: without a port the server takes the next free one after 8765
+        given: [{type: server/started, mode: background, port: 8765, pid: 41872}]
+        when: {type: server/start, model: model/event-model.yaml, review: model/review.org}
+        then:
+          - {type: server/started, mode: foreground, url: 'http://127.0.0.1:8766/',
+             console: ['port 8765 is in use (em-browser review, pid 41872); using 8766',
+                       'em-browser review: http://127.0.0.1:8766/ (Ctrl+C stops)']}
+      - name: in the background the next free port names the log and pid files
+        given: [{type: server/started, mode: background, port: 8765, pid: 41872}]
+        when: {type: server/start, model: model/event-model.yaml, review: model/review.org, background: true}
+        then:
+          - {type: server/started, mode: background, url: 'http://127.0.0.1:8766/', log: .em-browser/review-8766.log,
+             pid_file: .em-browser/review-8766.pid}
+      # Review 2026-12-08 (free port) Q1, D3.
+      - name: a running reviewer of the same model and review is reused instead of starting a second one
+        given: [{type: server/started, mode: foreground, port: 8765, pid: 41872, model: model/event-model.yaml,
+                 review: model/review.org}]
+        when: {type: server/start, model: model/event-model.yaml, review: model/review.org, open: true}
+        then:
+          - {type: server/reused, url: 'http://127.0.0.1:8765/', pid: 41872, opened: true,
+             console: ['em-browser review: http://127.0.0.1:8765/ is already running (pid 41872)']}
+      - name: a reviewer of the same model with another review file is not reused
+        given: [{type: server/started, port: 8765, pid: 41872, model: model/event-model.yaml, review: model/review.org}]
+        when: {type: server/start, model: model/event-model.yaml, review: model/review-2.org}
+        then: [{type: server/started, url: 'http://127.0.0.1:8766/'}]
+      - name: a foreground reviewer is listed by status and stopped by its port
+        given: [{type: server/started, mode: foreground, port: 8765, pid: 41872}]
+        when: {type: server/stop, port: 8765}
+        then: [{type: server/stopped, port: 8765, pid: 41872, record_removed: true}]
+      - name: when the next twenty ports are in use too the start is refused
+        given: [{type: server/started, ports: 8765–8784}]
+        when: {type: server/start, model: model/event-model.yaml, review: model/review.org}
+        then_error: 'ports 8765–8784 are in use; choose another with --port'
       # Review 2026-11-30 Q3: old logs are kept.
       - name: the log is appended and moved aside when it passes 1 MB
         given: [{type: server/started, mode: background, log: .em-browser/review-8765.log, log_bytes: 1048600}]

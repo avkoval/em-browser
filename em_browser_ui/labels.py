@@ -3,7 +3,8 @@
 LABELS = {
     "en": {
         "prev": "previous chapter", "next": "next chapter", "search": "Search: slice, event, command, requirement … ( / )",
-        "theme": "theme", "chapters": "— chapters —", "index": "Chapters", "all_arrows": "All arrows",
+        "theme": "theme", "chapters": "— chapters —", "index": "Chapters", "all_arrows": "All arrows", "event_group": "events read together", "event_list": "Events",
+        "thin_arcs": "{n} arcs with fewer than {m} events are shown when a chapter is hovered.",
         "all_arrows_hint": "Draw every long arrow; otherwise only those of the selected card",
         "chapter_map": "How chapters read each other's events", "n_slices": "{n} slices", "n_events": "{n} events", "chapter": "Chapter", "slices": "Slices",
         "review": "Review", "review_status": "Review status",
@@ -88,7 +89,8 @@ LABELS = {
     },
     "uk": {
         "prev": "попередній розділ", "next": "наступний розділ", "search": "Пошук: слайс, подія, команда, вимога … ( / )",
-        "theme": "тема", "chapters": "— розділи —", "index": "Розділи моделі", "all_arrows": "Усі стрілки",
+        "theme": "тема", "chapters": "— розділи —", "index": "Розділи моделі", "all_arrows": "Усі стрілки", "event_group": "події, що читаються разом", "event_list": "Події",
+        "thin_arcs": "Дуги, що несуть менше ніж {m} подій ({n}), видно під час наведення на розділ.",
         "all_arrows_hint": "Показати всі довгі стрілки; інакше лише стрілки вибраної картки",
         "chapter_map": "Як розділи читають події один одного", "n_slices": "слайсів: {n}", "n_events": "подій: {n}", "chapter": "Розділ", "slices": "Слайси",
         "review": "Перевірка", "review_status": "Стан перевірки",

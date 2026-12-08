@@ -30,7 +30,7 @@ try:
 except ImportError:
     sys.exit("em-browser needs PyYAML (Arch: pacman -S python-yaml; elsewhere: pip install pyyaml)")
 
-__version__ = "0.13.0"
+__version__ = "0.14.0"
 COMMANDS_HELP = """commands (each has its own --help, e.g. `em-browser review --help`):
   em-browser MODEL                  write the offline HTML browser (this command; options above)
   em-browser review MODEL --review R   live reviewer: decide, comment, approve; --verbose, --background,
@@ -64,17 +64,22 @@ Loader.add_implicit_resolver("tag:yaml.org,2002:bool", re.compile(r"^(?:true|Tru
 COL, CW, CH, GAP = 230, 190, 92, 14            # column pitch, card width and height, gap
 LEFT, TOP = 150, 20                            # lane-label column, top margin
 LONG_ARROW_COLUMNS = 6                         # review 2026-12-08 (large chapters) D1: farther reads get a card
+DEFAULT_PORT = 8765                            # review 2026-12-08 (free port): the reviewer's first port
+CHAPTER_MAP_MIN_EVENTS = 3                     # review 2026-12-08 (grouped event cards) D3: thinner arcs on hover
 
 STRINGS = {   # labels used by the generator; the page's own labels are in em_browser_ui/labels.py
     "en": {"lanes": ["Screens", "Commands / automations", "Read models", "Events"],
            "state-change": "command", "automation": "automation", "translation": "external",
            "read-model": "read model", "event": "event", "from": "from {chapter}", "later": "event (later in chapter)",
-           "from-slice": "from {slice}",
+           "from-slice": "from {slice}", "group-from": "from {chapter}", "group-earlier": "earlier in this chapter",
+           "group-later": "later in chapter", "n-events": "{n} events",
            "default-chapter": "Model", "proposal-proposed": "proposed ({d})",
            "proposal-replaced": "change proposed ({d})", "proposal-removal": "removal proposed ({d})"},
     "uk": {"lanes": ["Екрани", "Команди / автоматизації", "Моделі читання", "Події"],
            "state-change": "команда", "automation": "автоматизація", "translation": "зовнішнє",
            "read-model": "модель читання", "event": "подія", "from": "з розділу {chapter}", "from-slice": "зі слайсу {slice}",
+           "group-from": "з розділу {chapter}", "group-earlier": "раніше в розділі", "group-later": "пізніше в розділі",
+           "n-events": "подій: {n}",
            "later": "подія (пізніше в розділі)", "default-chapter": "Модель",
            "proposal-proposed": "пропозиція ({d})", "proposal-replaced": "пропонується зміна ({d})",
            "proposal-removal": "пропонується вилучення ({d})"},
@@ -286,38 +291,47 @@ def load_review(review_path, model_slice_ids):
 
 def layout(chapter, title_of, slices, producer_chapter, S, long_arrow=LONG_ARROW_COLUMNS):
     cs = [s for s in slices if s["_chapter"] == chapter]
-
-    def distant(i, col):
-        """An event produced more than ``long_arrow`` columns to the left is read through a reference card."""
-        return bool(long_arrow) and i - col > long_arrow
-
-    # cards in the events lane per column, counted the way they are drawn below: a state-view gets a dashed card for
-    # every event not produced earlier in this chapter (another chapter, or later in this one), or produced far away
-    seen, counts = {}, []
+    first = {}                                  # event -> (column, slice id) of its first producer in this chapter
     for i, s in enumerate(cs):
-        evs = s.get("events") or []
-        if s.get("type") == "state-view":
-            counts.append(sum(1 for e in evs if e not in seen or distant(i, seen[e])))
-        else:
-            counts.append(len(evs))
-            for e in evs:
-                seen.setdefault(e, i)
+        if s.get("type") != "state-view":
+            for e in s.get("events") or []:
+                first.setdefault(e, (i, s["id"]))
+
+    def reads(i, s):
+        """What a state-view at column ``i`` reads: events with an arrow from a near producer, and dashed cards grouped
+        by where the events come from (review 2026-12-08, grouped event cards D1, D2): another chapter, earlier in
+        this chapter but farther than ``long_arrow`` columns (large chapters D1), or later in this chapter."""
+        arrows, groups = [], {}
+        for e in s.get("events") or []:
+            if e in first and first[e][0] < i and not (long_arrow and i - first[e][0] > long_arrow):
+                arrows.append(e)
+                continue
+            src = producer_chapter.get(e)
+            key = (("earlier",) if e in first and first[e][0] < i else
+                   ("from", src) if src and src != chapter else ("later",))
+            groups.setdefault(key, []).append(e)
+        return arrows, groups
+
+    # cards in the events lane per column, counted the way they are drawn below
+    counts = [len(reads(i, s)[1]) if s.get("type") == "state-view" else len(s.get("events") or [])
+              for i, s in enumerate(cs)]
     max_ev = max([1, *counts])
     lane_h = [CH + 2 * GAP, CH + 2 * GAP, CH + 2 * GAP, max_ev * (CH + GAP) + GAP]
     lane_y = [TOP]
     for h in lane_h[:-1]:
         lane_y.append(lane_y[-1] + h + 8)
-    nodes, edges, produced = [], [], {}         # produced: event -> (card id, column, slice id)
+    nodes, edges, produced = [], [], {}         # produced: event -> card id of its first producer in this chapter
 
     marks = {s["id"]: s["_proposal"] for s in cs if s.get("_proposal")}
 
-    def node(nid, kind, x, y, label, sub, sl, ref=None, ghost=False, goto=None):
+    def node(nid, kind, x, y, label, sub, sl, ref=None, ghost=False, goto=None, group=None, title=None):
         mark = marks.get(sl)
         if mark and not ghost:     # a card of a slice an open proposal adds, changes or removes (meeting assistant)
             sub = S[f"proposal-{mark['kind']}"].format(d=mark["by"])
         nodes.append({"id": nid, "kind": kind, "x": x, "y": y, "w": CW, "h": CH, "label": str(label), "sub": sub,
                       "slice": sl, "ref": ref or str(label), "ghost": ghost,
-                      "mark": mark["kind"] if mark and not ghost else None, "goto": goto})
+                      "mark": mark["kind"] if mark and not ghost else None, "goto": goto, "group": group,
+                      "title": title or str(label)})
 
     for i, s in enumerate(cs):
         cx, sid, kind = LEFT + i * COL, s["id"], s.get("type", "state-change")
@@ -340,32 +354,38 @@ def layout(chapter, title_of, slices, producer_chapter, S, long_arrow=LONG_ARROW
             for j, ev in enumerate(s.get("events") or []):
                 eid = f"ev-{sid}-{j}"
                 node(eid, "event", cx, lane_y[3] + GAP + j * (CH + GAP), ev, S["event"], sid, ev)
-                produced.setdefault(ev, (eid, i, sid))
+                produced.setdefault(ev, eid)
                 if s.get("command"):
                     edges.append({"a": f"cmd-{sid}", "b": eid, "rel": "emit", "slice": sid, "event": ev})
-        else:
-            j = 0
-            for ev in s.get("events") or []:
-                if ev in produced and distant(i, produced[ev][1]):
-                    # far from its producer (D1): a dashed card that leads to the producer, and the real arrow,
-                    # drawn only when one of its ends is selected (D2)
-                    src, _, src_slice = produced[ev]
+            continue
+        arrows, groups = reads(i, s)
+        for ev in arrows:
+            edges.append({"a": produced[ev], "b": f"rm-{sid}", "rel": "feed", "slice": sid, "event": ev})
+        for j, (key, evs) in enumerate(groups.items()):
+            y = lane_y[3] + GAP + j * (CH + GAP)
+            if len(evs) == 1:
+                ev = evs[0]
+                if key[0] == "earlier":     # far from its producer: the card leads to the producer (large chapters D1)
                     eid = f"ref-{sid}-{j}"
-                    node(eid, "event", cx, lane_y[3] + GAP + j * (CH + GAP), ev,
-                         S["from-slice"].format(slice=src_slice), sid, ev, ghost=True, goto=src)
-                    edges.append({"a": eid, "b": f"rm-{sid}", "rel": "feed", "slice": sid, "event": ev})
-                    edges.append({"a": src, "b": f"rm-{sid}", "rel": "feed", "slice": sid, "event": ev,
-                                  "long": True, "card": eid})
-                    j += 1
-                elif ev in produced:
-                    edges.append({"a": produced[ev][0], "b": f"rm-{sid}", "rel": "feed", "slice": sid, "event": ev})
-                else:      # produced in another chapter (or later in this one): a dashed reference card
-                    src = producer_chapter.get(ev)
-                    sub = S["from"].format(chapter=title_of(src)) if src and src != chapter else S["later"]
+                    node(eid, "event", cx, y, ev, S["from-slice"].format(slice=first[ev][1]), sid, ev, ghost=True,
+                         goto=produced[ev])
+                else:                       # produced in another chapter, or later in this one
                     eid = f"ext-{sid}-{j}"
-                    node(eid, "event", cx, lane_y[3] + GAP + j * (CH + GAP), ev, sub, sid, ev, ghost=True)
-                    edges.append({"a": eid, "b": f"rm-{sid}", "rel": "feed", "slice": sid, "event": ev})
-                    j += 1
+                    sub = S["from"].format(chapter=title_of(key[1])) if key[0] == "from" else S["later"]
+                    node(eid, "event", cx, y, ev, sub, sid, ev, ghost=True)
+            else:                           # several events from one place: one card (grouped event cards D1, D2)
+                eid = f"grp-{sid}-{j}"
+                label = (S["group-from"].format(chapter=title_of(key[1])) if key[0] == "from" else
+                         S["group-earlier"] if key[0] == "earlier" else S["group-later"])
+                group = [{"event": ev, "producer": (first[ev][1] if key[0] == "earlier" else None),
+                          "chapter": key[1] if key[0] == "from" else chapter} for ev in evs]
+                node(eid, "event", cx, y, label, S["n-events"].format(n=len(evs)), sid, ghost=True, group=group,
+                     title=f"{label} · {S['n-events'].format(n=len(evs))}: {', '.join(evs)}")
+            edges.append({"a": eid, "b": f"rm-{sid}", "rel": "feed", "slice": sid, "event": evs[0], "events": evs})
+            if key[0] == "earlier":     # the real arrows, drawn only when one of their ends is selected (D2)
+                for ev in evs:
+                    edges.append({"a": produced[ev], "b": f"rm-{sid}", "rel": "feed", "slice": sid, "event": ev,
+                                  "long": True, "card": eid})
     lanes = [{"name": n, "y": y, "h": h} for n, y, h in zip(S["lanes"], lane_y, lane_h)]
     return {"id": chapter, "title": title_of(chapter), "slices": [s["id"] for s in cs], "nodes": nodes,
             "edges": edges, "lanes": lanes, "width": LEFT + len(cs) * COL + 20, "height": lane_y[-1] + lane_h[-1] + 20}
@@ -433,6 +453,10 @@ def build_model_data(model_path, cfg, base, lang, *, source=None, proposals=None
     if isinstance(long_arrow, bool) or not isinstance(long_arrow, int) or long_arrow < 0:
         warnings.append("long_arrow_columns: a whole number of columns (0 turns reference cards off)")
         long_arrow = LONG_ARROW_COLUMNS
+    min_events = cfg.get("chapter_map_min_events", CHAPTER_MAP_MIN_EVENTS)
+    if isinstance(min_events, bool) or not isinstance(min_events, int) or min_events < 1:
+        warnings.append("chapter_map_min_events: a whole number of events, at least 1")
+        min_events = CHAPTER_MAP_MIN_EVENTS
     reqs = load_requirements(cfg, base) if requirements is None else requirements
     return {
         "title": cfg.get("title") or model.get("model") or model_path.stem,
@@ -446,6 +470,7 @@ def build_model_data(model_path, cfg, base, lang, *, source=None, proposals=None
         "modelRevision": hashlib.sha256(source).hexdigest(),
         "glossary": model.get("glossary") or {},
         "modelWarnings": warnings,
+        "chapterMapMinEvents": min_events,
         # user journeys across slices (exchange review D14); unknown slice ids are left out
         # screens: mockups and images by screen name (review 2026-11-30 D8); proposed mockups for the preview
         "screensSection": model.get("screens") if isinstance(model.get("screens"), dict) else {},
@@ -559,7 +584,8 @@ def serve_review(argv):
     ap.add_argument("--root", help=ROOT_HELP)
     ap.add_argument("--lang", choices=sorted(STRINGS), help="page language (default: `lang` in the config, else en)")
     ap.add_argument("--host", default="127.0.0.1", help="bind address (default: 127.0.0.1)")
-    ap.add_argument("--port", type=int, default=8765, help="bind port (default: 8765)")
+    ap.add_argument("--port", type=int,
+                    help=f"bind port (default: {DEFAULT_PORT}, or the next free one when it is in use)")
     ap.add_argument("--open", action="store_true", help="open the local reviewer in the default browser")
     ap.add_argument("--verbose", action="store_true", help="also log every request")
     ap.add_argument("--background", action="store_true",
@@ -574,7 +600,7 @@ def serve_review(argv):
     if a.stop or a.status:
         anchor = pathlib.Path(a.model).expanduser().resolve() if a.model else pathlib.Path.cwd() / "event-model.yaml"
         root = project_root(anchor, a.root)
-        return server_control.stop(root, a.port) if a.stop else server_control.status(root)
+        return server_control.stop(root, a.port or DEFAULT_PORT) if a.stop else server_control.status(root)
     if not a.model:
         ap.error("the model is required (or use --stop / --status)")
     model_path = pathlib.Path(a.model).expanduser().resolve()
@@ -612,10 +638,20 @@ def serve_review(argv):
     except ImportError:
         sys.exit("review server needs Starlette and Uvicorn; install with `uv sync --extra server`")
     root = cfg["_root"]
-    if a.background:
-        return server_control.start_background(["review", *argv], root, a.host, a.port, review_path, model_path)
-    if not server_control.port_free(a.host, a.port):
-        sys.exit(server_control.port_in_use_message(root, a.host, a.port))
+    running = server_control.reusable(root, model_path, review_path) if a.port is None else None
+    if running:             # the same model and review already served (review 2026-12-08, free port D3)
+        print(f"em-browser review: {running['url']} is already running (pid {running['pid']})", flush=True)
+        if a.open:
+            server_control.open_browser(running["url"])
+        return 0
+    port, note = server_control.choose_port(root, a.host, a.port or DEFAULT_PORT, a.port is not None)
+    if note:
+        print(note, file=sys.stderr, flush=True)
+    if a.background:        # the child is started on the chosen port, so its log and pid files carry that port
+        child = [*argv, "--port", str(port)] if a.port is None else argv
+        return server_control.start_background(["review", *child], root, a.host, port, review_path, model_path)
+    a.port = port
+    server_control.record_foreground(root, a.host, port, review_path, model_path)
     url = f"http://{a.host}:{a.port}/"
     agent_started = False
     if a.agent:

@@ -117,6 +117,52 @@ def port_free(host: str, port: int) -> bool:
     return True
 
 
+PORT_TRIES = 20     # review 2026-12-08 (free port) D1: the default port and the 19 after it
+
+
+def port_holder(root: Path, port: int) -> str:
+    """Who holds a port, when it is one of this project's reviewers: ' (em-browser review, pid N)'."""
+    record = read_record(root, port)
+    if record and alive(record["pid"]) and is_review_server(record["pid"]):
+        return f" (em-browser review, pid {record['pid']})"
+    return ""
+
+
+def reusable(root: Path, model: Path, review: Path) -> dict | None:
+    """A running reviewer of this project that serves the same model and review file (review 2026-12-08, free port D3)."""
+    for record in running(root):
+        if (Path(record.get("model", "")).resolve() == Path(model).resolve()
+                and Path(record.get("review", "")).resolve() == Path(review).resolve()):
+            return record
+    return None
+
+
+def record_foreground(root: Path, host: str, port: int, review: Path, model: Path) -> None:
+    """A foreground reviewer writes the same record as a background one, without a log, so it can be found, listed
+    and stopped (free port D3). A detached child keeps the record its parent wrote for it (that one names the log)."""
+    record = read_record(root, port)
+    if record and record.get("pid") == os.getpid():
+        return
+    write_record(root, port, {"pid": os.getpid(), "port": port, "host": host, "url": f"http://{host}:{port}/",
+                              "review": str(review), "model": str(model), "log": None, "mode": "foreground",
+                              "started": datetime.datetime.now().isoformat(timespec="seconds")})
+
+
+def choose_port(root: Path, host: str, port: int, explicit: bool) -> tuple[int, str]:
+    """The port to start on, and a line saying why it is not ``port`` (review 2026-12-08, free port).
+
+    A port given with --port is used or refused (D2); without --port the next free one of PORT_TRIES is taken (D1).
+    """
+    if port_free(host, port):
+        return port, ""
+    if explicit:
+        sys.exit(port_in_use_message(root, host, port))
+    for candidate in range(port + 1, port + PORT_TRIES):
+        if port_free(host, candidate):
+            return candidate, f"port {port} is in use{port_holder(root, port)}; using {candidate}"
+    sys.exit(f"ports {port}–{port + PORT_TRIES - 1} are in use; choose another with --port")
+
+
 def port_in_use_message(root: Path, host: str, port: int) -> str:
     """D6: who holds the port, and how to free it."""
     record = read_record(root, port)
@@ -268,7 +314,7 @@ def status(root: Path) -> int:
         return 0
     for s in servers:
         print(f"port {s['port']}  pid {s['pid']}  {s['url']}  review {rel(Path(s['review']), root)}  "
-              f"log {rel(Path(s['log']), root)}")
+              + (f"log {rel(Path(s['log']), root)}" if s.get("log") else "foreground"))
     return 0
 
 

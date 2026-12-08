@@ -250,7 +250,8 @@ class View:
         """Every detail panel of the model: (targets that show it, template kind, context)."""
         result = [(self.slice_targets(sid), "slice", {"sid": sid}) for sid in self.slices]
         for chapter in self.chapters:
-            result += [([n["id"]], "event", {"node": n}) for n in chapter["nodes"] if n["kind"] == "event"]
+            result += [([n["id"]], "group" if n.get("group") else "event", {"node": n})
+                       for n in chapter["nodes"] if n["kind"] == "event"]
             result += [([edge_id(e)], "edge", {"edge": e, "chapter": chapter}) for e in chapter["edges"]]
         return result
 
@@ -259,6 +260,8 @@ class View:
             return "slice", {"sid": target[2:]}
         if target in self.nodes:
             chapter, node = self.nodes[target]
+            if node.get("group"):
+                return "group", {"node": node}
             if node["kind"] == "event":
                 return "event", {"node": node}
             return "slice", {"sid": node["slice"]}
@@ -360,7 +363,9 @@ class View:
             note = self.L["note_emit"]
             return scs, Markup(escape(note).replace("{a}", b(s.get("command"))).replace("{b}", b(ev)))
         if rel == "feed":
-            scs = [(x, "gt") for x in s.get("gt") or [] if mentions(x, ev)]
+            evs = edge.get("events") or [ev]     # a group card stands for several events (grouped event cards D1)
+            scs = [(x, "gt") for x in s.get("gt") or [] if any(mentions(x, e) for e in evs)]
+            ev = ", ".join(evs)
             return scs, Markup(escape(self.L["note_feed"]).replace("{a}", b(ev)).replace("{b}", b(s.get("read_model"))))
         if rel == "trigger":
             scs = [(x, "gwt") for x in s.get("gwt") or [] if not x.get("then_error")]
@@ -466,6 +471,15 @@ class View:
                 lines[-1] = (lines[-1] + " " + word).strip()
         return [clip(line, COLUMN_CHARS) for line in lines]
 
+    def group_rows(self, node: dict) -> list[dict]:
+        """The events of a group card, each with the slice that produces it (grouped event cards D1, D2)."""
+        rows = []
+        for item in node["group"]:
+            producer = item["producer"] or next(iter(self.producers.get(item["event"], [])), None)
+            rows.append({"event": item["event"], "producer": producer,
+                         "chapter": self.data["titles"].get(self.slices[producer]["_chapter"]) if producer else None})
+        return rows
+
     def long_arrow_chapters(self) -> list[str]:
         return [c["id"] for c in self.chapters if any(e.get("long") for e in c["edges"])]
 
@@ -489,6 +503,7 @@ class View:
                     lines = links.setdefault((src["_chapter"], s["_chapter"]), [])
                     lines.append(f"{ev}: {src['id']} → {s['id']}")
         pos = {c["id"]: i for i, c in enumerate(self.chapters)}
+        min_events = self.data.get("chapterMapMinEvents", 3)
         w, h, pitch, left = 160, 46, 190, 20
         top = 30 + max([34 + 30 * (pos[b] - pos[a]) for a, b in links if pos[b] > pos[a]] or [0])
         boxes = [{"id": c["id"], "x": left + i * pitch, "y": top, "w": w, "h": h, "title": clip(c["title"], 22),
@@ -516,11 +531,12 @@ class View:
             cy = y - lift if above else y + lift
             low = low if above else max(low, lift)
             n = len(set(line.split(":", 1)[0] for line in lines))
-            arcs.append({"from": a, "to": b, "above": above, "events": n, "lines": lines,
+            arcs.append({"from": a, "to": b, "above": above, "events": n, "lines": lines, "thin": n < min_events,
                          "d": f"M{xa:g},{y:g} C{xa:g},{cy:g} {xb:g},{cy:g} {xb:g},{y:g}",
                          "lx": (xa + xb) / 2, "ly": (y + 3 * cy) / 4 + (-4 if above else 12),
                          "width": round(1.2 + min(7.0, n ** 0.5 * 1.4), 1)})
-        return {"boxes": boxes, "arcs": arcs, "w": left * 2 + (len(boxes) - 1) * pitch + w, "h": top + h + low + 20}
+        return {"boxes": boxes, "arcs": arcs, "w": left * 2 + (len(boxes) - 1) * pitch + w, "h": top + h + low + 20,
+                "min_events": min_events, "thin": sum(1 for x in arcs if x["thin"])}
 
     def index_rows(self) -> list[dict]:
         rows = []

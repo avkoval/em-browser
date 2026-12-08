@@ -12,7 +12,7 @@ Instructions for AI agents writing models and review files: [AGENTS.md](AGENTS.m
 ## What the page shows
 
 - **Index:** a chapter map (an arc from a chapter to every chapter that reads its events, with the number of events;
-  above to a later chapter, below to an earlier one), chapters with counts of slices by type and scenarios; the
+  above to a later chapter, below to an earlier one; arcs under `chapter_map_min_events` show on hover), chapters with counts of slices by type and scenarios; the
   model's glossary.
 - **One timeline per chapter**, in the usual Event Modeling lanes: screens, commands / automations / translations, read
   models, events. Slices are columns.
@@ -23,7 +23,8 @@ Instructions for AI agents writing models and review files: [AGENTS.md](AGENTS.m
 - **Click an event:** which slices produce it and which read it (across chapters), with an example.
 - **Click an arrow:** only the scenarios behind that connection (e.g. the scenarios in which this command produces this
   event).
-- **Events read from another chapter** are dashed cards that jump to the producing chapter. So are events produced
+- **Events read from another chapter** are dashed cards that jump to the producing chapter; several events from one
+  chapter are one card ("from Tasks · 3 events"), which lists them with their producers. So are events produced
   more than `long_arrow_columns` columns earlier in the same chapter (default 6): the dashed card says which slice
   produced the event, and the long arrow is drawn only when the event, the read model or the card is selected, or with
   **All arrows** in the toolbar.
@@ -147,6 +148,11 @@ em-browser review model/event-model.yaml --review model/review.org --background 
 em-browser review --status                       # background servers of this project
 em-browser review --stop --port 8765
 ```
+
+Without `--port` the reviewer starts on 8765, or on the next free port up to 8784 when it is in use, and says which;
+a port given with `--port` is used or refused. When a reviewer of the same model and review file already runs in the
+project, the command prints its address (and opens it with `--open`) instead of starting a second one. `--status` and
+`--stop` cover foreground reviewers too.
 
 Without `--review` (and without `review:` in the config), the reviewer opens the newest review file next to the model.
 The Review panel downloads an Excel snapshot of the active review. Use `em-browser review MODEL --export-xlsx [FILE]`
@@ -289,6 +295,7 @@ requirement_columns: {code: code, text: text}  # optional fields: reference, sou
 task_id: "T-{n:04d}"               # a task code per slice; n = slice order in the model (or set `task:` on a slice)
 task_url: "https://tracker.example.com/issue/{task}"   # makes the task code a link
 long_arrow_columns: 6              # farther event reads are dashed cards, their arrows drawn on selection; 0: off
+chapter_map_min_events: 3          # chapter-map arcs with fewer events are shown on hover; 1: all
 review: review-2026-11-27.org             # optional Org review, relative to this config file
 agent:                                    # optional: the meeting agent run by em-browser
   cli: claude                             # claude (default) or codex (needs reads_outside_project: allowed)

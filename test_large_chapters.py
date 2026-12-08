@@ -201,3 +201,126 @@ def test_a_model_with_one_chapter_shows_no_map():
     assert View(data, None).chapter_map() is None
     page = render_page(data, None, lang="en")
     assert 'class="chapter-map"' not in page and '<div id="index"' in page
+
+
+# --- group-cards-by-chapter (review 2026-12-08, grouped event cards D1) ----------------------------------------------
+
+def readiness_model():
+    return [producer("add-task", "task/added", chapter="tasks"), producer("estimate-task", "task/estimated", chapter="tasks"),
+            producer("remove-task", "task/removed", chapter="tasks"), producer("select-formula", "formula/selected",
+                                                                                 chapter="formula"),
+            reader("submission-readiness", "task/added", "task/estimated", "task/removed", "formula/selected",
+                   chapter="submission")]
+
+
+def ghosts(t, sid):
+    return [n for n in t["nodes"] if n["ghost"] and n["slice"] == sid]
+
+
+def test_events_a_read_model_reads_from_one_other_chapter_are_one_dashed_card_with_their_count():
+    t = timeline(build(readiness_model()), "submission")
+    group, single = ghosts(t, "submission-readiness")
+    assert (group["label"], group["sub"]) == ("from tasks", "3 events")
+    assert group["title"] == "from tasks · 3 events: task/added, task/estimated, task/removed"
+    assert single["label"] == "formula/selected"
+    page = render_page(build(readiness_model()), None, lang="en")
+    assert "<title>from tasks · 3 events: task/added, task/estimated, task/removed</title>" in page
+
+
+def test_a_single_event_from_another_chapter_keeps_its_own_card():
+    t = timeline(build(readiness_model()), "submission")
+    single = ghosts(t, "submission-readiness")[1]
+    assert (single["label"], single["sub"], single["group"]) == ("formula/selected", "from formula", None)
+
+
+def test_events_produced_later_in_the_chapter_are_one_dashed_card_with_their_count():
+    t = timeline(build([reader("plan-schedule", "stage/created", "stage/renamed"),
+                        producer("create-stage", "stage/created", "stage/renamed")]))
+    (group,) = ghosts(t, "plan-schedule")
+    assert (group["label"], group["sub"]) == ("later in chapter", "2 events")
+
+
+def test_clicking_a_group_card_lists_its_events_with_links_to_their_producers():
+    data = build(readiness_model())
+    view = View(data, None)
+    group = ghosts(timeline(data, "submission"), "submission-readiness")[0]
+    assert group["target"] == group["id"]                                                # selects the card itself
+    kind, ctx = view.detail_for(group["id"])
+    assert kind == "group"
+    assert [(r["event"], r["producer"], r["chapter"]) for r in view.group_rows(ctx["node"])] == [
+        ("task/added", "add-task", "tasks"), ("task/estimated", "estimate-task", "tasks"),
+        ("task/removed", "remove-task", "tasks")]
+    from em_browser_ui import render_detail
+    html = render_detail(data, None, group["id"], lang="en")
+    assert "events read together" in html and "task/estimated" in html and 'href="#tasks/sc-estimate-task"' in html
+
+
+def test_an_event_detail_still_lists_a_read_model_that_reads_it_through_a_group_card():
+    view = View(build(readiness_model()), None)
+    assert view.readers["task/added"] == ["submission-readiness"]
+
+
+# --- group-distant-cards (grouped event cards D2) ------------------------------------------------------------------
+
+def distant_model():
+    return [*fillers(2), producer("add-task", "task/added"), *fillers(2), producer("stage-task", "task/staged"),
+            *fillers(13), reader("plan-schedule", "task/added", "task/staged")]
+
+
+def test_several_distant_events_of_the_same_chapter_are_one_dashed_card_earlier_in_this_chapter():
+    (group,) = ghosts(timeline(build(distant_model())), "plan-schedule")
+    assert (group["label"], group["sub"]) == ("earlier in this chapter", "2 events")
+
+
+def test_selecting_a_group_card_of_the_same_chapter_draws_the_long_arrows_of_all_its_events():
+    data = build(distant_model())
+    t = timeline(data)
+    (group,) = ghosts(t, "plan-schedule")
+    assert drawn(t, group["id"]) == ["ev-add-task-0 → rm-plan-schedule", "ev-stage-task-0 → rm-plan-schedule"]
+    view = View(data, None)
+    assert [(r["event"], r["producer"]) for r in view.group_rows(view.detail_for(group["id"])[1]["node"])] == [
+        ("task/added", "add-task"), ("task/staged", "stage-task")]
+
+
+def test_a_single_distant_event_keeps_its_card_that_leads_to_the_producer():
+    t = timeline(build([*fillers(2), producer("add-task", "task/added"), *fillers(16),
+                        reader("plan-schedule", "task/added")]))
+    (ref,) = ghosts(t, "plan-schedule")
+    assert (ref["label"], ref["sub"], ref["target"]) == ("task/added", "from add-task", "ev-add-task-0")
+
+
+# --- hide-thin-chapter-arcs (grouped event cards D3) ---------------------------------------------------------------
+
+def thin_model():
+    return [*[producer(f"t{i}", f"task/e{i}", chapter="tasks") for i in range(9)],
+            producer("invite", "user/invited", chapter="users"),
+            reader("plan", *[f"task/e{i}" for i in range(9)], "user/invited", chapter="plan")]
+
+
+def test_arcs_with_fewer_than_three_events_are_hidden_until_one_of_their_chapters_is_hovered():
+    data = build(thin_model())
+    arcs = {(a["from"], a["to"]): a for a in View(data, None).chapter_map()["arcs"]}
+    assert not arcs[("tasks", "plan")]["thin"] and arcs[("users", "plan")]["thin"]
+    page = render_page(data, None, lang="en")
+    thin = page.split('data-from="users" data-to="plan"', 1)[1].split(">", 1)[0]
+    assert """data-show='["users", "plan"].includes($_maphover)'""" in thin
+    thick = page.split('data-from="tasks" data-to="plan"', 1)[1].split(">", 1)[0]
+    assert "data-show" not in thick
+    box = page.split('<a href="#users" class="chapter-box"', 1)[1].split(">", 1)[0]
+    assert """$_maphover = "users\"""" in box
+
+
+def test_a_chapter_map_limit_of_1_shows_every_arc():
+    m = View(build(thin_model(), {"chapter_map_min_events": 1}), None).chapter_map()
+    assert not any(a["thin"] for a in m["arcs"]) and m["thin"] == 0
+
+
+def test_a_chapter_map_limit_that_is_not_a_whole_number_above_0_is_a_model_warning_and_the_default_is_used():
+    data = build(thin_model(), {"chapter_map_min_events": 0})
+    assert "chapter_map_min_events: a whole number of events, at least 1" in data["modelWarnings"]
+    assert View(data, None).chapter_map()["min_events"] == 3
+
+
+def test_the_map_says_how_many_thin_arcs_are_hidden():
+    page = render_page(build(thin_model()), None, lang="en")
+    assert "1 arcs with fewer than 3 events are shown when a chapter is hovered." in page

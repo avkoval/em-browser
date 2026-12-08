@@ -27,7 +27,8 @@ from the network.
   are on. The panel has tabs *Card · Review · Meeting*: clicking a card opens its *Card* tab, and switching to Review
   or Meeting keeps the card selected, so the *Card* tab brings it back. **×** closes the panel.
 - The index draws a chapter map: a box per chapter and an arc to every chapter that reads its events, labelled with
-  the number of events (above: to a later chapter; below: to an earlier one). Hover an arc for its events, click a box
+  the number of events (above: to a later chapter; below: to an earlier one). Arcs with fewer than 3 events
+  (`chapter_map_min_events`) appear when you hover one of their chapters. Hover an arc for its events, click a box
   to open the chapter. Below it, the chapters with counts of slices and scenarios, and the glossary.
 - A chapter is a timeline in the usual lanes: screens, commands / automations, read models, events.
 - **Click a card** for the slice: its screen, command, events, requirements and every scenario.
@@ -35,7 +36,9 @@ from the network.
   connection. A dashed event comes from another chapter; its panel jumps there. A dashed event that says
   "from <slice>" is produced earlier in the same chapter but far away (more than `long_arrow_columns` columns, default
   6): clicking it jumps to the producer, and its long arrow appears while the event, the read model or the card is
-  selected. **All arrows** in the toolbar draws every long arrow of the chapter.
+  selected. **All arrows** in the toolbar draws every long arrow of the chapter. Several dashed events from one place
+  (one other chapter, earlier or later in this chapter) are one card with their count; click it for the list of events
+  and the slices that produce them.
 - **Search** with `/`. **Esc** closes panels. Zoom and the light/dark choice are remembered in your browser.
 - Every view has its own link (`event-model.html#lending/cmd-borrow-copy`), good for chat messages and tickets.
 - With `--review`, the **Review** button shows the review state read-only: the gate status (READY, NEEDS REVIEW,
@@ -130,7 +133,10 @@ names and headings.
 ### Starting and stopping
 
 `em-browser review … --background` runs the reviewer without holding the terminal; it prints the address and its log
-file. `em-browser review --status` lists running reviewers, `--stop --port 8765` stops one.
+file. When port 8765 is taken (another reviewer is running), it starts on the next free port and says so; with
+`--port` it uses that port or stops. If the same model and review are already open in a running reviewer, the command
+just prints its address (`--open` opens it). `em-browser review --status` lists running reviewers, also ones running in
+a terminal, and `--stop --port 8765` stops one.
 
 ## 3. With an AI agent: the modelling loop
 

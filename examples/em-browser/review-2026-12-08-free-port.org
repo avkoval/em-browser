@@ -1,0 +1,51 @@
+#+title: em-browser — take the next free port
+#+date: 2026-12-08
+#+language: en
+#+TODO: TODO COMMENTED | ACCEPTED REJECTED
+#+TODO: OPEN | DECIDED
+
+Model: [[file:event-model.yaml][event-model.yaml]], chapter =server=, slice =start-review-server=.
+
+Approved 2026-12-08
+
+Why: =em-browser review= stops with "port 8765 is in use" when another reviewer (another project, or another model of
+the same project) already runs on the default port. The second reviewer then needs =--port= by hand.
+
+* Decisions
+
+** ACCEPTED D1 Without --port the reviewer takes the next free port
+When =--port= is not given and 8765 is in use, the reviewer tries 8766, 8767 … up to 20 ports (8765–8784) and starts on
+the first free one. The terminal says which port is in use and by whom, and which one is used:
+=port 8765 is in use (em-browser review, pid 41872); using 8766=. In the background, the log and pid files take the
+port that is used (=.em-browser/review-8766.log=), so =--status= and =--stop --port 8766= work as now.
+
+When all 20 are in use, the start is refused: =ports 8765–8784 are in use; choose another with --port=.
+
+** ACCEPTED D2 A port given with --port is not changed
+=--port 9000= means that port: when it is in use, the start is refused as now, with who holds it and how to stop it.
+A script or a bookmark that relies on the port then never reaches a different reviewer.
+
+** ACCEPTED D3 A running reviewer of the same model and review is reused (from the answer to Q1)
+Without =--port=, when a reviewer of this project already serves the same model with the same review file, the command
+starts nothing. It prints =em-browser review: http://127.0.0.1:8765/ is already running (pid 41872)= and exits 0;
+with =--open= it opens that address. This holds in the foreground and with =--background=.
+
+A reviewer of the same model with another review file is not reused: a second one starts on the next free port (D1).
+With =--port= the given port is used or refused as in D2.
+
+To find foreground reviewers too, a foreground reviewer now writes the same record as a background one
+(=.em-browser/review-PORT.pid=, without a log) and removes it when it stops. So =--status= lists it, and
+=--stop --port= stops it.
+
+* Open questions
+
+** DECIDED Q1 Should a reviewer of the same model on 8765 be reused instead of starting a second one?
+Today a second =em-browser review= of the same model would, with D1, start a second server on 8766. It could instead
+print the address of the running one (and open it with =--open=) and exit. Two reviewers of one model both write the
+same review file, which is safe (each write checks the file's revision) but rarely wanted.
+*** Answer
+reused
+
+* Slices to review [1/1]
+
+- [X] =start-review-server= — the next free port without =--port=; =--port= kept; 20 ports at most.
