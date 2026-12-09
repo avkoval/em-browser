@@ -188,6 +188,19 @@ class StaticPageInBrowser(unittest.TestCase):
         self.assertTrue(page.locator("#review-panel").is_visible())
         self.assertEqual(self.errors, [])
 
+    def test_a_slash_typed_into_a_text_field_stays_in_the_field(self):
+        page = self.open("library")
+        page.evaluate("document.body.insertAdjacentHTML('beforeend', '<textarea id=t></textarea>')")
+        page.locator("#t").click()
+        page.keyboard.type("a/b")
+        self.assertEqual(page.locator("#t").input_value(), "a/b")
+        self.assertEqual(page.evaluate("document.activeElement.id"), "t")
+        page.locator("#t").blur()
+        page.keyboard.press("/")
+        self.assertEqual(page.evaluate("document.activeElement.id"), "q")
+        self.assertEqual(page.locator("#q").input_value(), "")
+        self.assertEqual(self.errors, [])
+
 
 if __name__ == "__main__":
     unittest.main()

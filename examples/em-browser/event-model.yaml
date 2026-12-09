@@ -133,6 +133,10 @@ slices:
         given: [{type: model/viewer-generated, output: viewer.html}]
         params: {query: decision}
         then: {screen: search-results, hits: [change-review-decision, review/decision-changed]}
+      - name: a slash typed into a text field stays in the field
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {focused: review answer field, typed: 'a/b'}
+        then: {field_text: 'a/b', search_focused: false}
       # Review question 3: the static file pre-renders details; the review server renders them on request.
       - name: in the review server a slice detail is rendered when it is opened
         given: [{type: model/snapshot-read, revision: model-a}]

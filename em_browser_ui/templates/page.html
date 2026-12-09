@@ -80,7 +80,7 @@
   <span class="search" data-on:click__outside="$_searchopen = false">
     <input id="q" placeholder="{{ L.search }}" autocomplete="off" data-bind:_q
       data-on:focus="$_searchopen = true" data-on:input="$_searchopen = true"
-      data-on:keydown__window="evt.key == '/' && document.activeElement != el && (evt.preventDefault(), el.focus())">
+      data-on:keydown__window="evt.key == '/' && !evt.ctrlKey && !evt.metaKey && !evt.altKey && !evt.target.closest?.('input, textarea, select, [contenteditable]:not([contenteditable=false])') && (evt.preventDefault(), el.focus())">
     {{ tl.search(v) }}
   </span>
   <span style="flex:1"></span>
