@@ -115,20 +115,43 @@
 {% endfor %}
 </div>
 
-<div class="review-tab-panel" data-show="$_reviewtab == 'questions'"><h3>{{ L.open_questions }}</h3>
-{% for q in review.open_questions %}
-<div class="review-question" id="question-{{ q.number }}"
-  data-effect="$route == '!review/{{ q.number }}' && setTimeout(() => el.scrollIntoView({block: 'center'}), 50)">
-  <span class="review-state">{{ '✓' if q.decided else '?' }}</span>
-  {% if q.layout == 'heading' %}<b>{{ q.number }}. {{ q.title|org_inline }}</b>{% if q.body %}<div class="review-body org">{{ (q.raw or q.body)|org }}</div>{% endif %}
-  {% else %}<b>{{ q.number }}.</b> {{ q.text|org_inline }}{% endif %}
-  {% if editable %}
-  <form data-indicator:_saving>{{ sha() }}{{ text_field(L, 'question:' ~ q.number, q.answer if q.layout == 'heading' else '', L.answer) }}</form>
-  {% elif q.layout == 'heading' and q.answer %}<div class="review-answer"><b>{{ L.answer }}:</b> {{ q.answer }}</div>
-  {% endif %}
+{% set question_ids = review.open_questions|map(attribute='number')|list %}
+{% set pending = review.open_questions|rejectattr('decided')|list %}
+{% set closed = review.open_questions|selectattr('decided')|list %}
+<div class="review-tab-panel" data-show="$_reviewtab == 'questions'"
+  data-effect='$route.startsWith("!review/Q") && ($_questiontab = {{ closed|map(attribute="number")|list|js }}.includes($route.slice(8)) ? "closed" : "open")'>
+  <div class="tabs review-panel-tabs"><nav role="tablist" aria-label="{{ L.questions_tab }}">
+  {% for tab, label, questions in [('open', L.open_questions, pending), ('closed', L.closed_questions, closed)] %}
+    <button type="button" id="question-tab-{{ tab }}" role="tab" aria-controls="questions-{{ tab }}"
+      data-on:click="$_questiontab != '{{ tab }}' && $route.startsWith('!review/Q') && (history.replaceState(null, '', '#' + $_modelroute), $route = $_modelroute); $_questiontab = '{{ tab }}'"
+      data-attr:aria-selected="$_questiontab == '{{ tab }}' ? 'true' : 'false'">
+      {{ label }} <span class="review-tab-count">{{ questions|length }}</span>
+    </button>
+  {% endfor %}
+  </nav></div>
+  {% for tab, questions in [('open', pending), ('closed', closed)] %}
+  <section id="questions-{{ tab }}" role="tabpanel" aria-labelledby="question-tab-{{ tab }}" data-show="$_questiontab == '{{ tab }}'">
+    {% for q in questions %}{{ question(L, q, editable, question_ids) }}
+    {% else %}<span class="none">—</span>{% endfor %}
+  </section>
+  {% endfor %}
 </div>
-{% else %}<span class="none">—</span>
-{% endfor %}
+{% endmacro %}
+
+{% macro question(L, q, editable, question_ids) %}
+<div class="review-question" id="question-{{ q.number }}"
+  data-effect='{{ ("!review/" ~ q.number)|js }} == $route && setTimeout(() => el.scrollIntoView({block: "center"}), 50)'>
+  <span class="review-state">{{ '✓' if q.decided else '?' }}</span>
+  {% if q.layout == 'heading' %}<b>{{ q.number }}. {{ q.title|org_inline(question_ids) }}</b>{% if q.body %}<div class="review-body org">{{ (q.raw or q.body)|org(question_ids) }}</div>{% endif %}
+  {% else %}<b>{{ q.number }}.</b> {{ q.text|org_inline(question_ids) }}{% endif %}
+  {% if (q.decided or not editable) and q.layout == 'heading' and q.answer %}
+  <div class="review-answer org"><b>{{ L.answer }}</b>{{ q.answer|org(question_ids) }}</div>
+  {% endif %}
+  {% if editable %}
+  {% if q.decided %}<details><summary>{{ L.edit_answer }}</summary>{% endif %}
+  <form data-indicator:_saving>{{ sha() }}{{ text_field(L, 'question:' ~ q.number, q.answer if q.layout == 'heading' else '', L.answer) }}</form>
+  {% if q.decided %}</details>{% endif %}
+  {% endif %}
 </div>
 {% endmacro %}
 

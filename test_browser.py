@@ -140,9 +140,57 @@ class StaticPageInBrowser(unittest.TestCase):
         page.goto(self.pages["em-browser"] + "#!review")
         page.wait_for_timeout(200)
         self.assertTrue(page.locator("#review-panel").is_visible())
-        page.locator("#review-panel [role=tab]", has_text="Questions").click()
+        page.locator("#review-panel-body > .tabs [role=tab]", has_text="Questions").click()
         page.wait_for_timeout(150)
+        page.get_by_role("tab", name="Closed questions").click()
         self.assertTrue(page.locator("#review-panel .review-question").first.is_visible())
+        self.assertEqual(self.errors, [])
+
+    def test_a_question_reference_opens_a_closed_question(self):
+        folder = Path(self.dir.name)
+        model = folder / "questions.yaml"
+        model.write_text("slices:\n- id: example\n  type: state-view\n  read_model: example\n")
+        review = folder / "review-questions.org"
+        review.write_text("""* Open questions
+
+** OPEN Q1 How does article lookup work?
+See Q2 and Q99.
+
+** DECIDED Q2 What happens on a miss?
+*** Answer
+Open =/wiki/=.
+""")
+        viewer = folder / "closed-questions.html"
+        viewer.write_text(generate(model, review), encoding="utf-8")
+        self.pages["closed-questions"] = viewer.as_uri()
+
+        page = self.open("closed-questions", "#!review/Q1")
+        closed_tab = page.get_by_role("tab", name="Closed questions")
+        open_tab = page.get_by_role("tab", name="Open questions")
+        closed = page.locator("#question-Q2")
+        open_question = page.locator("#question-Q1")
+        self.assertFalse(closed.is_visible())
+        self.assertEqual(open_question.get_by_role("link").all_text_contents(), ["Q2"])
+        closed_tab.click()
+        closed.wait_for()
+        open_tab.click()
+        closed.wait_for(state="hidden")
+
+        open_question.get_by_role("link", name="Q2").click()
+        closed.wait_for()
+        self.assertEqual(page.evaluate("location.hash"), "#!review/Q2")
+        self.assertEqual(closed_tab.get_attribute("aria-selected"), "true")
+        self.assertEqual(closed.locator(".review-answer code").inner_text(), "/wiki/")
+        self.assertEqual(self.errors, [])
+
+        open_tab.click()
+        closed.wait_for(state="hidden")
+        open_question.get_by_role("link", name="Q2").click()
+        closed.wait_for()
+        self.assertEqual(page.evaluate("location.hash"), "#!review/Q2")
+
+        direct = self.open("closed-questions", "#!review/Q2")
+        self.assertTrue(direct.locator("#question-Q2").is_visible())
         self.assertEqual(self.errors, [])
 
     # Review 2026-12-04 (navigation): views in the header, one side panel with Card | Review | Meeting tabs.

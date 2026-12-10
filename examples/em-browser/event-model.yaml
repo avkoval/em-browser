@@ -180,6 +180,11 @@ slices:
         given: [{type: model/viewer-generated, output: viewer.html}]
         params: {route: '#!review/Q1', clicked: [Review, Review]}
         then: {after_first_click: {side_panel: closed, route: chapter}, after_second_click: {side_panel: review}}
+      - name: a question reference opens a closed question
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {tab: Questions, open_question: Q1, closed_question: Q2, reference_in_question: Q2}
+        then: {initial_question_tab: open, tabs: [Open questions, Closed questions], reference_url: '#!review/Q2',
+               question_tab_after_following_reference: closed, answer_visible: true}
       - name: the review panel stays open next to the diagrams view
         given: [{type: model/viewer-generated, output: viewer.html}]
         params: {route: '#review', side_panel: review, clicked: [Diagrams, Event model]}

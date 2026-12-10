@@ -40,7 +40,7 @@
 {#- Signals: route = URL hash; chap/target are derived from it. Names starting with "_" stay in the browser. -#}
 <body data-signals='{{ {"route": "", "_hover": "", "_zoom": 1, "_theme": "", "_allarrows": false, "_q": "", "_searchopen": false,
                         "_panel": "", "_modelroute": "", "_screentab": "", "_consent": (meeting or {}).note_input or false, "_reviewtab": "overview", "_saving": false, "_sha": (review or {}).sha256 or "",
-                        "_status": v.statuses, "_dirty": v.text_flags(), "_saved": v.text_flags(),
+                        "_status": v.statuses, "_dirty": v.text_flags(), "_saved": v.text_flags(), "_questiontab": "open",
                         "_modelrev": d.modelRevision, "_requirementsrev": d.requirementsRevision, "_reviewrev": (review or {}).sha256 or "",
                         "_chapters": v.chapter_ids, "_pops": [], "_popclosed": [], "_slicetab": "scenarios"}|js }}'
       data-computed:chap='(c => $_chapters.includes(c) ? c : $_chapters.length == 1 ? $_chapters[0] : "")($route.split("/")[0])'

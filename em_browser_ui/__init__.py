@@ -53,7 +53,10 @@ ORG_LINK = re.compile(r"\[\[([^\]]+)\](?:\[([^\]]+)\])?\]")
 ORG_ITEM = re.compile(r"^(\s*)([-+]|\d+[.)])\s+(?:\[@\d+\]\s*)?(?:\[[ Xx-]\]\s*)?(.*)$")
 
 
-def org_inline(text: str) -> str:
+QUESTION_REF = re.compile(r"(?<![\w/])Q[0-9]+\b")
+
+
+def org_inline(text: str, question_ids=()) -> str:
     """One line of Org as HTML; the text is escaped before any markup is added."""
     slots: list[str] = []
 
@@ -69,29 +72,35 @@ def org_inline(text: str) -> str:
 
     text = ORG_LINK.sub(link, text)
     text = ORG_CODE.sub(lambda m: m.group(1) + keep(f"<code>{escape(m.group(3))}</code>"), text)
+    if question_ids:
+        def question_link(match):
+            question = match.group()
+            return keep(f'<a href="#!review/{question}">{question}</a>') if question in question_ids else question
+
+        text = QUESTION_REF.sub(question_link, text)
     text = str(escape(text))
     for pattern, tag in ORG_EMPHASIS:
         text = pattern.sub(lambda m: f"{m.group(1)}<{tag}>{m.group(2)}</{tag}>", text)
     return re.sub("\x00(\\d+)\x00", lambda m: slots[int(m.group(1))], text)
 
 
-def org_html(text: str) -> Markup:
+def org_html(text: str, question_ids=()) -> Markup:
     """Org text (a decision, question or checklist body) as HTML blocks."""
     out, paragraph, items, list_tag, rows = [], [], [], None, []
 
     def flush():
         nonlocal list_tag
         if paragraph:
-            out.append(f"<p>{org_inline(' '.join(paragraph))}</p>")
+            out.append(f"<p>{org_inline(' '.join(paragraph), question_ids)}</p>")
             paragraph.clear()
         if items:
-            out.append(f"<{list_tag}>" + "".join(f"<li>{org_inline(i)}</li>" for i in items) + f"</{list_tag}>")
+            out.append(f"<{list_tag}>" + "".join(f"<li>{org_inline(i, question_ids)}</li>" for i in items) + f"</{list_tag}>")
             items.clear()
             list_tag = None
         if rows:
             header = len(rows) > 1 and rows[1] is None
             body = [r for r in rows if r is not None]
-            html = "".join("<tr>" + "".join(f"<{'th' if header and n == 0 else 'td'}>{org_inline(c)}"
+            html = "".join("<tr>" + "".join(f"<{'th' if header and n == 0 else 'td'}>{org_inline(c, question_ids)}"
                                             f"</{'th' if header and n == 0 else 'td'}>" for c in row) + "</tr>"
                            for n, row in enumerate(body))
             out.append(f"<table>{html}</table>")
@@ -157,7 +166,7 @@ env.filters["diagram_dimensions"] = diagram_dimensions
 env.filters["js"] = js
 env.filters["fmt"] = fmt
 env.filters["org"] = org_html
-env.filters["org_inline"] = lambda text: Markup(org_inline(str(text or "")))
+env.filters["org_inline"] = lambda text, question_ids=(): Markup(org_inline(str(text or ""), question_ids))
 env.globals["Markup"] = Markup
 env.globals["card_key"] = lambda kind, name: card_key({kind: name})
 
