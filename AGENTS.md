@@ -131,7 +131,8 @@ Prefer giving the human the command with absolute paths, so they start it themse
 free. `em-browser review --status` lists the running servers of the project, `em-browser review --stop --port 8765`
 stops one. Read the log file for errors instead of the terminal.
 
-Without `--review`, the reviewer opens the newest review file next to the model. A running reviewer lists every review
+Without `--review`, the reviewer opens the newest unapproved review file next to the model (the newest one when all
+are approved); without a model path it finds `event-model.yaml` or `model/event-model.yaml` up to the git root. A running reviewer lists every review
 file next to the model and switches between them without a restart, and offers a new file as soon as you write it. So
 a new feature's review file reaches the human without restarting anything: tell them it is offered in the reviewer. Small
 follow-ups (answers, a related change) still go into the review file that is open, as decisions after the answers or

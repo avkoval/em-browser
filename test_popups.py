@@ -281,6 +281,52 @@ class StartReviewServer(unittest.TestCase):
             em_browser.serve_review([str(root / "model" / "event-model.yaml"), "--background"])
         self.assertEqual(started["review"].name, "review-2026-12-02-popup.org")
 
+    def started_review(self, root, argv, cwd=None):
+        started = {}
+
+        def fake_start(argv_, root_, host, port, review_path, model_path):
+            started.update(review=review_path, model=model_path)
+            return 0
+        import server_control
+        with mock.patch.object(server_control, "start_background", side_effect=fake_start), \
+                mock.patch.object(Path, "cwd", return_value=cwd or root):
+            em_browser.serve_review([*argv, "--background"])
+        return started
+
+    def test_without_a_review_option_the_newest_unapproved_review_file_is_opened(self):
+        directory, root = project()
+        self.addCleanup(directory.cleanup)
+        newest = root / "model" / "review-2026-12-02-popup.org"
+        newest.write_text(newest.read_text(encoding="utf-8").replace("\n* ", "\nApproved 2026-12-03\n\n* ", 1),
+                          encoding="utf-8")
+        started = self.started_review(root, [str(root / "model" / "event-model.yaml")])
+        self.assertEqual(started["review"].name, "review-2026-11-30-older.org")
+
+    def test_when_every_review_file_is_approved_the_newest_one_is_opened(self):
+        directory, root = project()
+        self.addCleanup(directory.cleanup)
+        for f in (root / "model").glob("review-*.org"):
+            f.write_text(f.read_text(encoding="utf-8").replace("\n* ", "\nApproved\n\n* ", 1), encoding="utf-8")
+        started = self.started_review(root, [str(root / "model" / "event-model.yaml")])
+        self.assertEqual(started["review"].name, "review-2026-12-02-popup.org")
+
+    def test_without_a_model_argument_the_model_is_found_from_the_current_folder_up_to_the_repository(self):
+        directory, root = project()
+        self.addCleanup(directory.cleanup)
+        (root / "docs" / "deep").mkdir(parents=True)
+        for cwd in (root, root / "model", root / "docs" / "deep"):
+            started = self.started_review(root, [], cwd=cwd)
+            self.assertEqual(started["model"], (root / "model" / "event-model.yaml").resolve())
+
+    def test_without_a_model_argument_and_no_model_in_the_repository_the_start_says_so(self):
+        directory, root = project()
+        self.addCleanup(directory.cleanup)
+        (root / "model" / "event-model.yaml").unlink()
+        with mock.patch.object(Path, "cwd", return_value=root), self.assertRaises(SystemExit), \
+                mock.patch("sys.stderr"):
+            em_browser.serve_review([])
+        self.assertIsNone(em_browser.find_model(root))
+
     def test_without_a_review_option_and_without_review_files_the_start_says_what_is_missing(self):
         directory, root = project()
         self.addCleanup(directory.cleanup)

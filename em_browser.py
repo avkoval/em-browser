@@ -30,13 +30,15 @@ try:
 except ImportError:
     sys.exit("em-browser needs PyYAML (Arch: pacman -S python-yaml; elsewhere: pip install pyyaml)")
 
-__version__ = "0.15.0"
+__version__ = "0.16.0"
 COMMANDS_HELP = """commands (each has its own --help, e.g. `em-browser review --help`):
-  em-browser MODEL                  write the offline HTML browser (this command; options above)
-  em-browser review MODEL --review R   live reviewer: decide, comment, approve; --verbose, --background,
+  em-browser [MODEL]                write the offline HTML browser (this command; options above)
+  em-browser review [MODEL] [--review R]   live reviewer: decide, comment, approve; --verbose, --background,
                                     --status, --stop, --open, --port
-  em-browser review MODEL --export-xlsx [FILE]   export the selected review as an Excel workbook
-  em-browser check MODEL --review R    the review gate for agents and CI (exit 0 = READY and approved)
+  em-browser review [MODEL] --export-xlsx [FILE]   export the selected review as an Excel workbook
+  em-browser check [MODEL] [--review R]   the review gate for agents and CI (exit 0 = READY and approved)
+  (MODEL defaults to event-model.yaml or model/event-model.yaml here or in a parent folder up to the git root;
+   R to the newest unapproved review file next to the model)
   em-browser export MODEL           Event Modelers JSON (EM-Studio); --with-chapters
   em-browser import FILE -o OUT     Event Modelers JSON -> a new model; --propose into a review
   em-browser agent MODEL --review R --start|--stop|--status
@@ -160,6 +162,30 @@ def requirements_revision(reqs):
     return hashlib.sha256(json.dumps(reqs).encode()).hexdigest()
 
 
+MODEL_NAMES = ("event-model.yaml", "model/event-model.yaml")
+
+
+def find_model(start=None):
+    """The model when none is given: ``event-model.yaml`` or ``model/event-model.yaml`` in the current folder, else
+    in its parents up to the git repository root. None when there is none."""
+    folder = pathlib.Path(start or pathlib.Path.cwd()).resolve()
+    for d in (folder, *folder.parents):
+        found = next((d / name for name in MODEL_NAMES if (d / name).is_file()), None)
+        if found or (d / ".git").exists():
+            return found
+    return None
+
+
+def model_or_default(value, ap):
+    """The model from the command line, else the one :func:`find_model` finds; an argparse error when none."""
+    if value:
+        return pathlib.Path(value).expanduser().resolve()
+    found = find_model()
+    if found is None:
+        ap.error(f"no model found here or up to the repository root ({' or '.join(MODEL_NAMES)}); give its path")
+    return found
+
+
 def resolve_path(value, base):
     """Resolve a config/CLI path without requiring the target to exist."""
     path = pathlib.Path(value).expanduser()
@@ -171,6 +197,9 @@ def cli_or_config_path(cli_value, config_value, base):
     if cli_value:
         return resolve_path(cli_value, pathlib.Path.cwd())
     return resolve_path(config_value, base) if config_value else None
+
+
+APPROVED = re.compile(r"^\s*Approved(?:\s+(\d{4}-\d{2}-\d{2}))?\s*$", re.IGNORECASE | re.MULTILINE)
 
 
 def load_review(review_path, model_slice_ids):
@@ -225,7 +254,7 @@ def load_review(review_path, model_slice_ids):
         for q in parse_questions(lines)
     ]
 
-    approved = re.search(r"^\s*Approved(?:\s+(\d{4}-\d{2}-\d{2}))?\s*$", text, re.IGNORECASE | re.MULTILINE)
+    approved = APPROVED.search(text)
     result["approved"] = bool(approved)
     result["approved_on"] = approved.group(1) if approved else None
     result["sha256"] = hashlib.sha256(source).hexdigest()
@@ -575,8 +604,10 @@ def build(model_path, cfg, base, lang, review_path=None, diagram_path=None, revi
 def serve_review(argv):
     import server_control
     ap = argparse.ArgumentParser(prog="em-browser review", description="serve an interactive local Org review")
-    ap.add_argument("model", nargs="?", help="path to event-model.yaml (not needed for --stop / --status)")
-    ap.add_argument("--review", help="Org review file to edit (default: `review` in em-browser.yaml, else the newest review file next to the model)")
+    ap.add_argument("model", nargs="?", help="path to event-model.yaml (default: event-model.yaml or "
+                                             "model/event-model.yaml here or in a parent folder up to the git root)")
+    ap.add_argument("--review", help="Org review file to edit (default: `review` in em-browser.yaml, else the newest "
+                                     "unapproved review file next to the model, else the newest one)")
     ap.add_argument("--export-xlsx", nargs="?", const="", metavar="FILE",
                     help="export the saved review without starting the server (default: <review>.xlsx beside the Org file)")
     ap.add_argument("--diagram", help="diagram source or SVG path to show with the review")
@@ -598,12 +629,11 @@ def serve_review(argv):
     if a.export_xlsx is not None and (a.stop or a.status):
         ap.error("--export-xlsx cannot be used with --stop or --status")
     if a.stop or a.status:
-        anchor = pathlib.Path(a.model).expanduser().resolve() if a.model else pathlib.Path.cwd() / "event-model.yaml"
+        anchor = pathlib.Path(a.model).expanduser().resolve() if a.model else (
+            find_model() or pathlib.Path.cwd() / "event-model.yaml")
         root = project_root(anchor, a.root)
         return server_control.stop(root, a.port or DEFAULT_PORT) if a.stop else server_control.status(root)
-    if not a.model:
-        ap.error("the model is required (or use --stop / --status)")
-    model_path = pathlib.Path(a.model).expanduser().resolve()
+    model_path = model_or_default(a.model, ap)
     if not model_path.exists():
         sys.exit(f"model not found: {model_path}")
     try:
@@ -611,11 +641,11 @@ def serve_review(argv):
         lang = a.lang or cfg.get("lang") or "en"
         # CLI paths are relative to the current directory; em-browser.yaml paths to the model's directory.
         review_path = cli_or_config_path(a.review, cfg.get("review"), base)
-        if review_path is None:     # the newest review file next to the model (review 2026-12-02, Q4)
-            newest = review_files(model_path.parent)
-            if not newest:
+        if review_path is None:     # the newest unapproved review file next to the model (review 2026-12-02, Q4)
+            files = review_files(model_path.parent)
+            if not files:
                 sys.exit("no review file next to the model; give --review or `review` in em-browser.yaml")
-            review_path = newest[0]["path"]
+            review_path = next((f for f in files if not f["approved"]), files[0])["path"]
         review_path = confine(review_path, cfg["_root"])
         if a.export_xlsx is not None:
             from review_export import workbook_bytes
@@ -704,7 +734,7 @@ REVIEW_DATE = re.compile(r"^#\+date:\s*(\d{4}-\d{2}-\d{2})", re.MULTILINE)
 
 def review_files(folder) -> list[dict]:
     """The review files in a folder: Org files with a ``* Decisions`` heading, newest first (their ``#+date:``, then
-    the file time). Review 2026-12-02 (decision pop-up), round 2."""
+    the file time), each with whether it carries an ``Approved`` line. Review 2026-12-02 (decision pop-up), round 2."""
     found = []
     for path in sorted(pathlib.Path(folder).glob("*.org")):
         try:
@@ -715,7 +745,7 @@ def review_files(folder) -> list[dict]:
             continue
         date = REVIEW_DATE.search(text)
         found.append({"path": path.resolve(), "file": path.name, "date": date.group(1) if date else "",
-                      "mtime": path.stat().st_mtime})
+                      "mtime": path.stat().st_mtime, "approved": bool(APPROVED.search(text))})
     return sorted(found, key=lambda f: (f["date"], f["mtime"]), reverse=True)
 
 
@@ -736,13 +766,13 @@ def check(argv):
     approval; 2 the gate is BLOCKED, or the model or review cannot be loaded.
     """
     ap = argparse.ArgumentParser(prog="em-browser check", description=check.__doc__.split("\n\n")[0])
-    ap.add_argument("model", help="path to event-model.yaml")
+    ap.add_argument("model", nargs="?", help="path to event-model.yaml (default: found as for `em-browser review`)")
     ap.add_argument("--review", help="Org review file (or `review` in em-browser.yaml)")
     ap.add_argument("-c", "--config", help="config file (default: em-browser.yaml next to the model, if present)")
     ap.add_argument("--root", help=ROOT_HELP)
     ap.add_argument("--json", action="store_true", help="print the result as JSON")
     a = ap.parse_args(argv)
-    model_path = pathlib.Path(a.model).expanduser().resolve()
+    model_path = model_or_default(a.model, ap)
     result = {"model": str(model_path), "ok": False}
     try:
         if not model_path.exists():
@@ -840,7 +870,8 @@ def main(argv=None):
         sys.exit(meeting.cli(argv))
     ap = argparse.ArgumentParser(prog="em-browser", description=__doc__.split("\n\n")[0], epilog=COMMANDS_HELP,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("model", nargs="?", default="model/event-model.yaml", help="path to event-model.yaml")
+    ap.add_argument("model", nargs="?", help="path to event-model.yaml (default: event-model.yaml or "
+                                             "model/event-model.yaml here or in a parent folder up to the git root)")
     ap.add_argument("-o", "--output", help="HTML file to write (default: <model>.html next to the model, or `output` in the config)")
     ap.add_argument("-c", "--config", help="config file (default: em-browser.yaml next to the model, if present)")
     ap.add_argument("--root", help=ROOT_HELP)
@@ -850,7 +881,7 @@ def main(argv=None):
     ap.add_argument("--open", action="store_true", help="open the page in the default browser")
     ap.add_argument("--version", action="version", version=f"em-browser {__version__}")
     a = ap.parse_args(argv)
-    model_path = pathlib.Path(a.model).expanduser().resolve()
+    model_path = model_or_default(a.model, ap)
     if not model_path.exists():
         sys.exit(f"model not found: {model_path}")
     try:

@@ -154,7 +154,10 @@ a port given with `--port` is used or refused. When a reviewer of the same model
 project, the command prints its address (and opens it with `--open`) instead of starting a second one. `--status` and
 `--stop` cover foreground reviewers too.
 
-Without `--review` (and without `review:` in the config), the reviewer opens the newest review file next to the model.
+Without `--review` (and without `review:` in the config), the reviewer opens the newest review file next to the model
+that has no `Approved` line yet, or the newest one when all are approved. Without a model path, `em-browser review`,
+`check` and the static build look for `event-model.yaml` or `model/event-model.yaml` in the current folder and its
+parents up to the git root, so `em-browser review --open` from anywhere in the project is enough.
 The Review panel downloads an Excel snapshot of the active review. Use `em-browser review MODEL --export-xlsx [FILE]`
 to export the selected review from the CLI without starting the server.
 While it runs, the Review panel lists the review files next to the model and switches between them without a restart;
