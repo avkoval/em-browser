@@ -52,6 +52,8 @@ Regenerate the file after every change to the YAML or the review file; it is a s
 em-browser review model/event-model.yaml --review model/review-2026-11-28-topic.org --open
 ```
 
+With the optional `review` recipe in the project's justfile (README, `just review`) this is `just review --open`.
+
 This starts a local server (only on `127.0.0.1`) that shows the same page, but the review is editable and live.
 
 - **Decisions**: pick TODO, COMMENTED, ACCEPTED or REJECTED with one click. Typing a comment on a TODO decision

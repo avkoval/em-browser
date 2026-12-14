@@ -149,6 +149,23 @@ em-browser review --status                       # background servers of this pr
 em-browser review --stop --port 8765
 ```
 
+### `just review` (optional)
+
+In a project that uses [just](https://just.systems), one recipe makes the reviewer a two-word command. em-browser finds
+the model and the first unfinished review itself, so the recipe needs no paths (put the model path after `review` when
+it is not `event-model.yaml` or `model/event-model.yaml`):
+
+```just
+# the em-browser live reviewer: the model and the first unfinished review are found; e.g. `just review --open`
+review *args:
+    em-browser review --verbose {{args}}
+```
+
+`just review --open`, `just review --background`, `just review --review model/review-x.org` and `just review --status`
+pass their options through. AI agents hand over `just review` instead of the long command when the project's justfile
+has the recipe (AGENTS.md). This repository's own [justfile](justfile) has `review`, `check`, `build` and `test` for
+its example model.
+
 Without `--port` the reviewer starts on 8765, or on the next free port up to 8784 when it is in use, and says which;
 a port given with `--port` is used or refused. When a reviewer of the same model and review file already runs in the
 project, the command prints its address (and opens it with `--open`) instead of starting a second one. `--status` and
@@ -339,6 +356,8 @@ For the complete AI-agent collaboration loop—from model creation, through cust
 reviewed handoff back to the agent—see [docs/ai-agent-review-flow.org](docs/ai-agent-review-flow.org).
 
 ## Development
+
+`just test`, `just review`, `just check` and `just build` wrap the common commands for the example model.
 
 ```sh
 uv sync --extra server

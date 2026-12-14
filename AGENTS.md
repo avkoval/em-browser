@@ -125,8 +125,11 @@ not have as possibly stale. Screen mockups stay PlantUML Salt in `screens:`.
 
 ### Running the reviewer
 
-Prefer giving the human the command with absolute paths, so they start it themselves:
-`em-browser review /abs/model/event-model.yaml --review /abs/model/review-….org`. When you start it yourself, use
+Prefer giving the human the command, so they start it themselves. When the project has a justfile with a `review`
+recipe (`just --summary` lists `review`), give `just review` (add `--review /abs/…/review-….org` only when the review
+to open is not the first unfinished one); otherwise give the full command with absolute paths:
+`em-browser review /abs/model/event-model.yaml --review /abs/model/review-….org`. Suggest adding the recipe from the
+README (`just review`) to a project that uses just but has none. When you start it yourself, use
 `--background`: it detaches, prints the address and the log file (`.em-browser/review-PORT.log`), and the terminal is
 free. `em-browser review --status` lists the running servers of the project, `em-browser review --stop --port 8765`
 stops one. Read the log file for errors instead of the terminal.
