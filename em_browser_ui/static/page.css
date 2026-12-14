@@ -90,6 +90,30 @@ svg text { fill: var(--foreground); pointer-events: none; }
 .index td.n { text-align: right; font-variant-numeric: tabular-nums; }
 .index a { color: var(--primary); text-underline-offset: 2px; }
 .chapter-map { overflow-x: auto; margin: 0 0 16px; width: calc(100vw - 32px); max-width: max-content; }
+.map-layout { margin: 0 0 8px; }
+.chapter-graph { overflow-x: auto; margin: 0 0 16px; width: calc(100vw - 32px); max-width: max-content; }
+.chapter-graph svg { height: auto; max-width: none; }
+.chapter-graph .node path, .chapter-graph .node polygon { fill: var(--card); stroke: var(--border); }
+.chapter-graph .node:hover path, .chapter-graph .node:hover polygon { stroke: var(--primary); }
+.chapter-graph text { fill: var(--foreground); }
+.chapter-graph .edge path { stroke: var(--edge); }
+.chapter-graph .edge polygon { fill: var(--edge); stroke: var(--edge); }
+.chapter-graph .edge text { fill: var(--muted-foreground); }
+.chapter-graph .edge.thin { opacity: .4; }
+.chapter-graph .edge:hover { opacity: 1; }
+.chapter-graph .edge:hover path { stroke: var(--hi); }
+.map-layout .btn[aria-pressed="true"] { background: var(--primary); color: var(--primary-foreground); }
+.index table.chapters tr.chapter-row { height: 32px; }
+.index table.chapters tr.chapter-row td { padding-top: 0; padding-bottom: 0; white-space: nowrap; }
+.index table.chapters .map-gutter { padding: 0; border-bottom: none; vertical-align: top; width: 200px; }
+.index table.chapters .map-gutter svg { display: block; }
+.side-map .arc path, .chapter-map .arc path { fill: none; }
+.side-map .arc .vis { stroke: var(--edge); opacity: .55; }
+.side-map .arc.earlier .vis { stroke-dasharray: 5 4; }
+.side-map .arc .hit { stroke: transparent; stroke-width: 12; }
+.side-map .arc:hover .vis { stroke: var(--hi); opacity: 1; }
+.side-map .arc text { font-size: 11px; fill: var(--muted-foreground); text-anchor: middle; }
+.side-map marker path { fill: var(--edge); }
 .chapter-map .arc path { fill: none; }
 .chapter-map .arc .vis { stroke: var(--edge); opacity: .55; }
 .chapter-map .arc .hit { stroke: transparent; stroke-width: 14; }

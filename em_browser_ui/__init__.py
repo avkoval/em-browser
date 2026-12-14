@@ -210,6 +210,9 @@ class View:
         self.chapters = data["chapters"]
         self.chapter_ids = [c["id"] for c in self.chapters]
         self.default_chapter = self.chapter_ids[0] if len(self.chapter_ids) == 1 else ""
+        # the graph when the live reviewer can draw it, else the arcs beside the table (review 2026-12-14, D5);
+        # a layout the viewer picked is remembered in the browser and wins
+        self.default_map_layout = "graph" if editable and graphviz_available() else "side"
         self.requirement_slices = {code: [] for code in data.get("reqs", {})}
         for sid, slice_ in self.slices.items():
             for code in dict.fromkeys(slice_.get("_req") or []):
@@ -507,20 +510,7 @@ class View:
         chapter that first produces an event to every other chapter whose read models read it."""
         if len(self.chapters) < 2:
             return None
-        producer = {}
-        for s in self.slices.values():
-            if s.get("type") != "state-view":
-                for ev in s.get("events") or []:
-                    producer.setdefault(ev, s)
-        links: dict[tuple[str, str], list[str]] = {}
-        for s in self.slices.values():
-            if s.get("type") != "state-view":
-                continue
-            for ev in s.get("events") or []:
-                src = producer.get(ev)
-                if src and src["_chapter"] != s["_chapter"]:
-                    lines = links.setdefault((src["_chapter"], s["_chapter"]), [])
-                    lines.append(f"{ev}: {src['id']} → {s['id']}")
+        links = chapter_links(self.slices)
         pos = {c["id"]: i for i, c in enumerate(self.chapters)}
         min_events = self.data.get("chapterMapMinEvents", 3)
         w, h, pitch, left = 160, 46, 190, 20
@@ -555,7 +545,40 @@ class View:
                          "lx": (xa + xb) / 2, "ly": (y + 3 * cy) / 4 + (-4 if above else 12),
                          "width": round(1.2 + min(7.0, n ** 0.5 * 1.4), 1)})
         return {"boxes": boxes, "arcs": arcs, "w": left * 2 + (len(boxes) - 1) * pitch + w, "h": top + h + low + 20,
-                "min_events": min_events, "thin": sum(1 for x in arcs if x["thin"])}
+                "min_events": min_events, "thin": sum(1 for x in arcs if x["thin"]), "side": self.side_map(links, pos)}
+
+    SIDE_ROW, SIDE_WIDTH, SIDE_BOW = 32, 200, 180
+
+    def chapter_graph_source(self) -> str:
+        return chapter_graph_dot(self.data, self.lang)
+
+    def side_map(self, links: dict, pos: dict) -> dict:
+        """The same arcs in a strip left of the chapters table, one table row per chapter (review 2026-12-14, chapter
+        map beside the table, D1-D3). An arc runs from the producing chapter's row to the reading chapter's row and
+        bows left, farther for a farther chapter but slowly (log) and never more than the limit; one to an earlier
+        chapter is dashed. Ends are spread over the row's height, nearest above/below, so nested arcs do not cross."""
+        rh, width, min_events = self.SIDE_ROW, self.SIDE_WIDTH, self.data.get("chapterMapMinEvents", 3)
+        ends: dict[str, list[tuple[int, tuple[str, str]]]] = {}
+        for a, b in links:
+            ends.setdefault(a, []).append((pos[b] - pos[a], (a, b)))
+            ends.setdefault(b, []).append((pos[a] - pos[b], (a, b)))
+        y_of = {}
+        for c, items in ends.items():
+            items.sort(key=lambda item: item[0])
+            step = (rh - 12) / max(1, len(items) - 1)
+            for k, (_, link) in enumerate(items):
+                y_of[(c, link)] = pos[c] * rh + (6 + k * step if len(items) > 1 else rh / 2)
+        arcs = []
+        for (a, b), lines in links.items():
+            ya, yb, x = y_of[(a, (a, b))], y_of[(b, (a, b))], width - 2
+            bow = round(min(self.SIDE_BOW, 20 + 40 * math.log2(1 + abs(pos[b] - pos[a]))))
+            n = len(set(line.split(":", 1)[0] for line in lines))
+            arcs.append({"from": a, "to": b, "later": pos[b] > pos[a], "events": n, "lines": lines,
+                         "thin": n < min_events, "bow": bow,
+                         "d": f"M{x:g},{ya:g} C{x - bow:g},{ya:g} {x - bow:g},{yb:g} {x:g},{yb:g}",
+                         "lx": x - bow * 0.75 - 6, "ly": (ya + yb) / 2 + 4,
+                         "width": round(1.2 + min(7.0, n ** 0.5 * 1.4), 1)})
+        return {"arcs": arcs, "w": width, "h": rh * len(self.chapters), "row": rh}
 
     def index_rows(self) -> list[dict]:
         rows = []
@@ -567,6 +590,59 @@ class View:
                          "counts": [sum(s.get("type") == kind for s in ss) for kind in kinds],
                          "scenarios": sum(len(s.get("gwt") or []) + len(s.get("gt") or []) for s in ss)})
         return rows
+
+
+def graphviz_available() -> bool:
+    import diagrams
+    return bool(diagrams.renderer("graphviz"))
+
+
+def chapter_links(slices: dict) -> dict[tuple[str, str], list[str]]:
+    """(producing chapter, reading chapter) → ``event: producer → reader`` lines: a chapter's read model reads an event
+    another chapter produces first (review 2026-12-08, large chapters D3)."""
+    producer = {}
+    for s in slices.values():
+        if s.get("type") != "state-view":
+            for ev in s.get("events") or []:
+                producer.setdefault(ev, s)
+    links: dict[tuple[str, str], list[str]] = {}
+    for s in slices.values():
+        if s.get("type") != "state-view":
+            continue
+        for ev in s.get("events") or []:
+            src = producer.get(ev)
+            if src and src["_chapter"] != s["_chapter"]:
+                links.setdefault((src["_chapter"], s["_chapter"]), []).append(f"{ev}: {src['id']} → {s['id']}")
+    return links
+
+
+def chapter_graph_dot(data: dict, lang: str = "en") -> str:
+    """The chapters as a Graphviz graph (review 2026-12-14, chapter map beside the table, D5): an edge per chapter
+    that reads another's events, thicker for more events. Edges to later chapters rank the graph, so producers sit
+    above their readers; an edge to an earlier chapter is dashed and does not move the chapters; a thin edge (fewer
+    than ``chapter_map_min_events`` events) is light. A chapter links to its timeline."""
+    labels, min_events = LABELS.get(lang, LABELS["en"]), data.get("chapterMapMinEvents", 3)
+    pos = {c["id"]: i for i, c in enumerate(data["chapters"])}
+
+    def q(text) -> str:
+        return '"' + str(text).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
+
+    out = ["digraph chapters {",
+           '  graph [rankdir=TB, nodesep=0.35, ranksep=0.5, bgcolor="transparent", fontname="sans-serif"];',
+           '  node [shape=box, style="rounded,filled", fontname="sans-serif", fontsize=11, margin="0.16,0.07"];',
+           '  edge [fontname="sans-serif", fontsize=9, arrowsize=0.6];']
+    for c in data["chapters"]:
+        label = f"{c['title']}\\n{labels['n_slices'].format(n=len(c['slices']))}"
+        out.append(f'  {q(c["id"])} [label="{label.replace(chr(34), chr(39))}", URL={q("#" + c["id"])}, '
+                   f'tooltip={q(c["title"])}];')
+    for (a, b), lines in chapter_links(data["slices"]).items():
+        n = len(set(line.split(":", 1)[0] for line in lines))
+        attrs = [f"label={q(n)}", f"penwidth={round(0.8 + min(5.0, n ** 0.5), 1)}",
+                 f"tooltip={q(chr(10).join(lines))}", f'class="{"thin" if n < min_events else "full"}"']
+        if pos[b] < pos[a]:
+            attrs += ["style=dashed", "constraint=false"]
+        out.append(f"  {q(a)} -> {q(b)} [{', '.join(attrs)}];")
+    return "\n".join(out + ["}"]) + "\n"
 
 
 def proposal_text(lines: list[str]) -> tuple[str, str]:
@@ -627,6 +703,19 @@ def render_model_fragments(data: dict, review: dict | None, *, lang: str, editab
     return [str(timeline.canvas(view)), str(timeline.index(view)), str(timeline.search(view)),
             str(timeline.chapter_select(view)), str(timeline.arrows_switch(view)), str(env.get_template("screens.html").module.all(view)),
             str(requirements.toolbar(view)), str(requirements.panel(view))]
+
+
+def render_chapter_graph(data: dict, root, lang: str) -> str:
+    """The chapter graph fragment: the SVG Graphviz drew, or why it could not and the dot source (review 2026-12-14,
+    D5). Rendered only when the viewer opens the Graph layout; the SVG is cached by its source."""
+    import diagrams
+    labels = LABELS.get(lang, LABELS["en"])
+    shown = diagrams.render("graphviz", chapter_graph_dot(data, lang), root)
+    if shown["svg"]:
+        return f'<div id="chapter-graph-body">{shown["svg"]}</div>'
+    return (f'<div id="chapter-graph-body"><div class="alert"><section>{escape(shown["error"])}</section></div>'
+            f'<details><summary class="meta">{escape(labels["diagram_source"])}</summary>'
+            f'<pre>{escape(shown["source"])}</pre></details></div>')
 
 
 def render_review_body(data: dict, review: dict, *, lang: str, editable: bool = True) -> str:

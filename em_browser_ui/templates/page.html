@@ -42,7 +42,7 @@
                         "_panel": "", "_modelroute": "", "_screentab": "", "_consent": (meeting or {}).note_input or false, "_reviewtab": "overview", "_saving": false, "_sha": (review or {}).sha256 or "",
                         "_status": v.statuses, "_dirty": v.text_flags(), "_saved": v.text_flags(), "_questiontab": "open",
                         "_modelrev": d.modelRevision, "_requirementsrev": d.requirementsRevision, "_reviewrev": (review or {}).sha256 or "",
-                        "_chapters": v.chapter_ids, "_pops": [], "_popclosed": [], "_slicetab": "scenarios"}|js }}'
+                        "_chapters": v.chapter_ids, "_pops": [], "_popclosed": [], "_slicetab": "scenarios", "_maplayout": v.default_map_layout, "_maphover": ""}|js }}'
       data-computed:chap='(c => $_chapters.includes(c) ? c : $_chapters.length == 1 ? $_chapters[0] : "")($route.split("/")[0])'
       data-computed:_requirementsopen="$route.split('/')[0] == '!requirements'"
       data-computed:_diagramsopen="$route.split('/')[0] == '!diagrams'"
@@ -52,7 +52,8 @@
       data-init="$route = decodeURIComponent(location.hash.slice(1)); {{ follow_route }};
                  $_zoom = +localStorage.getItem('em-zoom') || 1;
                  $_theme = localStorage.getItem('em-theme') || '';
-                 $_allarrows = localStorage.getItem('em-all-arrows') == '1'"
+                 $_allarrows = localStorage.getItem('em-all-arrows') == '1';
+                 $_maplayout = localStorage.getItem('em-chapter-layout') || '{{ v.default_map_layout }}'"
       data-on:hashchange__window="$route = decodeURIComponent(location.hash.slice(1)); $_screentab = ''; $_slicetab = 'scenarios'; {{ follow_route }}"
       data-on:keydown__window="evt.key == 'Escape' && ($_pops.length ? ($_popclosed = [...$_popclosed, $_pops[0]], $_pops = $_pops.slice(1)) : $route.startsWith('!diagrams/') ? (location.hash = '!diagrams') : $route.startsWith('!requirements/') ? (location.hash = '!requirements') : ($_searchopen = false, $_panel = '', !$_requirementsopen && !$_diagramsopen && (location.hash = $chap)))">
 {#- Theme and zoom are per-viewer preferences: remembered in this browser, never sent to a server. -#}

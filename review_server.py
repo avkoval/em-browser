@@ -49,6 +49,7 @@ from em_browser_ui import (
     render_popup,
     render_card_form,
     render_card_notes,
+    render_chapter_graph,
     render_detail,
     render_meeting_body,
     render_model_fragments,
@@ -235,6 +236,11 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
         html = render_detail(data, review, target, lang=lang, editable=True) if chapter in ids and target else ""
         # morphed, so a note field someone is typing in (data-ignore-morph) survives a refresh
         return DatastarResponse(SSE.patch_elements(f'<div id="detail-body">{html}</div>'))
+
+    async def chapter_graph(request: Request):
+        """The chapter graph, drawn by Graphviz when the viewer first opens it (review 2026-12-14, D5)."""
+        html = await asyncio.to_thread(render_chapter_graph, current_model(), root, lang)
+        return DatastarResponse(SSE.patch_elements(html))
 
     async def review_api(request: Request):
         if request.method == "GET":
@@ -468,6 +474,7 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
     routes = [
         Route("/", index),
         Route("/fragments/detail", detail, methods=["GET"]),
+        Route("/fragments/chapter-graph", chapter_graph, methods=["GET"]),
         Route("/api/review", review_api, methods=["GET", "POST"]),
         Route("/api/review/export.xlsx", export_review, methods=["GET"]),
         Route("/api/review/stream", review_stream, methods=["GET"]),

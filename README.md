@@ -11,9 +11,11 @@ Instructions for AI agents writing models and review files: [AGENTS.md](AGENTS.m
 
 ## What the page shows
 
-- **Index:** a chapter map (an arc from a chapter to every chapter that reads its events, with the number of events;
-  above to a later chapter, below to an earlier one; arcs under `chapter_map_min_events` show on hover), chapters with counts of slices by type and scenarios; the
-  model's glossary.
+- **Index:** a chapter map (how chapters read each other's events, with the number of events; links under
+  `chapter_map_min_events` show on hover) in three layouts: a Graphviz graph (the default in the live reviewer when
+  `dot` is installed, drawn only when shown), arcs beside the chapters table (the default elsewhere) and a row of boxes;
+  a layout picked with the buttons is remembered in the browser. Then the chapters with counts of slices by type and
+  scenarios, and the model's glossary.
 - **One timeline per chapter**, in the usual Event Modeling lanes: screens, commands / automations / translations, read
   models, events. Slices are columns.
 - **Click a card:** the slice — type, screen and channels, command, read model, events, requirements with their text, a

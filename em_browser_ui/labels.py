@@ -104,6 +104,9 @@ LABELS = {
         "way_review-missing": "Check the path, or give --review.",
         "final_rejection": "rejected as final", "final_reject": "Final — nothing replaces it",
         "final_reason": "why nothing replaces it",
+        "map_side": "Beside the table", "map_row": "Row of boxes", "map_graph": "Graph",
+        "graph_rendering": "Drawing the graph with Graphviz…",
+        "graph_offline": "The graph is drawn by Graphviz in the live reviewer (em-browser review); this offline page shows its source.",
     },
     "uk": {
         "prev": "попередній розділ", "next": "наступний розділ", "search": "Пошук: слайс, подія, команда, вимога … ( / )",
@@ -207,6 +210,9 @@ LABELS = {
         "way_review-missing": "Перевірте шлях або вкажіть --review.",
         "final_rejection": "відхилено остаточно", "final_reject": "Остаточно — без заміни",
         "final_reason": "чому без заміни",
+        "map_side": "Біля таблиці", "map_row": "Рядок блоків", "map_graph": "Граф",
+        "graph_rendering": "Graphviz малює граф…",
+        "graph_offline": "Граф малює Graphviz у живому рецензенті (em-browser review); ця офлайн-сторінка показує його джерело.",
     },
 }
 

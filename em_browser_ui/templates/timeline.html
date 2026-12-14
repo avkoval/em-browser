@@ -72,8 +72,15 @@
   <h2>{{ v.L.index }}</h2>
   {% set m = v.chapter_map() %}
   {% if m %}
+  {#- Review 2026-12-14 (chapter map beside the table) D4: two layouts, the viewer's choice is remembered. -#}
+  <div class="map-layout button-group" role="group" aria-label="{{ v.L.chapter_map }}">
+    {% for key, label in [('side', v.L.map_side), ('row', v.L.map_row), ('graph', v.L.map_graph)] %}
+    <button type="button" class="btn" data-size="xs" data-variant="outline" data-on:click="$_maplayout = '{{ key }}'; localStorage.setItem('em-chapter-layout', '{{ key }}')"
+      data-attr:aria-pressed="$_maplayout == '{{ key }}' ? 'true' : 'false'">{{ label }}</button>
+    {% endfor %}
+  </div>
   {#- Review 2026-12-08 (large chapters) D3: arcs above go to a later chapter, below to an earlier one. -#}
-  <div class="chapter-map" data-signals:_maphover="''"><svg viewBox="0 0 {{ m.w }} {{ m.h }}" width="{{ m.w }}" height="{{ m.h }}" role="img"
+  <div class="chapter-map" data-show="$_maplayout == 'row'"><svg viewBox="0 0 {{ m.w }} {{ m.h }}" width="{{ m.w }}" height="{{ m.h }}" role="img"
        aria-label="{{ v.L.chapter_map }}">
     {% for a in m.arcs %}
     <g class="arc{{ ' below' if not a.above }}{{ ' thin' if a.thin }}" data-from="{{ a.from }}" data-to="{{ a.to }}"
@@ -93,14 +100,40 @@
     </a>
     {% endfor %}
   </svg></div>
-  {% if m.thin %}<p class="meta">{{ v.L.thin_arcs.format(n=m.thin, m=m.min_events) }}</p>{% endif %}
+  {#- Review 2026-12-14 D5: the Graphviz graph, rendered by the live reviewer on the first click only. -#}
+  <div id="chapter-graph" class="chapter-graph" data-show="$_maplayout == 'graph'">
+    {% if v.editable %}<div id="chapter-graph-body"
+      data-effect="$_maplayout == 'graph' && !el.dataset.asked && (el.dataset.asked = '1', @get('/fragments/chapter-graph'))">
+      <span class="meta">{{ v.L.graph_rendering }}</span></div>
+    {% else %}<p class="meta">{{ v.L.graph_offline }}</p>
+    <details><summary class="meta">{{ v.L.diagram_source }}</summary><pre>{{ v.chapter_graph_source() }}</pre></details>
+    {% endif %}
+  </div>
+  {% if m.thin %}<p class="meta" data-show="$_maplayout != 'graph'">{{ v.L.thin_arcs.format(n=m.thin, m=m.min_events) }}</p>{% endif %}
   {% endif %}
-  <table>
-    <tr><th>{{ v.L.chapter }}</th><th>{{ v.L.slices }}</th><th>{{ v.L['state-change'] }}</th>
+  <table class="chapters">
+    <tr>{% if m %}<th class="map-gutter" data-show="$_maplayout == 'side'"></th>{% endif %}<th>{{ v.L.chapter }}</th><th>{{ v.L.slices }}</th><th>{{ v.L['state-change'] }}</th>
       <th>{{ v.L['state-view'] }}</th><th>{{ v.L.automation }}</th><th>{{ v.L.translation }}</th>
       <th>{{ v.L.scenarios }}</th></tr>
-    {% for r in v.index_rows() %}
-    <tr><td><a href="#{{ r.id }}">{{ r.title }}</a></td><td class="n">{{ r.slices }}{% if r.later %} <span class="meta">({{ v.L.n_later.format(n=r.later) }})</span>{% endif %}</td>
+    {% set rows = v.index_rows() %}
+    {% for r in rows %}
+    <tr class="chapter-row"{% if m %} data-on:mouseenter='$_maphover = {{ r.id|js }}' data-on:mouseleave="$_maphover = ''"{% endif %}>
+      {%- if m and loop.first %}{% set sm = m.side %}
+      {#- Review 2026-12-14 D1-D3: the arcs beside the table; each row is one chapter, an arc points at the reader. -#}
+      <td class="map-gutter" rowspan="{{ rows|length }}" data-show="$_maplayout == 'side'">
+        <svg class="side-map" viewBox="0 0 {{ sm.w }} {{ sm.h }}" width="{{ sm.w }}" height="{{ sm.h }}" role="img" aria-label="{{ v.L.chapter_map }}">
+          <defs><marker id="map-arrow" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L6,3 L0,6z"/></marker></defs>
+          {% for a in sm.arcs %}
+          <g class="arc{{ ' earlier' if not a.later }}{{ ' thin' if a.thin }}" data-from="{{ a.from }}" data-to="{{ a.to }}"
+             {% if a.thin %}data-show='[{{ a.from|js }}, {{ a.to|js }}].includes($_maphover)'{% endif %}>
+            <path class="vis" d="{{ a.d }}" stroke-width="{{ a.width }}" marker-end="url(#map-arrow)"/><path class="hit" d="{{ a.d }}"/>
+            <text x="{{ a.lx }}" y="{{ a.ly }}">{{ a.events }}</text>
+            <title>{{ v.data.titles[a.from] }} → {{ v.data.titles[a.to] }}: {{ v.L.n_events.format(n=a.events) }}&#10;{{ a.lines|join('&#10;'|safe) }}</title>
+          </g>
+          {% endfor %}
+        </svg></td>
+      {%- endif %}
+      <td><a href="#{{ r.id }}">{{ r.title }}</a></td><td class="n">{{ r.slices }}{% if r.later %} <span class="meta">({{ v.L.n_later.format(n=r.later) }})</span>{% endif %}</td>
       {% for c in r.counts %}<td class="n">{{ c }}</td>{% endfor %}<td class="n">{{ r.scenarios }}</td></tr>
     {% endfor %}
   </table>

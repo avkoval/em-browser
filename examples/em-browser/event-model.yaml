@@ -317,6 +317,81 @@ slices:
         given: [{type: model/viewer-generated, output: viewer.html}]
         params: {chapters: [model]}
         then: {chapter_map: none, chapters_table: shown}
+      # Review 2026-12-14 (chapter map beside the table) D1-D3: chapters top to bottom, the arcs in a strip to the left
+      # of the chapters table, one row per chapter; the row of boxes above stays as the other layout.
+      - name: without Graphviz or in the offline page the arcs are drawn beside the chapters table by default
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {chapters: [presale, documents, plan],
+                 reads: {plan: {presale: [presale/opened, presale/renamed], documents: [document/uploaded]}}}
+        then: {layout: beside-table, rows: [presale, documents, plan], chapter_boxes: none,
+               arcs: [{from: presale, to: plan, events: 2, direction: later}, {from: documents, to: plan, events: 1,
+                       direction: later}],
+               arc_ends: at the left edge of each chapter's row}
+      - name: beside the table an arc to an earlier chapter is dashed and every arc points at the reading chapter
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {chapters: [presale, plan], reads: {presale: {plan: [plan/approved]}}}
+        then: {arcs: [{from: plan, to: presale, events: 1, direction: earlier, dashed: true, arrow_at: presale}]}
+      - name: beside the table the bow of an arc grows slowly with distance and stops at a limit
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {chapters: 18, arcs: [{from: 1, to: 2}, {from: 1, to: 9}, {from: 1, to: 18}]}
+        then: {bow_px: {'1 → 2': 60, '1 → 9': 147, '1 → 18': 180}, strip_width_px: 200,
+               page_width: does not grow with the number of chapters}
+      - name: beside the table hovering a chapter row shows its thin arcs and clicking its name opens its timeline
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {chapter_map_min_events: 3, arcs: [{from: users, to: plan, events: 1}], hovered_row: users,
+                 clicked: {chapter_name: plan}}
+        then: {shown: [users → plan], route: '#plan', screen: chapter-timeline}
+      - name: beside the table hovering an arc lists its events with producer and reader slices
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {layout: beside-table, hovered_arc: {from: presale, to: plan}}
+        then: {hover: ['presale/opened: open-presale → show-plan', 'presale/renamed: rename-presale → show-plan']}
+
+  # Review 2026-12-14 (chapter map beside the table) D4: the viewer switches between the two layouts.
+  - id: switch-chapter-map-layout
+    chapter: model-browsing
+    type: state-view
+    screen: model-index
+    read_model: chapter-connections
+    events: [model/viewer-generated]
+    gt:
+      - name: the viewer switches the chapter map between beside the table and a row of boxes
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {layout: beside-table, clicked: Row of boxes}
+        then: {layout: row, chapter_boxes: shown, arcs: above and below the boxes, chapters_table: shown}
+      - name: a layout the viewer picked is remembered in this browser and wins over the default
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {default: graph, clicked: Row of boxes, reopened: true}
+        then: {layout: row, stored: {em-chapter-layout: row}}
+      - name: a layout only shown by default is not remembered, so a new default reaches the viewer
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {opened: true, clicked: nothing}
+        then: {stored: {}}
+      - name: the switch works in the offline page as in the live reviewer
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {page: offline, clicked: Row of boxes}
+        then: {layout: row, server_requests: 0}
+      # Review 2026-12-14 D5: a third layout, the chapters as a Graphviz graph, drawn only when asked for.
+      - name: with Graphviz installed the live reviewer opens on the graph
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {page: live reviewer, dot_installed: true, stored: {}}
+        then: {layout: graph}
+      - name: the graph layout is drawn by Graphviz in the live reviewer only when the viewer opens it
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {page: live reviewer, layout: beside-table, clicked: Graph}
+        then: {before_click: {server_requests_for_graph: 0}, after_click: {graph: svg, drawn_by: dot, cached: true}}
+      - name: in the graph producers rank above their readers and a read from an earlier chapter is dashed
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {chapters: [presale, plan], reads: {plan: {presale: [presale/opened]}, presale: {plan: [plan/approved]}}}
+        then: {edges: [{from: presale, to: plan, ranks: true}, {from: plan, to: presale, dashed: true, ranks: false}],
+               nodes_link_to: ['#presale', '#plan']}
+      - name: the offline page shows the graph source and says the live reviewer draws it
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {page: offline, clicked: Graph}
+        then: {graph: none, source: shown, note: 'The graph is drawn by Graphviz in the live reviewer (em-browser review); this offline page shows its source.'}
+      - name: without Graphviz the graph layout says what is missing and shows the source
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {page: live reviewer, dot_installed: false, clicked: Graph}
+        then: {error: 'Graphviz needs dot, not found here', source: shown}
 
   # Review 2026-12-08 (grouped event cards) D1: one dashed card per other chapter under a read model.
   - id: group-cards-by-chapter

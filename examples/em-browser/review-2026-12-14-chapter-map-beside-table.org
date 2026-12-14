@@ -1,0 +1,80 @@
+#+title: em-browser — the chapter map beside the chapters table
+#+date: 2026-12-14
+#+language: en
+#+TODO: TODO COMMENTED | ACCEPTED REJECTED
+#+TODO: OPEN | DECIDED
+
+Model: [[file:event-model.yaml][event-model.yaml]], chapter =model-browsing=, slices =show-chapter-map=,
+=switch-chapter-map-layout=.
+
+Why: the chapter map is one row of 160 px boxes, 190 px per chapter, and its arcs grow taller with distance. A model
+with 18 chapters is about 3,400 px wide and needs horizontal scrolling, and every new chapter makes it wider. The index
+table below already lists the chapters, one row each, so the map can use those rows instead of its own boxes.
+
+A working proof of concept was built before this review, at the user's request, to judge it on a real model of 18
+chapters. The decisions below describe what it does.
+
+Approved 2026-12-14
+
+* Decisions
+
+** ACCEPTED D1 The arcs beside the chapters table, one row per chapter; the default where Graphviz cannot draw
+The chapter boxes above the table are dropped in this layout. A strip 200 px wide to the left of the table holds the
+arcs; each arc runs from the row of the chapter that produces the events to the row of the chapter that reads them, and
+bows to the left. Rows have a fixed height of 32 px so the arcs meet their rows exactly. The map grows downwards with
+the number of chapters, never sideways.
+
+Hovering a chapter row shows its thin arcs (fewer than =chapter_map_min_events= events), as hovering a box did; the
+chapter name opens its timeline; hovering an arc lists its events with producer and reader slices, as before.
+
+** ACCEPTED D2 Direction: an arrow at the reading chapter; an arc to an earlier chapter is dashed
+The row layout separated directions by side (above: to a later chapter, below: to an earlier one). With one strip,
+every arc ends in an arrow at the reading chapter, and an arc to an earlier chapter is dashed, so the rarer backward
+reads stand out.
+
+Alternative: a second strip to the right of the table for backward arcs. It costs another 200 px of width and
+separates the two arcs of a pair of chapters that read each other.
+
+** ACCEPTED D3 The bow grows slowly with distance and stops at a limit
+An arc bows 20 + 40 × log2(1 + distance) px, at most 180 px: 60 px to the next chapter, 147 px eight chapters away,
+180 px from 17 chapters away on. So the strip has a fixed width of 200 px, whatever the size of the model. Ends are
+spread over the row's height (nearest arcs innermost), so nested arcs do not cross.
+
+** ACCEPTED D4 The viewer switches between the layouts
+Buttons above the map, "Beside the table", "Row of boxes" and "Graph" (D5), switch the layout without reloading. The
+row layout is the current one, unchanged. The choice is remembered in this browser (=localStorage=, key
+=em-chapter-layout=), like the theme, zoom and "All arrows"; it works the same in the offline page and the live reviewer.
+The cost is small: the arc layouts are drawn from the same computed arcs, and the switch only shows one of them.
+
+** ACCEPTED D5 A third layout: the chapters as a Graphviz graph, drawn only when asked for
+A third button, "Graph", shows the chapters as a graph drawn by Graphviz (=dot=): a node per chapter, linking to its
+timeline; an edge per chapter that reads another's events, thicker for more events, thin ones light. Edges to later
+chapters rank the graph, so chapters that only produce sit at the top and chapters that only read at the bottom; an
+edge to an earlier chapter is dashed and does not move the chapters. It shows what the arcs do not: which chapters
+are foundations and which are leaves. Positions are chosen by Graphviz, so the chapter order is not kept.
+
+It is the default layout wherever it can be drawn, because it reads best: in the live reviewer with Graphviz
+installed. Elsewhere (the offline page, no Graphviz) the default is beside the table (D1). A layout the viewer picks
+with the buttons is remembered and wins; a layout only shown by default is not stored, so a changed default reaches
+everyone who never picked one.
+
+It is drawn only when it is shown: the live reviewer runs =dot= on the first click and caches the SVG by its
+source. The offline page has no server, so it shows the graph's source and says the live reviewer draws it. Without
+Graphviz installed, the reviewer says what is missing and shows the source, as the Diagrams view does.
+
+* Slices to review [2/2]
+
+- [X] =show-chapter-map= — the beside-the-table layout: rows, arcs, arrows, dashed backward arcs, the bow limit, hover
+  and click (D1-D3); the row-of-boxes scenarios stay.
+- [X] =switch-chapter-map-layout= — the three buttons, remembered per browser, offline too (D4); the graph drawn on
+  request, its offline and no-Graphviz cases (D5).
+
+* Open questions
+
+** DECIDED Q1 A default per project?
+Should =em-browser.yaml= be able to set the default layout for a project (for example =chapter_map: row= for a model
+with three chapters, where one row fits), or is the per-browser choice enough? Agent recommendation: the per-browser
+choice is enough for now; a config key is easy to add later.
+*** Answer
+Not now: the per-browser choice is enough (the agent recommendation; the review was approved in chat with
+"commit and push", without an answer to Q1).
