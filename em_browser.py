@@ -30,7 +30,7 @@ try:
 except ImportError:
     sys.exit("em-browser needs PyYAML (Arch: pacman -S python-yaml; elsewhere: pip install pyyaml)")
 
-__version__ = "0.16.1"
+__version__ = "0.16.2"
 COMMANDS_HELP = """commands (each has its own --help, e.g. `em-browser review --help`):
   em-browser [MODEL]                write the offline HTML browser (this command; options above)
   em-browser review [MODEL] [--review R]   live reviewer: decide, comment, approve; --verbose, --background,
@@ -729,19 +729,22 @@ def serve_review(argv):
     return 0
 
 
-REVIEW_DATE = re.compile(r"^#\+date:\s*(\d{4}-\d{2}-\d{2})", re.MULTILINE)
+REVIEW_DATE = re.compile(r"^#\+date:\s*(\d{4}-\d{2}-\d{2})", re.IGNORECASE | re.MULTILINE)
+# a review file: a top-level ``* Decisions…`` heading, or decision headings at any level (as the review editor reads them)
+REVIEW_MARK = re.compile(r"^(?:\*\s+Decisions\b|\*+\s+(?:TODO|COMMENTED|ACCEPTED|REJECTED)\s+\S)", re.MULTILINE)
 
 
 def review_files(folder) -> list[dict]:
-    """The review files in a folder: Org files with a ``* Decisions`` heading, newest first (their ``#+date:``, then
-    the file time), each with whether it carries an ``Approved`` line. Review 2026-12-02 (decision pop-up), round 2."""
+    """The review files in a folder: Org files with a top-level ``* Decisions…`` heading (any trailing words) or at least
+    one decision heading (``** TODO D1 …`` under any heading), newest first (their ``#+date:``, then the file time),
+    each with whether it carries an ``Approved`` line. Review 2026-12-02 (decision pop-up), round 2."""
     found = []
     for path in sorted(pathlib.Path(folder).glob("*.org")):
         try:
             text = path.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
-        if not re.search(r"^\* Decisions\s*$", text, re.MULTILINE):
+        if not REVIEW_MARK.search(text):
             continue
         date = REVIEW_DATE.search(text)
         found.append({"path": path.resolve(), "file": path.name, "date": date.group(1) if date else "",

@@ -226,6 +226,20 @@ class ReviewFiles(unittest.TestCase):
         self.assertIn('value="review-2026-11-30-older.org"><button type="submit" class="link">', page)
         self.assertNotIn("notes.org", page)
 
+    def test_a_decisions_heading_with_more_words_or_decisions_under_other_headings_make_a_review_file(self):
+        folder = self.root / "model"
+        (folder / "review-2026-12-03-words.org").write_text(
+            "#+DATE: 2026-12-03\n* Decisions built into the model — approve or change\n** TODO D1 One\n",
+            encoding="utf-8")
+        (folder / "review-2026-12-04-parts.org").write_text(
+            "#+DATE: 2026-12-04\n* Part A — cost\n** TODO D1 One\n* Part B — robustness\n** ACCEPTED D2 Two\n",
+            encoding="utf-8")
+        (folder / "todo.org").write_text("* Notes\n- TODO is not a heading\n", encoding="utf-8")
+        names = [f["file"] for f in em_browser.review_files(folder)]
+        self.assertEqual(names[:2], ["review-2026-12-04-parts.org", "review-2026-12-03-words.org"])  # #+DATE: counts
+        self.assertNotIn("todo.org", names)
+        self.assertNotIn("notes.org", names)
+
     def test_a_review_file_that_appears_while_the_reviewer_runs_is_offered_on_every_open_page(self):
         names = {"review-2026-12-02-popup.org"}
         html, _, _, known = patches(REVIEW, REVIEW, known=names, names=names | {"review-2026-12-03-search.org"})
