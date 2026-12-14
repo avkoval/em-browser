@@ -512,7 +512,7 @@ async def _request_payload(request: Request) -> dict:
     if request.headers.get("content-type", "").startswith("application/json"):
         return await request.json()
     form = await request.form()
-    states, comments, previous, slices, questions = {}, {}, {}, {}, {}
+    states, comments, previous, slices, questions, finals = {}, {}, {}, {}, {}, {}
     for key, value in form.multi_items():
         kind, _, item = key.partition(":")
         value = str(value)
@@ -526,11 +526,15 @@ async def _request_payload(request: Request) -> dict:
             slices[item] = value.lower() in {"true", "on", "1"}  # a hidden "false" precedes the checkbox
         elif kind == "question":
             questions[item] = value
+        elif kind == "final":
+            finals[item] = value
     decisions = []
-    for item in dict.fromkeys([*states, *comments]):
+    for item in dict.fromkeys([*states, *comments, *finals]):
         update = {"id": item, "comment": comments.get(item, ""), "previous_comment": previous.get(item, "")}
         if item in states:
             update["state"] = states[item]
+        if item in finals:
+            update["final"] = finals[item]
         decisions.append(update)
     return {
         "approve": form.get("approve") == "1",

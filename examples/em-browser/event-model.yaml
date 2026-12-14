@@ -483,15 +483,48 @@ slices:
           - {type: review/snapshot-read, rejected: 1, rejected_superseded: {D13: D14}, pending_decisions: 0,
              unchecked_slices: 0, open_questions: 0, unknown_slices: 0}
         then: {status: READY, superseded: [D13 → D14]}
-      - name: a plain rejection still blocks the gate
-        given: [{type: review/snapshot-read, rejected: 1, rejected_superseded: {}}]
-        then: {status: BLOCKED, warning: 1 decision(s) are rejected.}
-      - name: a replacement that is not a decision of the review blocks the gate
+      # Review 2026-12-14 (blocked gate explained) D1/D2: each cause is a blocker with the way out and a link.
+      - name: a plain rejection blocks the gate and says how to settle it
+        given: [{type: review/snapshot-read, rejected: 1, rejected_ids: [D25], rejected_superseded: {}}]
+        then:
+          status: BLOCKED
+          blockers:
+            - {cause: rejected-not-replaced, item: D25, link: '#!review/D25',
+               text: D25 is rejected and no decision replaces it.,
+               way_out: 'Ask the agent for a decision that replaces it (it writes #+superseded-by: Dn under D25), or reject it as final with a reason (#+final: …), or set it back to TODO.'}
+      - name: a replacement that is not a decision of the review blocks the gate and says how to fix it
         given: [{type: review/snapshot-read, rejected: 1, rejected_superseded: {D13: D99}}]
-        then: {status: BLOCKED, warning: 'D13 is superseded by D99, which is not a decision in this review'}
-      - name: a checklist item missing from the model blocks the gate
-        given: [{type: review/snapshot-read, unknown_slices: 1, rejected: 0}]
-        then: {status: BLOCKED, warning: checklist slice is missing from the model}
+        then:
+          status: BLOCKED
+          blockers:
+            - {cause: replacement-missing, item: D13, link: '#!review/D13',
+               text: 'D13 names D99 as its replacement, but D99 is not a decision in this review.',
+               way_out: 'Correct the #+superseded-by line under D13, or add D99 to the review.'}
+      - name: a checklist item missing from the model blocks the gate and says how to fix it
+        given: [{type: review/snapshot-read, unknown_slices: 1, unknown_slice_ids: [renew-agent-session], rejected: 0}]
+        then:
+          status: BLOCKED
+          blockers:
+            - {cause: checklist-slice-unknown, item: renew-agent-session, link: '#!review/check-renew-agent-session',
+               text: renew-agent-session is in the checklist but is not a slice in the model.,
+               way_out: Remove it from the checklist, or add the slice to the model (or correct a misspelt id).}
+      - name: a reference to a slice missing from the model blocks the gate and says how to fix it
+        given: [{type: review/snapshot-read, unknown_references: [renew-session], rejected: 0}]
+        then:
+          status: BLOCKED
+          blockers:
+            - {cause: reference-unknown, item: renew-session,
+               text: 'The review references renew-session (::id:), but it is not a slice in the model.',
+               way_out: Correct the reference, or add the slice to the model.}
+      - name: several causes are listed one by one, the generic count warning is gone
+        given: [{type: review/snapshot-read, rejected_ids: [D17, D25], rejected_superseded: {D17: D28},
+                 unknown_slice_ids: [renew-agent-session]}]
+        then: {status: BLOCKED, blockers: [D25, renew-agent-session], superseded: [D17 → D28],
+               warnings_without: [1 decision(s) are rejected.]}
+      # Review 2026-12-14 D3: a rejection the reviewer marks final settles the decision without a replacement.
+      - name: a rejection marked final does not block the gate
+        given: [{type: review/snapshot-read, rejected_ids: [D25], rejected_final: {D25: we keep one agent session}}]
+        then: {status: READY, final_rejections: ['D25 (we keep one agent session)']}
       # 2026-11-29: Org markup in review texts.
       - name: org markup in review texts is shown formatted
         given:
@@ -531,6 +564,25 @@ slices:
         when: {type: review/check-gate, model: event-model.yaml, review: review.org}
         then: [{type: review/gate-checked, status: BLOCKED, warning: checklist slice is missing from the model,
                 exit_code: 2}]
+      # Review 2026-12-14 (blocked gate explained) D4: the CLI prints the same blockers as the reviewer.
+      - name: a blocked review prints each blocker with its way out, as the reviewer shows it
+        given: []
+        when: {type: review/check-gate, model: event-model.yaml, review: review.org}
+        then:
+          - type: review/gate-checked
+            status: BLOCKED
+            exit_code: 2
+            lines:
+              - '  blocked: D25 is rejected and no decision replaces it.'
+              - '    way out: Ask the agent for a decision that replaces it (it writes #+superseded-by: Dn under D25), or reject it as final with a reason (#+final: …), or set it back to TODO.'
+            json_blockers: [{cause: rejected-not-replaced, item: D25}]
+      - name: a final rejection is listed so the agent keeps it out of the model
+        given: []
+        when: {type: review/check-gate, model: event-model.yaml, review: review.org}
+        then:
+          - {type: review/gate-checked, status: READY, approved: true, exit_code: 0,
+             final_rejections: ['D25 (we keep one agent session)'],
+             line: '  rejected as final: D25 (we keep one agent session); the model must not contain it'}
       - name: a model that cannot be loaded is an error
         given: []
         when: {type: review/check-gate, model: broken.yaml}
@@ -646,6 +698,17 @@ slices:
         given: [{type: review/snapshot-read, revision: hash-b}]
         when: {type: review/change-decision, decision: D1, state: ACCEPTED, expected_revision: hash-a}
         then_error: review file changed
+      # Review 2026-12-14 (blocked gate explained) D3.
+      - name: a rejected decision can be marked final with a reason
+        given: [{type: review/decision-changed, decision: D25, state: REJECTED, revision: hash-b}]
+        when: {type: review/change-decision, decision: D25, state: REJECTED, final: we keep one agent session,
+               expected_revision: hash-b}
+        then: [{type: review/decision-changed, decision: D25, state: REJECTED, final: we keep one agent session,
+                org_line: '#+final: we keep one agent session', revision: hash-c, backup_created: true}]
+      - name: a final rejection needs a reason
+        given: [{type: review/decision-changed, decision: D25, state: REJECTED, revision: hash-b}]
+        when: {type: review/change-decision, decision: D25, state: REJECTED, final: '', expected_revision: hash-b}
+        then_error: invalid
       # Review 2026-12-02 (decision pop-up) Q1 / D5.
       - name: a proposal accepted from its pop-up is saved and applied like a click on the review screen
         given:

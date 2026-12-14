@@ -87,6 +87,23 @@ LABELS = {
         "discuss_needs_consent": "Record that the participants were told (Meeting panel) to add notes.", "waiting_notes": "notes waiting for the agent",
         "proposal_kind_new": "proposed", "proposal_kind_change": "change proposed",
         "proposal_kind_removal": "removal proposed", "proposal_kind_mockup": "mockup proposed",
+        # review 2026-12-14 (blocked gate explained): each cause of BLOCKED with its way out
+        "blocked_by": "Blocked by", "way_out": "way out",
+        "blocker_rejected-not-replaced": "{item} is rejected and no decision replaces it.",
+        "way_rejected-not-replaced": "Ask the agent for a decision that replaces it (it writes #+superseded-by: Dn under "
+                                     "{item}), or reject it as final with a reason (#+final: …), or set it back to TODO.",
+        "blocker_replacement-missing": "{item} names {replacement} as its replacement, but {replacement} is not a "
+                                       "decision in this review.",
+        "way_replacement-missing": "Correct the #+superseded-by line under {item}, or add {replacement} to the review.",
+        "blocker_checklist-slice-unknown": "{item} is in the checklist but is not a slice in the model.",
+        "way_checklist-slice-unknown": "Remove it from the checklist, or add the slice to the model (or correct a "
+                                       "misspelt id).",
+        "blocker_reference-unknown": "The review references {item} (::id:), but it is not a slice in the model.",
+        "way_reference-unknown": "Correct the reference, or add the slice to the model.",
+        "blocker_review-missing": "The review file {item} is not found.",
+        "way_review-missing": "Check the path, or give --review.",
+        "final_rejection": "rejected as final", "final_reject": "Final — nothing replaces it",
+        "final_reason": "why nothing replaces it",
     },
     "uk": {
         "prev": "попередній розділ", "next": "наступний розділ", "search": "Пошук: слайс, подія, команда, вимога … ( / )",
@@ -174,5 +191,29 @@ LABELS = {
         "discuss_needs_consent": "Щоб додавати нотатки, підтвердьте, що учасників повідомлено (панель «Зустріч»).", "waiting_notes": "нотатки чекають на агента",
         "proposal_kind_new": "пропозиція", "proposal_kind_change": "пропонується зміна",
         "proposal_kind_removal": "пропонується вилучення", "proposal_kind_mockup": "пропонується макет",
+        "blocked_by": "Що блокує", "way_out": "як розблокувати",
+        "blocker_rejected-not-replaced": "{item} відхилено, і жодне рішення його не замінює.",
+        "way_rejected-not-replaced": "Попросіть агента запропонувати рішення на заміну (він допише #+superseded-by: Dn "
+                                     "під {item}), або відхиліть остаточно з причиною (#+final: …), або поверніть у TODO.",
+        "blocker_replacement-missing": "{item} називає заміною {replacement}, але {replacement} немає серед рішень "
+                                       "цього рев'ю.",
+        "way_replacement-missing": "Виправте рядок #+superseded-by під {item} або додайте {replacement} до рев'ю.",
+        "blocker_checklist-slice-unknown": "{item} є в чек-листі, але такого слайсу немає в моделі.",
+        "way_checklist-slice-unknown": "Приберіть його з чек-листа або додайте слайс до моделі (чи виправте id з "
+                                       "помилкою).",
+        "blocker_reference-unknown": "Рев'ю посилається на {item} (::id:), але такого слайсу немає в моделі.",
+        "way_reference-unknown": "Виправте посилання або додайте слайс до моделі.",
+        "blocker_review-missing": "Файл рев'ю {item} не знайдено.",
+        "way_review-missing": "Перевірте шлях або вкажіть --review.",
+        "final_rejection": "відхилено остаточно", "final_reject": "Остаточно — без заміни",
+        "final_reason": "чому без заміни",
     },
 }
+
+
+def blocker_text(blocker: dict, lang: str = "en") -> dict:
+    """What is wrong and the way out for one cause of a BLOCKED review (review 2026-12-14, D1), in ``lang``."""
+    labels = LABELS.get(lang, LABELS["en"])
+    values = {"item": blocker.get("item", ""), "replacement": blocker.get("replacement", "")}
+    return {"text": labels[f"blocker_{blocker['cause']}"].format(**values),
+            "way_out": labels[f"way_{blocker['cause']}"].format(**values)}

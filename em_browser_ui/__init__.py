@@ -14,7 +14,7 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader
 from markupsafe import Markup, escape
 
-from .labels import LABELS
+from .labels import LABELS, blocker_text
 
 HERE = Path(__file__).resolve().parent
 WEB_COMMENT = "Web review comment:"
@@ -419,7 +419,17 @@ class View:
             decisions.append({**d, "comment": comment, "text": text, "change": change})
         checks = [{**item, "href": self.slice_href(item["id"]) if item.get("known") and item["id"] in self.slices else ""}
                   for item in self.review.get("slice_checks") or []]
-        return {**self.review, "decisions": decisions, "slice_checks": checks}
+        return {**self.review, "decisions": decisions, "slice_checks": checks,
+                "blockers": [self.blocker_view(b) for b in self.review.get("blockers") or []]}
+
+    def blocker_view(self, b: dict) -> dict:
+        """A blocker in the page language; its item links to the decision or checklist line (review 2026-12-14, D2)."""
+        texts = blocker_text(b, self.lang)
+        html = escape(texts["text"])
+        if b.get("link"):
+            item = str(escape(b["item"]))
+            html = Markup(str(html).replace(item, f'<a href="{escape(b["link"])}">{item}</a>', 1))
+        return {**b, **texts, "html": html}
 
     def text_flags(self) -> dict:
         """One false flag per review text field, so dirty/saved states are signals that exist from the start."""

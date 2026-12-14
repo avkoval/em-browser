@@ -1,6 +1,7 @@
 """The rendering contract: Python renders every view; the page carries no hand-written JavaScript (review D1, D2, D8)."""
 
 import hashlib
+import json
 import re
 import shutil
 import tempfile
@@ -216,14 +217,14 @@ class TopLevelHelp(unittest.TestCase):
 class CheckCommand(unittest.TestCase):
     """`em-browser check`: exit 0 approved and READY, 1 needs work or approval, 2 BLOCKED or unloadable."""
 
-    def run_check(self, review_text=None, model=EXAMPLES[0][0]):
+    def run_check(self, review_text=None, model=EXAMPLES[0][0], as_json=True):
         import contextlib
         import io
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         # The review must be inside the model's project (review 2026-11-29 D11), so both go into one folder.
         model = Path(shutil.copy(model, directory.name))
-        args = [str(model), "--json"]
+        args = [str(model)] + (["--json"] if as_json else [])
         if review_text is not None:
             review = Path(directory.name) / "review.org"
             review.write_text(review_text, encoding="utf-8")
@@ -255,19 +256,97 @@ class CheckCommand(unittest.TestCase):
     def test_a_rejected_decision_replaced_by_another_one_does_not_block_the_gate(self):
         review = em_browser.load_review(self.review_file(self.SUPERSEDED), {"borrow-copy": {}})
         self.assertEqual((review["status"], review["superseded"]), ("READY", ["D13 → D14"]))
-        self.assertNotIn("1 decision(s) are rejected.", review["warnings"])
+        self.assertEqual(review["blockers"], [])
 
-    def test_a_plain_rejection_still_blocks_the_gate(self):
-        review = em_browser.load_review(self.review_file(self.SUPERSEDED.replace("#+superseded-by: D14\n", "")),
-                                        {"borrow-copy": {}})
-        self.assertEqual(review["status"], "BLOCKED")
-        self.assertIn("1 decision(s) are rejected.", review["warnings"])
+    # Review 2026-12-14 (blocked gate explained): each cause of BLOCKED is a blocker with its way out (D1-D4).
+    def gate(self, text, slices=("borrow-copy",)):
+        return em_browser.load_review(self.review_file(text), dict.fromkeys(slices, {}))
 
-    def test_a_replacement_that_is_not_a_decision_of_the_review_blocks_the_gate(self):
-        review = em_browser.load_review(self.review_file(self.SUPERSEDED.replace("by: D14", "by: D99")),
-                                        {"borrow-copy": {}})
+    def test_a_plain_rejection_blocks_the_gate_and_says_how_to_settle_it(self):
+        review = self.gate(self.SUPERSEDED.replace("#+superseded-by: D14\n", "").replace("D13", "D25"))
         self.assertEqual(review["status"], "BLOCKED")
-        self.assertIn("D13 is superseded by D99, which is not a decision in this review", review["warnings"])
+        [b] = review["blockers"]
+        self.assertEqual((b["cause"], b["item"], b["link"]), ("rejected-not-replaced", "D25", "#!review/D25"))
+        self.assertEqual(b["text"], "D25 is rejected and no decision replaces it.")
+        self.assertEqual(b["way_out"], "Ask the agent for a decision that replaces it (it writes #+superseded-by: Dn "
+                                       "under D25), or reject it as final with a reason (#+final: …), or set it back "
+                                       "to TODO.")
+
+    def test_a_replacement_that_is_not_a_decision_of_the_review_blocks_the_gate_and_says_how_to_fix_it(self):
+        review = self.gate(self.SUPERSEDED.replace("by: D14", "by: D99"))
+        self.assertEqual(review["status"], "BLOCKED")
+        [b] = review["blockers"]
+        self.assertEqual((b["cause"], b["item"], b["link"]), ("replacement-missing", "D13", "#!review/D13"))
+        self.assertEqual(b["text"], "D13 names D99 as its replacement, but D99 is not a decision in this review.")
+        self.assertEqual(b["way_out"], "Correct the #+superseded-by line under D13, or add D99 to the review.")
+
+    def test_a_checklist_item_missing_from_the_model_blocks_the_gate_and_says_how_to_fix_it(self):
+        review = self.gate(self.SUPERSEDED + "- [X] =renew-agent-session= — gone\n")
+        self.assertEqual(review["status"], "BLOCKED")
+        [b] = review["blockers"]
+        self.assertEqual((b["cause"], b["item"], b["link"]),
+                         ("checklist-slice-unknown", "renew-agent-session", "#!review/check-renew-agent-session"))
+        self.assertEqual(b["text"], "renew-agent-session is in the checklist but is not a slice in the model.")
+        self.assertEqual(b["way_out"], "Remove it from the checklist, or add the slice to the model (or correct a "
+                                       "misspelt id).")
+
+    def test_a_reference_to_a_slice_missing_from_the_model_blocks_the_gate_and_says_how_to_fix_it(self):
+        review = self.gate(self.SUPERSEDED.replace("** ACCEPTED D14 Keep them\n",
+                                                   "** ACCEPTED D14 Keep them\n::id: renew-session\n"))
+        self.assertEqual(review["status"], "BLOCKED")
+        [b] = review["blockers"]
+        self.assertEqual((b["cause"], b["item"]), ("reference-unknown", "renew-session"))
+        self.assertNotIn("link", b)
+        self.assertEqual(b["text"], "The review references renew-session (::id:), but it is not a slice in the model.")
+        self.assertEqual(b["way_out"], "Correct the reference, or add the slice to the model.")
+
+    def test_several_causes_are_listed_one_by_one_the_generic_count_warning_is_gone(self):
+        review = self.gate("* Decisions\n\n** REJECTED D17 Old\n#+superseded-by: D28\n\n** REJECTED D25 No\n\n"
+                           "** ACCEPTED D28 New\n\n* Slices\n\n- [X] =borrow-copy= — ok\n"
+                           "- [X] =renew-agent-session= — gone\n")
+        self.assertEqual(review["status"], "BLOCKED")
+        self.assertEqual([b["item"] for b in review["blockers"]], ["D25", "renew-agent-session"])
+        self.assertEqual(review["superseded"], ["D17 → D28"])
+        self.assertFalse([w for w in review["warnings"] if "rejected" in w or "missing from the model" in w])
+
+    FINAL = SUPERSEDED.replace("#+superseded-by: D14\n", "#+final: we keep one agent session\n")
+
+    def test_a_rejection_marked_final_does_not_block_the_gate(self):
+        review = self.gate(self.FINAL)
+        self.assertEqual((review["status"], review["blockers"]), ("READY", []))
+        self.assertEqual(review["final_rejections"], ["D13 (we keep one agent session)"])
+
+    def test_a_blocked_review_prints_each_blocker_with_its_way_out_as_the_reviewer_shows_it(self):
+        text = self.SUPERSEDED.replace("#+superseded-by: D14\n", "").replace("D13", "D25")
+        code, out = self.run_check(text)
+        self.assertEqual(code, 2)
+        self.assertEqual([(b["cause"], b["item"]) for b in json.loads(out)["blockers"]],
+                         [("rejected-not-replaced", "D25")])
+        lines = self.run_check(text, as_json=False)[1].splitlines()
+        self.assertIn("  blocked: D25 is rejected and no decision replaces it.", lines)
+        self.assertIn("    way out: Ask the agent for a decision that replaces it (it writes #+superseded-by: Dn "
+                      "under D25), or reject it as final with a reason (#+final: …), or set it back to TODO.", lines)
+
+    def test_a_final_rejection_is_listed_so_the_agent_keeps_it_out_of_the_model(self):
+        code, out = self.run_check(self.FINAL.replace("D13", "D25"))
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)["final_rejections"], ["D25 (we keep one agent session)"])
+
+    def test_the_blocked_by_list_links_its_items_in_the_page_language(self):
+        from em_browser_ui import render_review_body
+        model = EXAMPLES[0][0]
+        cfg, base = em_browser.load_config(model, None)
+        data = em_browser.build_model_data(model, cfg, base, "uk")
+        review = em_browser.load_review(self.review_file(
+            self.SUPERSEDED.replace("#+superseded-by: D14\n", "") + "- [X] =renew-agent-session= — gone\n"),
+            data["slices"])
+        html = render_review_body(em_browser.page_data(data, review, None), review, lang="uk")
+        self.assertIn("Що блокує", html)
+        self.assertIn('<a href="#!review/D13">D13</a> відхилено, і жодне рішення його не замінює.', html)
+        self.assertIn('<a href="#!review/check-renew-agent-session">renew-agent-session</a> є в чек-листі', html)
+        self.assertIn('id="check-renew-agent-session"', html)
+        self.assertIn('name="final:D13"', html)            # the rejected decision offers the final mark
+        self.assertNotIn('name="final:D14"', html)
 
     def review_file(self, text):
         directory = tempfile.TemporaryDirectory()

@@ -189,7 +189,10 @@ The question, with the options if there are any.
 - Never delete a `REJECTED` decision or a reviewer's comment to make the gate pass; they explain why the model
   changed. When you propose a decision that replaces one the reviewer comments against, add `#+superseded-by: D14`
   under the old one: once the reviewer rejects it, the gate treats it as settled. Never write that line to unblock a
-  plain rejection.
+  plain rejection. A `#+final: <reason>` line under a REJECTED decision is the reviewer's "we do not do this"; only
+  the human writes it. `em-browser check` lists it as "rejected as final": make sure the model does not contain what
+  that decision proposed. When the gate is BLOCKED, `check --json` gives `blockers` (`cause`, `item`, `text`,
+  `way_out`); act on the cause, not on the wording.
 - Review texts are rendered as Org (`=code=`, lists, tables, links), so write them as Org.
 - When you add scenarios to a slice the human already ticked, leave the tick and tell them the slice has new
   scenarios to look at.

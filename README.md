@@ -331,7 +331,10 @@ checklist entries such as `- [ ] =slice-id= — description`, `OPEN`/`DECIDED` q
 `* Open questions` (answer in an `*** Answer` sub-heading; numbered list items still work), and model
 references such as `[[file:event-model.yaml::id: slice-id][...]]`. Use the **Review** button in the generated page.
 It reports `READY`, `NEEDS REVIEW`, or `BLOCKED`; it never changes the YAML model or the Org review. A REJECTED decision
-blocks, unless a `#+superseded-by: D14` line under it names the decision of the same review that replaces it. Review
+blocks, unless a `#+superseded-by: D14` line under it names the decision of the same review that replaces it, or a
+`#+final: <reason>` line marks it as "we do not do this" (the reviewer's *Final — nothing replaces it* button writes
+it). A BLOCKED review lists each cause under the badge ("Blocked by") with what is wrong, the way out and a link to the
+decision or checklist line; `em-browser check` prints the same lines, and `--json` has them as `blockers`. Review
 texts are Org: `=code=`, `*bold*`, lists, tables and links are shown formatted.
 
 In server mode, the browser watches both the model YAML and the Org review file over a live connection. Saving the YAML

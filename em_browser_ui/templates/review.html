@@ -58,7 +58,9 @@
     </form>
     {% endif %}
   </div>
+  {% if review.blockers %}<h3>{{ L.blocked_by }}</h3>{% for b in review.blockers %}<div class="alert review-blocker" data-cause="{{ b.cause }}"><section><div>{{ b.html }}</div><div class="meta">{{ L.way_out }}: {{ b.way_out }}</div></section></div>{% endfor %}{% endif %}
   {% if review.superseded %}<div class="meta">{{ L.superseded }}: {{ review.superseded|join(', ') }}</div>{% endif %}
+  {% if review.final_rejections %}<div class="meta">{{ L.final_rejection }}: {{ review.final_rejections|join(', ') }}</div>{% endif %}
   {% if diagram %}<div class="meta">{{ L.diagram_file }}: {% if diagram.uri %}<a href="{{ diagram.uri }}" target="_blank" rel="noopener">{{ diagram.path }}</a>{% else %}{{ diagram.path }}{% endif %}{% if not diagram.exists %} — {{ L.missing }}{% endif %}</div>{% endif %}
   {% if review.warnings %}<h3>{{ L.warnings }}</h3>{% for w in review.warnings %}<div class="alert"><section>{{ w }}</section></div>{% endfor %}{% endif %}
   {% if editable %}<div class="meta" data-show="$_saving">{{ L.saving }}</div>{% endif %}
@@ -87,9 +89,17 @@
       <input type="hidden" name="previous_comment:{{ d.id }}" value="{{ d.comment or '' }}">
       {{ text_field(L, 'comment:' ~ d.id, d.comment, L.comment) }}
     </form>
+    {% if d.state == 'REJECTED' and not d.superseded_by %}
+    <form class="review-final" data-indicator:_saving>{{ sha() }}
+      <input type="text" class="input" name="final:{{ d.id }}" value="{{ d.final or '' }}" placeholder="{{ L.final_reason }}" aria-label="{{ d.id }} {{ L.final_reason }}">
+      <button type="button" class="btn" data-variant="outline" data-size="xs"
+        data-on:click="@post('/api/review', {contentType: 'form'})">{{ L.final_reject }}</button>
+    </form>
+    {% endif %}
   </div>
   {% elif d.comment %}<div class="review-answer">{{ d.comment }}</div>
   {% endif %}
+  {% if d.final %}<div class="meta review-final-reason">{{ L.final_rejection }}: {{ d.final }}</div>{% endif %}
 </div>
 {% else %}<span class="none">—</span>
 {% endfor %}
@@ -97,7 +107,8 @@
 
 <div class="review-tab-panel" data-show="$_reviewtab == 'slices'"><h3>{{ L.checklist }}</h3>
 {% for item in review.slice_checks %}
-<div class="review-slice {{ 'checked' if item.checked else 'unchecked' }}">
+<div class="review-slice {{ 'checked' if item.checked else 'unchecked' }}" id="check-{{ item.id }}"
+  data-effect='{{ ("!review/check-" ~ item.id)|js }} == $route && setTimeout(() => el.scrollIntoView({block: "center"}), 50)'>
   {% if editable and item.known %}
   <form data-indicator:_saving>{{ sha() }}
     <input type="hidden" name="slice:{{ item.id }}" value="false">

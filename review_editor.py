@@ -15,6 +15,7 @@ DECISION_HEADING = re.compile(r"^(\*+\s+)(TODO|COMMENTED|ACCEPTED|REJECTED)(\s+)
 CHECKLIST_LINE = re.compile(r"^(\s*-\s+\[)([ Xx])(\]\s+=)([^=]+)(=.*)$")
 KEPT_BACKUPS = 5  # newest Emacs numbered backups kept next to the review file
 APPROVED_LINE = re.compile(r"^\s*Approved(?:\s+\d{4}-\d{2}-\d{2})?\s*$", re.IGNORECASE)
+FINAL_LINE = re.compile(r"^#\+final:", re.IGNORECASE)
 QUESTION_LINE = re.compile(r"^(\s*)(\d+)([.)]\s+)(.*?)(\r?\n)?$")
 
 
@@ -167,6 +168,12 @@ class ReviewEditor:
                 if state not in DECISION_STATES:
                     raise ReviewEditError(f"invalid decision state: {state}")
                 lines[line_number] = f"{match.group(1)}{state}{match.group(3)}{match.group(4)}{match.group(5)}{match.group(6) or ''}"
+                if state != "REJECTED":     # a final mark belongs only to a rejection (review 2026-12-14, D3)
+                    lines = self._set_final(lines, line_number, None)
+            if "final" in update:
+                lines = self._set_final(lines, line_number, update["final"], decision_id)
+                decisions = self._decision_lines(lines)
+                checklists = self._checklist_lines(lines)
             comment = " ".join(str(update.get("comment", "")).split())
             if not comment:
                 continue
@@ -223,6 +230,29 @@ class ReviewEditor:
         if payload.get("withdraw"):
             lines = self._withdraw(lines)
         return "".join(lines)
+
+    @staticmethod
+    def _set_final(lines: list[str], heading: int, reason, decision_id: str = "") -> list[str]:
+        """Write ``#+final: reason`` at the end of a rejected decision's body, replacing an earlier one; ``None``
+        removes it. A final rejection needs a reason (review 2026-12-14, D3)."""
+        end = next((i for i in range(heading + 1, len(lines)) if lines[i].startswith("*")), len(lines))
+        existing = next((i for i in range(heading + 1, end) if FINAL_LINE.match(lines[i])), None)
+        if reason is None:
+            return lines if existing is None else lines[:existing] + lines[existing + 1:]
+        reason = " ".join(str(reason).split())
+        if not reason:
+            raise ReviewEditError(f"a final rejection needs a reason: {decision_id}")
+        if DECISION_HEADING.match(lines[heading]).group(2).upper() != "REJECTED":
+            raise ReviewEditError(f"only a rejected decision can be final: {decision_id}")
+        line = f"#+final: {reason}\n"
+        if existing is not None:
+            return lines[:existing] + [line] + lines[existing + 1:]
+        at = end
+        while at > heading + 1 and not lines[at - 1].strip():
+            at -= 1
+        if not lines[at - 1].endswith("\n"):
+            lines[at - 1] += "\n"
+        return lines[:at] + [line] + lines[at:]
 
     @staticmethod
     def _approve(lines: list[str], date: str) -> list[str]:

@@ -10,7 +10,7 @@
     panel is one signal, _panel = card | review | meeting | "", available on every view. A route can open a panel
     (#!review/D3, #!meeting, #chapter/card); switching the panel by hand never fights the route, because a panel route
     is first replaced by its chapter. -#}
-{%- set follow_route = "!$route.startsWith('!') && ($_modelroute = $route); ($_routepanel || $_panel == 'card') && ($_panel = $_routepanel); $route.startsWith('!review/D') && ($_reviewtab = 'decisions'); $route.startsWith('!review/Q') && ($_reviewtab = 'questions')" -%}
+{%- set follow_route = "!$route.startsWith('!') && ($_modelroute = $route); ($_routepanel || $_panel == 'card') && ($_panel = $_routepanel); $route.startsWith('!review/D') && ($_reviewtab = 'decisions'); $route.startsWith('!review/Q') && ($_reviewtab = 'questions'); $route.startsWith('!review/check-') && ($_reviewtab = 'slices')" -%}
 {%- set leave_panel_route = "($route == '!meeting' || $route == '!review' || $route.startsWith('!review/')) && (history.replaceState(null, '', '#' + $chap), $route = $chap)" -%}
 {%- macro panel_button(name, label, title) -%}
 <button type="button" class="btn" data-size="sm" title="{{ title }}"

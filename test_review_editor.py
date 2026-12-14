@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from review_editor import ReviewConflictError, ReviewEditor, file_sha256
+from review_editor import ReviewConflictError, ReviewEditError, ReviewEditor, file_sha256
 
 REVIEW = """#+TODO: TODO COMMENTED | ACCEPTED REJECTED
 
@@ -45,6 +45,37 @@ class ReviewEditorTests(unittest.TestCase):
         self.assertIn("- [X] =source-scan=", content)
         self.assertIn("DECIDED: The repository is authoritative.", content)
         self.assertTrue(Path(result["backup"]).exists())
+
+    # Review 2026-12-14 (blocked gate explained) D3.
+    def test_a_rejected_decision_can_be_marked_final_with_a_reason(self):
+        path = self.make_review()
+        editor = ReviewEditor(path)
+        rejected = editor.apply({"expected_sha256": file_sha256(path), "decisions": [{"id": "D1", "state": "REJECTED"}]})
+        final = editor.apply({"expected_sha256": rejected["sha256"],
+                              "decisions": [{"id": "D1", "final": "we keep one agent session"}]})
+        content = path.read_text(encoding="utf-8")
+        self.assertTrue(final["changed"] and final["backup"])
+        self.assertEqual(content.count("#+final: we keep one agent session\n"), 1)
+        self.assertLess(content.index("Customer notes stay here."), content.index("#+final:"))  # end of the body
+        # a new reason replaces the old one; a comment still lands first, where the reviewer reads it
+        editor.apply({"expected_sha256": file_sha256(path),
+                      "decisions": [{"id": "D1", "final": "not needed", "comment": "Agreed in the call."}]})
+        content = path.read_text(encoding="utf-8")
+        self.assertEqual((content.count("#+final:"), "#+final: not needed" in content), (1, True))
+        self.assertLess(content.index("Web review comment: Agreed in the call."), content.index("#+final:"))
+        # back to TODO drops the final mark
+        editor.apply({"expected_sha256": file_sha256(path), "decisions": [{"id": "D1", "state": "TODO"}]})
+        self.assertNotIn("#+final:", path.read_text(encoding="utf-8"))
+
+    def test_a_final_rejection_needs_a_reason(self):
+        path = self.make_review()
+        editor = ReviewEditor(path)
+        rejected = editor.apply({"expected_sha256": file_sha256(path), "decisions": [{"id": "D1", "state": "REJECTED"}]})
+        with self.assertRaisesRegex(ReviewEditError, "needs a reason"):
+            editor.apply({"expected_sha256": rejected["sha256"], "decisions": [{"id": "D1", "final": "  "}]})
+        with self.assertRaisesRegex(ReviewEditError, "only a rejected decision"):
+            editor.apply({"expected_sha256": rejected["sha256"],
+                          "decisions": [{"id": "D1", "state": "ACCEPTED", "final": "why"}]})
 
     def test_comment_moves_todo_to_commented_only(self):
         path = self.make_review()

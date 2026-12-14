@@ -23,6 +23,7 @@ import sys
 import webbrowser
 
 from em_browser_ui import render_page
+from em_browser_ui.labels import blocker_text
 from review_editor import parse_questions
 
 try:
@@ -30,7 +31,7 @@ try:
 except ImportError:
     sys.exit("em-browser needs PyYAML (Arch: pacman -S python-yaml; elsewhere: pip install pyyaml)")
 
-__version__ = "0.16.2"
+__version__ = "0.17.0"
 COMMANDS_HELP = """commands (each has its own --help, e.g. `em-browser review --help`):
   em-browser [MODEL]                write the offline HTML browser (this command; options above)
   em-browser review [MODEL] [--review R]   live reviewer: decide, comment, approve; --verbose, --background,
@@ -199,6 +200,15 @@ def cli_or_config_path(cli_value, config_value, base):
     return resolve_path(config_value, base) if config_value else None
 
 
+FINAL_LINE = re.compile(r"^#\+final:\s*(.+?)\s*$", re.IGNORECASE | re.MULTILINE)
+
+
+def blocker(cause, item, link="", **values) -> dict:
+    """One cause of a BLOCKED review with its English texts (``em-browser check``); the page shows them in its language."""
+    found = {"cause": cause, "item": item, **values, **({"link": link} if link else {})}
+    return {**found, **blocker_text(found)}
+
+
 APPROVED = re.compile(r"^\s*Approved(?:\s+(\d{4}-\d{2}-\d{2}))?\s*$", re.IGNORECASE | re.MULTILINE)
 
 
@@ -212,12 +222,13 @@ def load_review(review_path, model_slice_ids):
     result = {
         "path": str(review_path), "uri": review_path.resolve().as_uri() if review_path.exists() else None,
         "exists": review_path.exists(), "decisions": [], "slice_checks": [],
-        "open_questions": [], "references": [], "warnings": [], "approved": False,
+        "open_questions": [], "references": [], "warnings": [], "approved": False, "blockers": [],
+        "superseded": [], "final_rejections": [],
     }
     if not review_path.exists():
         result["status"] = "BLOCKED"
         result["error"] = f"Review file not found: {review_path}"
-        result["warnings"].append(result["error"])
+        result["blockers"].append(blocker("review-missing", str(review_path)))
         result["summary"] = {"decisions": 0, "accepted": 0, "commented": 0, "todo": 0, "rejected": 0,
                               "slices": 0, "checked": 0, "questions": 0, "decided_questions": 0}
         return result
@@ -233,8 +244,10 @@ def load_review(review_path, model_slice_ids):
         body = text[match.end():end]
         body = body.strip()
         superseded = re.search(r"^#\+superseded-by:\s*(\S+)", body, re.MULTILINE)
+        final = FINAL_LINE.search(body)
         result["decisions"].append({"id": match.group(2), "state": match.group(1).upper(), "title": match.group(3),
-                                    "body": body, "superseded_by": superseded.group(1) if superseded else None})
+                                    "body": body, "superseded_by": superseded.group(1) if superseded else None,
+                                    "final": final.group(1) if final else None})
 
     checklist = re.compile(r"^\s*-\s+\[([ Xx])\]\s+=([^=]+)=\s*(?:—|-)?\s*(.*)$")
     current = None
@@ -268,27 +281,27 @@ def load_review(review_path, model_slice_ids):
     for ref in result["references"]:
         if ref not in check_ids:
             result["warnings"].append(f"Review references model slice {ref}, but it is not in the checklist.")
-    if unknown_checks:
-        result["warnings"].append("Checklist slice IDs are missing from the model: " + ", ".join(unknown_checks))
-    if unknown_refs:
-        result["warnings"].append("Referenced slice IDs are missing from the model: " + ", ".join(unknown_refs))
 
     counts = {state.lower(): sum(d["state"] == state for d in result["decisions"])
               for state in ("ACCEPTED", "COMMENTED", "TODO", "REJECTED")}
-    # A rejection that names the decision replacing it is settled; a plain rejection blocks (review D15, 2026-11-29).
+    # A rejection that names the decision replacing it is settled; a plain rejection blocks (review D15, 2026-11-29),
+    # unless the reviewer marked it final with a reason (review 2026-12-14, D3). Each cause of BLOCKED is a blocker
+    # that says what is wrong and the way out (D1), linked to its item (D2).
     decision_ids = {d["id"] for d in result["decisions"]}
-    result["superseded"], blocking_rejections = [], 0
     for d in result["decisions"]:
         if d["state"] != "REJECTED":
             continue
-        if d["superseded_by"] in decision_ids and d["superseded_by"] != d["id"]:
+        if d["final"]:
+            result["final_rejections"].append(f"{d['id']} ({d['final']})")
+        elif d["superseded_by"] in decision_ids and d["superseded_by"] != d["id"]:
             result["superseded"].append(f"{d['id']} → {d['superseded_by']}")
         elif d["superseded_by"]:
-            blocking_rejections += 1
-            result["warnings"].append(f"{d['id']} is superseded by {d['superseded_by']}, which is not a decision in "
-                                      f"this review")
+            result["blockers"].append(blocker("replacement-missing", d["id"], f"#!review/{d['id']}",
+                                              replacement=d["superseded_by"]))
         else:
-            blocking_rejections += 1
+            result["blockers"].append(blocker("rejected-not-replaced", d["id"], f"#!review/{d['id']}"))
+    result["blockers"] += [blocker("checklist-slice-unknown", sid, f"#!review/check-{sid}") for sid in unknown_checks]
+    result["blockers"] += [blocker("reference-unknown", ref) for ref in unknown_refs]
     checked = sum(item["checked"] for item in result["slice_checks"] if item["known"])
     undecided_questions = [q for q in result["open_questions"] if not q["decided"]]
     result["summary"] = {"decisions": len(result["decisions"]), "accepted": counts["accepted"],
@@ -296,15 +309,12 @@ def load_review(review_path, model_slice_ids):
                           "slices": len(result["slice_checks"]), "checked": checked,
                           "questions": len(result["open_questions"]),
                           "decided_questions": len(result["open_questions"]) - len(undecided_questions)}
-    if blocking_rejections or unknown_checks or unknown_refs:
+    if result["blockers"]:
         result["status"] = "BLOCKED"
     elif counts["todo"] or counts["commented"] or any(not item["checked"] for item in result["slice_checks"]) or undecided_questions:
         result["status"] = "NEEDS REVIEW"
     else:
         result["status"] = "READY"
-    plain = sum(d["state"] == "REJECTED" and not d["superseded_by"] for d in result["decisions"])
-    if plain:
-        result["warnings"].append(f"{plain} decision(s) are rejected.")
     if counts["todo"] or counts["commented"]:
         result["warnings"].append(f"{counts['todo'] + counts['commented']} decision(s) still need review.")
     unchecked = sum(not item["checked"] for item in result["slice_checks"])
@@ -804,6 +814,8 @@ def check(argv):
     summary = review["summary"]
     result.update(review=str(review_path), status=review["status"], approved=review["approved"], summary=summary,
                   warnings=review["warnings"], superseded=review.get("superseded", []),
+                  final_rejections=review["final_rejections"],
+                  blockers=[{k: b[k] for k in ("cause", "item", "text", "way_out")} for b in review["blockers"]],
                   open={"decisions": [d["id"] for d in review["decisions"] if d["state"] in ("TODO", "COMMENTED")],
                         "slices": [s["id"] for s in review["slice_checks"] if not s["checked"]],
                         "questions": [q["number"] for q in review["open_questions"] if not q["decided"]]})
@@ -834,8 +846,13 @@ def _report(result, as_json, code):
             print(f"  decisions: {s['accepted']} accepted, {s['commented']} commented, {s['todo']} TODO, "
                   f"{s['rejected']} rejected; slices: {s['checked']}/{s['slices']} checked; "
                   f"questions: {s['decided_questions']}/{s['questions']} decided")
+            for b in result["blockers"]:
+                print(f"  blocked: {b['text']}")
+                print(f"    way out: {b['way_out']}")
             if result.get("superseded"):
                 print(f"  superseded: {', '.join(result['superseded'])}")
+            if result.get("final_rejections"):
+                print(f"  rejected as final: {', '.join(result['final_rejections'])}; the model must not contain it")
             for kind, ids in result["open"].items():
                 if ids:
                     print(f"  open {kind}: {', '.join(ids)}")

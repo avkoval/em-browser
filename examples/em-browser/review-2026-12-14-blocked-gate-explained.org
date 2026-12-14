@@ -1,0 +1,75 @@
+#+title: em-browser — a BLOCKED review says why and what to do
+#+date: 2026-12-14
+#+language: en
+#+TODO: TODO COMMENTED | ACCEPTED REJECTED
+#+TODO: OPEN | DECIDED
+
+Model: [[file:event-model.yaml][event-model.yaml]], chapter =review=, slices =show-review-gate=, =check-review-gate=,
+=change-review-decision=.
+
+Where this comes from: in another project, a decisions-only review had 26 accepted and 2 rejected decisions (D17 superseded by D28; D25 plainly REJECTED) and 8/8 questions decided. The reviewer showed =BLOCKED= with
+only "1 decision(s) are rejected." The user read it as a broken UI: nothing on the page said that a plain rejection
+blocks until a decision replaces it. An unknown checklist id (=renew-agent-session=) hit the user the same day, with
+an equally terse warning.
+
+Approved 2026-12-14
+
+* Decisions
+
+** ACCEPTED D1 Each cause of BLOCKED is a blocker: what is wrong and the way out
+A BLOCKED review shows a "Blocked by" list right under the status badge, one entry per cause, each with the item, a
+sentence saying what is wrong and a "way out" sentence. The causes and their wording:
+
+| Cause                          | What is wrong                                                          | Way out                                                                                                   |
+|--------------------------------+------------------------------------------------------------------------+-----------------------------------------------------------------------------------------------------------|
+| rejected, nothing replaces it  | D25 is rejected and no decision replaces it.                           | Ask the agent for a decision that replaces it (it writes =#+superseded-by: Dn= under D25), or reject it as final with a reason (=#+final: …=, D3), or set it back to TODO. |
+| replacement is not in review   | D13 names D99 as its replacement, but D99 is not a decision in this review. | Correct the =#+superseded-by= line under D13, or add D99 to the review.                                |
+| checklist slice not in model   | renew-agent-session is in the checklist but is not a slice in the model. | Remove it from the checklist, or add the slice to the model (or correct a misspelt id).                 |
+| reference not in model         | The review references renew-session (=:: id:=), but it is not a slice in the model. | Correct the reference, or add the slice to the model.                                         |
+| review file missing            | The review file is not found.                                          | Check the path, or give =--review=.                                                                       |
+
+The generic "N decision(s) are rejected." warning goes away; blockers replace it. Warnings stay for things that do not
+block (unchecked slices, open questions, decisions still to review).
+
+Agent recommendation: accept. The reader learns the rule at the moment it bites, without opening the docs.
+
+** ACCEPTED D2 The item in a blocker is a link to it
+A decision id in a blocker jumps to that decision in the Review tab (=#decision-D25=, which exists already) and
+highlights it briefly, as review references do since 0.15.0. A checklist id jumps to its checklist line (new anchor
+=#check-<id>=). A reference that is not a slice has no target and stays plain text.
+
+** ACCEPTED D3 A rejection can be final: "we do not do this", with a reason
+Today a plain REJECTED always blocks (review 2026-11-29, D15), because a decision usually describes something already
+built into the model, so rejecting it means the model must change, and the replacing decision records how. But
+decisions-only reviews often end with "we do not do this", and forcing a dummy replacement decision for that is
+busywork.
+
+Proposal: under a REJECTED decision, a line =#+final: <reason>= settles it without a replacement. In the reviewer,
+choosing REJECTED offers "Final — nothing replaces it", which asks for the reason and writes the line; an empty reason
+is refused. A final rejection does not block. =em-browser check= lists it as "rejected as final: D25 (reason); the
+model must not contain it", so the agent removes what D25 proposed from the YAML if it is there.
+
+Alternatives: (a) keep today's rule, and only explain it (D1); (b) treat every REJECTED that has a reviewer comment as
+final. (b) is implicit: a comment that argues against the decision would silently unblock it.
+
+Agent recommendation: accept the explicit =#+final:= line.
+
+** ACCEPTED D4 =em-browser check= prints the same blockers
+The CLI prints each blocker as two lines, "blocked: <what is wrong>" and "way out: <way out>", with the same wording
+as the reviewer (one source of the texts). =--json= gains =blockers=: a list of ={cause, item, text, way_out}=, so an
+agent can act on the cause without parsing English. The exit code stays 2.
+
+* Slices to review [3/3]
+
+- [X] =show-review-gate= — blockers with way out and link per cause (D1, D2); final rejection does not block (D3).
+- [X] =check-review-gate= — the same blocker lines and =blockers= in JSON (D4); final rejections listed (D3).
+- [X] =change-review-decision= — mark a rejection final with a required reason (D3).
+
+* Open questions
+
+** DECIDED Q1 Translations
+The blocker texts are new UI strings. Should they be translated into Ukrainian in this change, like the other labels
+(=lang: uk=), or English first and translated later?
+*** Answer
+Translated in this change, like the other labels (the review was approved in chat without an answer to Q1;
+this follows the existing rule that every label has its Ukrainian text).
