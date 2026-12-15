@@ -725,6 +725,12 @@ def render_review_body(data: dict, review: dict, *, lang: str, editable: bool = 
     return f'<div id="review-panel-body">{body}</div>'
 
 
+def render_question_lists(data: dict, review: dict, *, lang: str) -> str:
+    """The open and closed questions, the content of ``#question-lists``: patched only when the reviewer switches tabs."""
+    view = View(data, review, editable=True, lang=lang)
+    return str(env.get_template("review.html").module.question_sections(view.L, view.review_view(), True))
+
+
 def render_meeting_body(meeting: dict, *, lang: str) -> str:
     """The meeting panel's content (``#meeting-panel-body``): notice, consent, notes. Patched after every change."""
     L = LABELS.get(lang, LABELS["en"])

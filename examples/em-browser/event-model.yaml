@@ -185,6 +185,13 @@ slices:
         params: {tab: Questions, open_question: Q1, closed_question: Q2, reference_in_question: Q2}
         then: {initial_question_tab: open, tabs: [Open questions, Closed questions], reference_url: '#!review/Q2',
                question_tab_after_following_reference: closed, answer_visible: true}
+      - name: an answered question stays in place until the tab is switched
+        given:
+          - {type: review/snapshot-read, questions: {Q1: OPEN, Q2: OPEN}}
+          - {type: review/answer-saved, question: Q1, answer: By title, decided: true}
+        params: {tab: Open questions, answered_here: Q1, clicked_after_saving: [Closed questions, Open questions]}
+        then: {after_saving: {open_tab_shows: [Q1, Q2], field: saved, q1_title: struck through}, after_switching: {closed_questions: [Q1],
+               open_questions: [Q2]}}
       - name: the review panel stays open next to the diagrams view
         given: [{type: model/viewer-generated, output: viewer.html}]
         params: {route: '#review', side_panel: review, clicked: [Diagrams, Event model]}
@@ -820,6 +827,12 @@ slices:
         given: [{type: review/approved, line: Approved 2026-11-29, revision: hash-b}]
         when: {type: review/approve, expected_revision: hash-b, today: '2026-11-30'}
         then: []
+      # The button sits next to the review title, so the review is approved from any of its tabs.
+      - name: approve is offered next to the review title on every tab
+        given: [{type: review/snapshot-read, revision: hash-a, status: READY, approved: false}]
+        params: {tabs: [Overview, Decisions, Slices, Questions]}
+        then: {button: Approve, placed: next to the Review title, visible_on_every_tab: true,
+               after_approval: Withdraw approval}
 
   - id: withdraw-approval
     chapter: review

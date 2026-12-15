@@ -274,6 +274,14 @@ class Approval(unittest.TestCase):
         response = self.post(withdraw="1")
         self.assertIn("not-found", response.text)
 
+    def test_approve_is_offered_next_to_the_review_title_on_every_tab(self):
+        page_html = self.client.get("/").text
+        heading = page_html[page_html.index('<div class="review-heading">'):page_html.index('<div class="tabs review-panel-tabs">')]
+        self.assertIn(">Approve</button>", heading)
+        self.assertEqual(page_html.count(">Approve</button>"), 1)
+        self.post(approve="1")
+        self.assertIn(">Withdraw approval</button>", self.client.get("/").text)
+
     def test_the_overview_shows_approve_while_ready_and_withdraw_once_approved(self):
         page_html = self.client.get("/").text
         self.assertIn(">Approve</button>", page_html)

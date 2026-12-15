@@ -24,7 +24,21 @@
   <span class="badge {{ f.status|lower|replace(' ', '-') }}">{{ f.status }}{{ ', approved' if f.approved else '' }}</span></li>
 {% endfor %}</ul></details>
 {% endif %}
+<div class="review-heading">
 <h2>{{ L.review }} <span class="badge {{ status|lower|replace(' ', '-') }}"{{ ' data-variant=destructive' if status == 'BLOCKED' }}>{{ L.ready if status == 'READY' else L.blocked if status == 'BLOCKED' else L.needs_review }}</span></h2>
+{#- next to the title, so the review is approved from any tab -#}
+{% if editable %}
+<form id="review-approve" data-indicator:_saving>{{ sha() }}
+  {% if review.approved %}<input type="hidden" name="withdraw" value="1">
+  <button type="button" class="btn" data-variant="outline" data-size="sm"
+    data-on:click="@post('/api/review', {contentType: 'form'})">{{ L.withdraw_approval }}</button>
+  {% else %}<input type="hidden" name="approve" value="1">
+  <button type="button" class="btn" data-size="sm"{{ ' disabled' if status != 'READY' }}
+    data-on:click="@post('/api/review', {contentType: 'form'})">{{ L.approve }}</button>
+  {% endif %}
+</form>
+{% endif %}
+</div>
 {% if editable and review.exists %}<a class="btn" data-variant="outline" data-size="sm" href="/api/review/export.xlsx" download>{{ L.export_xlsx }}</a>{% endif %}
 <div id="review-save-error" role="alert"></div>
 <div class="tabs review-panel-tabs"><nav role="tablist" aria-orientation="horizontal">
@@ -32,7 +46,7 @@
                                ('decisions', L.decisions_tab, (s.todo or 0) + (s.commented or 0)),
                                ('slices', L.slices_tab, (s.slices or 0) - (s.checked or 0)),
                                ('questions', L.questions_tab, (s.questions or 0) - (s.decided_questions or 0))] %}
-  <button type="button" role="tab" data-on:click="$_reviewtab = '{{ tab }}'"
+  <button type="button" role="tab" data-on:click="$_reviewtab = '{{ tab }}'{{ "; @get('/api/review/questions')" if editable and tab == 'questions' }}"
     data-attr:aria-selected="$_reviewtab == '{{ tab }}' ? 'true' : 'false'">{{ label }}
     {%- if count is not none %}<span class="review-tab-count">{{ count }}</span>{% endif %}</button>
   {% endfor %}
@@ -45,18 +59,7 @@
     {{ stat((s.decided_questions or 0)|string ~ '/' ~ (s.questions or 0)|string, L.questions_decided) }}</div>
   <div class="review-approval">
     <span class="meta">{{ L.approval }}: {{ (L.approved_on ~ ' ' ~ review.approved_on) if review.approved_on else L.yes if review.approved else L.no }}</span>
-    {% if editable %}
-    <form data-indicator:_saving>{{ sha() }}
-      {% if review.approved %}<input type="hidden" name="withdraw" value="1">
-      <button type="button" class="btn" data-variant="outline" data-size="sm"
-        data-on:click="@post('/api/review', {contentType: 'form'})">{{ L.withdraw_approval }}</button>
-      {% else %}<input type="hidden" name="approve" value="1">
-      <button type="button" class="btn" data-size="sm"{{ ' disabled' if status != 'READY' }}
-        data-on:click="@post('/api/review', {contentType: 'form'})">{{ L.approve }}</button>
-      {% if status != 'READY' and review.still_open %}<span class="meta">{{ L.still_open }}: {{ review.still_open[:6]|join(', ') }}{{ ' …' if review.still_open|length > 6 }}</span>{% endif %}
-      {% endif %}
-    </form>
-    {% endif %}
+    {% if editable and not review.approved and status != 'READY' and review.still_open %}<span class="meta">{{ L.still_open }}: {{ review.still_open[:6]|join(', ') }}{{ ' …' if review.still_open|length > 6 }}</span>{% endif %}
   </div>
   {% if review.blockers %}<h3>{{ L.blocked_by }}</h3>{% for b in review.blockers %}<div class="alert review-blocker" data-cause="{{ b.cause }}"><section><div>{{ b.html }}</div><div class="meta">{{ L.way_out }}: {{ b.way_out }}</div></section></div>{% endfor %}{% endif %}
   {% if review.superseded %}<div class="meta">{{ L.superseded }}: {{ review.superseded|join(', ') }}</div>{% endif %}
@@ -134,19 +137,26 @@
   <div class="tabs review-panel-tabs"><nav role="tablist" aria-label="{{ L.questions_tab }}">
   {% for tab, label, questions in [('open', L.open_questions, pending), ('closed', L.closed_questions, closed)] %}
     <button type="button" id="question-tab-{{ tab }}" role="tab" aria-controls="questions-{{ tab }}"
-      data-on:click="$_questiontab != '{{ tab }}' && $route.startsWith('!review/Q') && (history.replaceState(null, '', '#' + $_modelroute), $route = $_modelroute); $_questiontab = '{{ tab }}'"
+      data-on:click="$_questiontab != '{{ tab }}' && $route.startsWith('!review/Q') && (history.replaceState(null, '', '#' + $_modelroute), $route = $_modelroute); $_questiontab = '{{ tab }}'{{ "; @get('/api/review/questions')" if editable }}"
       data-attr:aria-selected="$_questiontab == '{{ tab }}' ? 'true' : 'false'">
       {{ label }} <span class="review-tab-count">{{ questions|length }}</span>
     </button>
   {% endfor %}
   </nav></div>
-  {% for tab, questions in [('open', pending), ('closed', closed)] %}
+  <div id="question-lists" data-ignore-morph>{{ question_sections(L, review, editable) }}</div>
+</div>
+{% endmacro %}
+
+{#- Saving an answer does not re-render the questions (data-ignore-morph), so an answered question stays where the
+    reviewer is typing; switching tabs fetches them again (/api/review/questions). -#}
+{% macro question_sections(L, review, editable) %}
+{% set question_ids = review.open_questions|map(attribute='number')|list %}
+  {% for tab, questions in [('open', review.open_questions|rejectattr('decided')), ('closed', review.open_questions|selectattr('decided'))] %}
   <section id="questions-{{ tab }}" role="tabpanel" aria-labelledby="question-tab-{{ tab }}" data-show="$_questiontab == '{{ tab }}'">
     {% for q in questions %}{{ question(L, q, editable, question_ids) }}
     {% else %}<span class="none">—</span>{% endfor %}
   </section>
   {% endfor %}
-</div>
 {% endmacro %}
 
 {% macro question(L, q, editable, question_ids) %}

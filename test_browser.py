@@ -193,6 +193,54 @@ Open =/wiki/=.
         self.assertTrue(direct.locator("#question-Q2").is_visible())
         self.assertEqual(self.errors, [])
 
+    def test_an_answered_question_stays_in_place_until_the_tab_is_switched(self):
+        import socket
+        import threading
+        import time
+
+        import uvicorn
+
+        import review_server
+
+        folder = Path(tempfile.mkdtemp(dir=self.dir.name))
+        model = folder / "event-model.yaml"
+        model.write_text("slices:\n- id: example\n  type: state-view\n  read_model: example\n")
+        review = folder / "review.org"
+        review.write_text("* Open questions\n\n** OPEN Q1 How does lookup work?\n\n** OPEN Q2 What on a miss?\n")
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        server = uvicorn.Server(uvicorn.Config(review_server.create_app(model, {}, folder, "en", review),
+                                               host="127.0.0.1", port=port, log_level="warning"))
+        thread = threading.Thread(target=server.run, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, 5)
+        self.addCleanup(setattr, server, "should_exit", True)
+        while not server.started:
+            time.sleep(0.05)
+        self.pages["live-questions"] = f"http://127.0.0.1:{port}/"
+
+        page = self.open("live-questions", "#!review")
+        page.locator("#review-panel-body > .tabs [role=tab]", has_text="Questions").click()
+        field = page.locator("#question-Q1 textarea")
+        field.fill("By title")
+        page.wait_for_function("document.querySelector('#question-Q1 textarea').classList.contains('review-comment-saved')",
+                               timeout=8000)
+        self.assertIn("DECIDED Q1", review.read_text())
+        page.wait_for_timeout(1500)     # the file watcher has seen the change too
+        self.assertTrue(field.is_visible())
+        self.assertEqual(page.locator("#questions-open #question-Q1").count(), 1)
+        self.assertEqual(page.locator("#question-Q1 > b").evaluate("e => getComputedStyle(e).textDecorationLine"),
+                         "line-through")
+        self.assertEqual(page.locator("#question-Q2 > b").evaluate("e => getComputedStyle(e).textDecorationLine"), "none")
+
+        page.get_by_role("tab", name="Closed questions").click()
+        page.locator("#questions-closed #question-Q1").wait_for()
+        page.get_by_role("tab", name="Open questions").click()
+        page.locator("#question-Q2").wait_for()
+        self.assertEqual(page.locator("#questions-open #question-Q1").count(), 0)
+        self.assertEqual(self.errors, [])
+
     # Review 2026-12-04 (navigation): views in the header, one side panel with Card | Review | Meeting tabs.
     def test_switching_to_review_keeps_the_selected_card(self):
         page = self.open("em-browser", "#review/s:check-review-slice")

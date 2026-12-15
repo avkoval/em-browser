@@ -54,6 +54,7 @@ from em_browser_ui import (
     render_meeting_body,
     render_model_fragments,
     render_note_form,
+    render_question_lists,
     render_review_body,
 )
 from review_editor import ReviewEditError, ReviewEditor, file_sha256
@@ -201,10 +202,18 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
     def proposals_signature():
         return json.dumps(meeting.open_proposals(files.state()), sort_keys=True, default=str)
 
-    def review_events(data, review, saved_fields=()):
-        """Patches after the Org file changed: the review panel, card statuses, and the revision the forms send."""
+    def questions_event(data, review):
+        return SSE.patch_elements(render_question_lists(data, review, lang=lang), selector="#question-lists", mode="inner")
+
+    def review_events(data, review, saved_fields=(), questions=True):
+        """Patches after the Org file changed: the review panel, card statuses, and the revision the forms send.
+
+        The question lists are kept out of the panel's patch; ``questions=False`` (an autosave, a file change) leaves
+        them as they are, so an answered question does not move away while the reviewer is still writing.
+        """
         return [
             SSE.patch_elements(render_review_body(data, review, lang=lang)),
+            *([questions_event(data, review)] if questions else []),
             SSE.patch_elements(render_meeting_body(meeting_view(data), lang=lang)),
             *(SSE.patch_elements(html) for html in render_card_notes(data, review, lang=lang)),
             SSE.patch_signals({"_sha": review.get("sha256") or "", "_reviewrev": review.get("sha256") or "",
@@ -272,7 +281,7 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
         if not _is_datastar(request):
             return JSONResponse({"ok": True, **result})
         data, review = snapshot()
-        return DatastarResponse(review_events(data, review, _text_fields(payload)))
+        return DatastarResponse(review_events(data, review, _text_fields(payload), questions=False))
 
     def export_review(_request: Request):
         try:
@@ -374,6 +383,11 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
         data, review = snapshot()
         return DatastarResponse([*model_events(data, review), *review_events(data, review)])
 
+    def questions_api(_request: Request):
+        """The question lists again, when the reviewer switches tabs."""
+        data, review = snapshot()
+        return DatastarResponse(questions_event(data, review))
+
     async def later_api(request: Request):
         """set-slice-later: For later… / Back to now on a card (slices for later, round 2: D6-D8)."""
         form = await request.form()
@@ -461,7 +475,7 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
                     if model_changed or proposals != last_proposals or cards != last_cards:
                         for event in model_events(data, review):
                             yield event
-                    for event in review_events(data, review):
+                    for event in review_events(data, review, questions=switched):
                         yield event
                     last_hash, last_revision, last_proposals, last_cards = current_hash, revision, proposals, cards
                     last_requirements = data["requirementsRevision"]
@@ -478,6 +492,7 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
         Route("/api/review", review_api, methods=["GET", "POST"]),
         Route("/api/review/export.xlsx", export_review, methods=["GET"]),
         Route("/api/review/stream", review_stream, methods=["GET"]),
+        Route("/api/review/questions", questions_api, methods=["GET"]),
         Route("/api/meeting/{action}", meeting_api, methods=["POST"]),
         Route("/api/review/switch", switch_api, methods=["POST"]),
         Route("/api/model/later", later_api, methods=["POST"]),

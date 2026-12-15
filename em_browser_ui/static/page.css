@@ -145,6 +145,8 @@ svg text { fill: var(--foreground); pointer-events: none; }
 .badge.needs-review { background: var(--warn); color: #fff; border-color: transparent; }
 .review-panel-tabs { margin: 10px 0; }
 .review-tab-count { opacity: .7; font-size: 11px; margin-left: 4px; }
+/* answered here, still under Open questions until the tab is switched */
+#questions-open .review-question:has(textarea.review-comment-saved) > b { text-decoration: line-through; opacity: .6; }
 #review-save-error:empty { display: none; }
 .alert { margin: 6px 0; }
 .review-decision, .review-slice, .review-question { border: 1px solid var(--border); border-radius: 7px; padding: 8px 10px; margin: 6px 0; }
@@ -245,6 +247,7 @@ svg text { fill: var(--foreground); pointer-events: none; }
 .sketch-terminal .output { color: var(--muted-foreground); }
 .sketch-terminal .error { color: var(--destructive); }
 .screen-uses code, .sketch code { font-size: 12px; }
+.review-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .review-approval { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
 .review-approval form { display: flex; gap: 8px; align-items: center; }
 
