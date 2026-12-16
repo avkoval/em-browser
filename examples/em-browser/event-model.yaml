@@ -618,6 +618,13 @@ slices:
           - {type: review/snapshot-read, pending_decisions: 0, unchecked_slices: 0, open_questions: 0,
              unknown_slices: 0, rejected: 0, approved: false}
         then: {status: READY, approved: false}
+      # Moved from approve-review: a screen check is a Given/Then of the view, not a command's scenario. The button
+      # sits next to the review title, so the review is approved from any of its tabs.
+      - name: approve is offered next to the review title on every tab
+        given: [{type: review/snapshot-read, revision: hash-a, status: READY, approved: false}]
+        params: {tabs: [Overview, Decisions, Slices, Questions]}
+        then: {button: Approve, placed: next to the Review title, visible_on_every_tab: true,
+               after_approval: Withdraw approval}
 
   - id: check-review-gate
     chapter: review
@@ -836,12 +843,6 @@ slices:
         given: [{type: review/approved, line: Approved 2026-11-29, revision: hash-b}]
         when: {type: review/approve, expected_revision: hash-b, today: '2026-11-30'}
         then: []
-      # The button sits next to the review title, so the review is approved from any of its tabs.
-      - name: approve is offered next to the review title on every tab
-        given: [{type: review/snapshot-read, revision: hash-a, status: READY, approved: false}]
-        params: {tabs: [Overview, Decisions, Slices, Questions]}
-        then: {button: Approve, placed: next to the Review title, visible_on_every_tab: true,
-               after_approval: Withdraw approval}
 
   - id: withdraw-approval
     chapter: review
