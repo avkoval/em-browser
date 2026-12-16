@@ -31,7 +31,7 @@
      data-class:dim='$target && !{{ n.keep|js }}.includes($target)'
      data-class:hi='!$target && {{ n.near|js }}.includes($_hover)'
      data-on:mouseenter='$_hover = {{ n.id|js }}' data-on:mouseleave="$_hover = ''"
-     data-effect='$target == {{ n.id|js }} && el.scrollIntoView({block: "center", inline: "center"})'>
+     data-effect='[{{ n.id|js }}, {{ n.slice_route|js }}].includes($target) && el.scrollIntoView({block: "center", inline: "center"})'>
     <rect width="{{ n.w }}" height="{{ n.h }}" rx="{{ 10 if n.kind == 'screen' else 4 }}"/>
     {% if n.review %}
     {% set s = '$_status[' ~ (n.slice|js) ~ ']' %}

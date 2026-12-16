@@ -199,6 +199,14 @@ card it is about, the agent receives that card from the model with it, and the c
 open proposals that touch it. A ✎ marker on the timeline counts the notes the agent has not answered yet. The Meeting
 panel shows all notes, each with a link to its card.
 
+**The meeting board.** The Meeting panel has five parts, in the order a note travels: **Notes** (the ones the agent
+has not answered yet; answered ones fold under *Answered (N)*, and *See all* opens every note on its own page),
+**Proposals** (each with its state buttons, a comment field and links to its dashed cards), **Questions** (answer them
+right there), **Changes** (every change written into the model, with its time and a link per card it touched; one
+that could not be applied shows why) and the **Voice log**. Press `m` (or *Expand*) to spread them as columns over the
+whole window, for the shared screen; `m` again or Escape shrinks it back to the side panel. A card link on the board
+shrinks it and moves the timeline to that card. The browser remembers whether the board was expanded.
+
 **Safety.** Notes are only accepted from the computer running the reviewer. Every note is screened first: a note with a
 shell command, a URL, a file path outside the project, an instruction aimed at the agent ("ignore your
 instructions…"), hidden characters, encoded data or more than 4000 characters is **held**, and you choose

@@ -32,6 +32,7 @@ from em_browser import (
     build,
     review_files,
     card_places,
+    meeting_panel,
     build_model_data,
     confine,
     diagram_info,
@@ -52,6 +53,7 @@ from em_browser_ui import (
     render_chapter_graph,
     render_detail,
     render_meeting_body,
+    render_notes_page,
     render_model_fragments,
     render_note_form,
     render_question_lists,
@@ -153,13 +155,8 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
         return listed
 
     def meeting_view(data=None):
-        places = card_places(data or preview_proposals(model_path, cfg, base, lang, current_model(), review_path))
-        view = meeting.discussion(files.state(), datetime.date.today(), places)
-        view["agent"] = agent_runner.view(root, review_path) if root else None
-        if view["agent"] is not None:
-            view["agent"]["elsewhere"] = agent_runner.running_elsewhere(root, review_path)
-        view["voice"] = voice.panel(root, review_path, lang)
-        return view
+        data = data or preview_proposals(model_path, cfg, base, lang, current_model(), review_path)
+        return meeting_panel(data, review_path, root, lang)[0]
 
     def in_background(work, name: str, label: str) -> None:
         """Run a start or stop off the request; mark it at once, so the answer already shows the spinner."""
@@ -297,6 +294,10 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
         return Response(workbook_bytes(review, lang), media_type=WORKBOOK_MIME,
                         headers={"Content-Disposition": disposition, "Cache-Control": "no-store"})
 
+    async def meeting_notes(_request: Request):
+        """Every note of the meeting on its own page, opened by "See all" (review 2026-12-16, meeting board, D7)."""
+        return HTMLResponse(render_notes_page(meeting_view(), lang=lang), headers={"Cache-Control": "no-store"})
+
     async def meeting_api(request: Request):
         """Add a note, record consent, release or discard a held note; answered with fragment patches."""
         action = request.path_params["action"]
@@ -400,7 +401,8 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
             do = request.query_params.get("do", "save")
             later = None if do == "now" else str(form.get("later") or "")
             files.update(lambda review, model: meeting.set_later(review, model, sid, later, to_group=do == "group",
-                                                                 today=datetime.date.today()))
+                                                                 today=datetime.date.today(),
+                                                                 now=datetime.datetime.now()))
         except meeting.MeetingError as exc:
             if not _is_datastar(request):
                 return JSONResponse({"ok": False, "error": exc.category, "message": str(exc)}, status_code=409)
@@ -494,6 +496,7 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
         Route("/api/review/stream", review_stream, methods=["GET"]),
         Route("/api/review/questions", questions_api, methods=["GET"]),
         Route("/api/meeting/{action}", meeting_api, methods=["POST"]),
+        Route("/meeting/notes", meeting_notes, methods=["GET"]),
         Route("/api/review/switch", switch_api, methods=["POST"]),
         Route("/api/model/later", later_api, methods=["POST"]),
     ]

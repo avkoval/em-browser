@@ -1,3 +1,4 @@
+{%- import 'review.html' as rv -%}
 {#- Meeting panel (review server only): notice, consent, the note field and the notes with what became of them. -#}
 {#- Every form posts to the server, which answers with fragment patches; notes only from this computer (D10). -#}
 {% macro note_form(L, m, focus=False) %}
@@ -17,7 +18,131 @@
 </form>
 {% endmacro %}
 
+{#- The meeting board (review 2026-12-16, meeting board): five parts in the order a note travels. In the side panel
+    they are sections one under another; expanded ($_board, the m key) they are columns over the whole window (D1, D2).
+    Folds are browser signals ($_unfold), not <details>: the body is morphed after every change and keeps them. -#}
+{%- set board_link = "el.hash != location.hash && ($_fromboard = true); $_board = false" -%}
+
+{% macro fold(key, label, count) %}
+<button type="button" class="link board-fold" data-on:click="$_unfold = $_unfold.includes('{{ key }}') ? $_unfold.filter(x => x != '{{ key }}') : [...$_unfold, '{{ key }}']">
+  <span data-text="$_unfold.includes('{{ key }}') ? '▾' : '▸'">▸</span> {{ label }} ({{ count }})</button>
+{% endmacro %}
+
+{% macro jump(item) %}
+<button type="button" class="link" data-on:click="document.getElementById('board-{{ item }}')?.scrollIntoView({block: 'nearest', inline: 'nearest'})">{{ item }}</button>
+{%- endmacro %}
+
+{% macro board_note(L, n) %}
+{% set kind = n.status.split(':')[0].split(' ')[0] %}
+<div class="meeting-note {{ kind }}" id="note-{{ n.note }}">
+  <b>{{ n.note }}</b> <span class="meta">{{ n.time }} · {% if n.status_link %}{{ n.status.split(n.status_link)[0] }}{{ jump(n.status_link) }}{{ n.status.split(n.status_link, 1)[1] }}{% else %}{{ n.status }}{% endif %}</span>
+  {% if n.about %}<span class="meta"> · {% if n.link %}<a href="{{ n.link }}" data-on:click="{{ board_link }}">{{ n.about }}</a>{% else %}{{ n.about }}{% endif %}</span>{% endif %}
+  <div class="review-body">{{ n.text }}</div>
+  {% if n.actions %}<div class="meeting-actions">{{ held_action(L, n, 'release', L.release, 'outline') }}{{ held_action(L, n, 'discard', L.discard, 'destructive') }}</div>{% endif %}
+</div>
+{% endmacro %}
+
+{#- a note on the all-notes page: links lead back to the reviewer's page -#}
+{% macro page_note(L, n) %}
+<div class="meeting-note {{ n.status.split(':')[0].split(' ')[0] }}" id="note-{{ n.note }}">
+  <b>{{ n.note }}</b> <span class="meta">{{ n.time }} · {{ n.status }}</span>
+  {% if n.about %}<span class="meta"> · {% if n.link %}<a href="/{{ n.link }}">{{ n.about }}</a>{% else %}{{ n.about }}{% endif %}</span>{% endif %}
+  <div class="review-body">{{ n.text }}</div>
+</div>
+{% endmacro %}
+
+{% macro cards(L, list) %}
+{% for c in list %}<span class="board-card-ref {{ c.kind }}"><span class="meta">{{ L['card_' ~ c.kind] }}</span>
+  {% if c.link %}<a href="{{ c.link }}" data-on:click="{{ board_link }}">{{ c.name }}</a>{% else %}<span class="board-card-name">{{ c.name }}</span>{% endif %}</span>
+{%- if not loop.last %} · {% endif %}{% endfor %}
+{% endmacro %}
+
+{% macro proposal(L, p) %}
+<div class="board-item review-decision {{ p.state|lower }}" id="board-{{ p.decision }}">
+  <b>{{ p.decision }} {{ p.title|org_inline }}</b> <span class="badge {{ p.state|lower }}">{{ p.state }}</span>
+  {% if p.cards %}<div class="board-cards">{{ cards(L, p.cards) }}</div>{% endif %}
+  {% if p.failed %}<div class="meeting-error-text">{{ L.not_applied }}: {{ p.failed }}</div>{% endif %}
+  {% if p.rationale %}{{ fold('why-' ~ p.decision, L.rationale, 1) }}
+  <div class="review-body org" data-show="$_unfold.includes('why-{{ p.decision }}')">{{ p.rationale|org }}</div>{% endif %}
+  {#- the latest comment is in the field (as in Review → Decisions), so saving it again replaces it -#}
+  {% for c in p.comments[1:] %}<div class="review-answer">{{ c }}</div>{% endfor %}
+  {% if not p.failed %}
+  <div class="review-controls">
+    <form data-indicator:_saving>{{ rv.sha() }}
+      <fieldset class="review-state-switch"><legend class="visually-hidden">{{ p.decision }} {{ L.state }}</legend>
+      <div class="button-group">
+      {% for option in ['TODO', 'COMMENTED', 'ACCEPTED', 'REJECTED'] %}
+        <label class="btn {{ option|lower }}" data-variant="outline" data-size="xs"><input type="radio" name="decision:{{ p.decision }}" value="{{ option }}"{{ ' checked' if option == p.state }}
+          data-on:change="@post('/api/review', {contentType: 'form'})">{{ option }}</label>
+      {% endfor %}
+      </div></fieldset>
+    </form>
+    <form data-indicator:_saving>{{ rv.sha() }}
+      <input type="hidden" name="previous_comment:{{ p.decision }}" value="{{ p.comments[0] if p.comments else '' }}">
+      {{ rv.text_field(L, 'comment:' ~ p.decision, p.comments[0] if p.comments else '', L.comment, 'board-') }}
+    </form>
+  </div>
+  {% endif %}
+</div>
+{% endmacro %}
+
+{#- A question answered here becomes DECIDED and moves under the fold; $_answering keeps it in sight while the
+    answer is still being typed, and data-ignore-morph keeps the text. -#}
+{% macro question(L, q, question_ids) %}
+<div class="board-item review-question" id="board-{{ q.number }}"
+  {%- if q.decided %} data-show="$_unfold.includes('decided') || $_answering.includes('{{ q.number }}')"{% endif %}>
+  <span class="review-state">{{ '✓' if q.decided else '?' }}</span>
+  {% if q.layout == 'heading' %}<b>{{ q.number }}. {{ q.title|org_inline(question_ids) }}</b>{% if q.body %}<div class="review-body org">{{ (q.raw or q.body)|org(question_ids) }}</div>{% endif %}
+  {% else %}<b>{{ q.number }}.</b> {{ q.text|org_inline(question_ids) }}{% endif %}
+  <form data-indicator:_saving data-on:input="$_answering.includes('{{ q.number }}') || ($_answering = [...$_answering, '{{ q.number }}'])">{{ rv.sha() }}
+    {{ rv.text_field(L, 'question:' ~ q.number, q.answer if q.layout == 'heading' else '', L.answer, 'board-') }}</form>
+</div>
+{% endmacro %}
+
+{% macro column(key, label, count) %}
+<section class="board-col" id="board-col-{{ key }}"><h3>{{ label }} <span class="review-tab-count">{{ count }}</span></h3>
+<div class="board-col-body">{{ caller() }}</div></section>
+{% endmacro %}
+
+{% macro board(L, m) %}
+{% set b = m.board %}
+{% set question_ids = b.questions|map(attribute='number')|list %}
+{% set open_questions = b.questions|rejectattr('decided')|list %}
+{% set decided = b.questions|selectattr('decided')|list %}
+<div class="meeting-board">
+  {% call column('notes', L.col_notes, b.notes.open|length) %}
+    {% for n in b.notes.open %}{{ board_note(L, n) }}{% else %}<span class="none">—</span>{% endfor %}
+    {% if b.notes.answered %}<div class="board-folds">{{ fold('answered', L.answered_notes, b.notes.answered|length) }}
+      <a class="link" href="/meeting/notes" target="_blank" rel="noopener">{{ L.see_all }}</a></div>
+    <div data-show="$_unfold.includes('answered')">{% for n in b.notes.answered[:30] %}{{ board_note(L, n) }}{% endfor %}</div>{% endif %}
+  {% endcall %}
+  {% call column('proposals', L.col_proposals, b.proposals|length) %}
+    {% for p in b.proposals %}{{ proposal(L, p) }}{% else %}<span class="none">—</span>{% endfor %}
+  {% endcall %}
+  {% call column('questions', L.col_questions, open_questions|length) %}
+    {% for q in open_questions %}{{ question(L, q, question_ids) }}{% else %}<span class="none">—</span>{% endfor %}
+    {% if decided %}<div class="board-folds">{{ fold('decided', L.decided_questions, decided|length) }}</div>
+    {% for q in decided %}{{ question(L, q, question_ids) }}{% endfor %}{% endif %}
+  {% endcall %}
+  {% call column('changes', L.col_changes, b.changes|length) %}
+    {% for c in b.changes %}
+    <div class="board-item board-change{{ ' failed' if c.failed }}" id="board-change-{{ c.decision }}">
+      <span class="meta">{{ c.time }}</span> <b>{{ c.decision }}</b> {{ c.title|org_inline }}
+      {% if c.heard %}<span class="meta">· {{ L.heard_from.format(ref=c.heard) }}</span>{% endif %}
+      {% if c.cards %}<div class="board-cards">{{ cards(L, c.cards) }}</div>{% endif %}
+      {% if c.failed %}<div class="meeting-error-text">{{ L.not_applied }}: {{ c.failed }}</div>{% endif %}
+    </div>
+    {% else %}<span class="none">—</span>{% endfor %}
+  {% endcall %}
+  {% call column('voice', L.col_voice, b.voice_log|length) %}
+    {% if b.voice_log %}<ul class="voice-log">{% for line in b.voice_log %}<li>{{ line }}</li>{% endfor %}</ul>
+    {% else %}<span class="none">—</span>{% endif %}
+  {% endcall %}
+</div>
+{% endmacro %}
+
 {% macro body(L, m) %}
+<div class="meeting-board-head">
 <div class="meeting-notice" role="note"><span class="meeting-notice-mark" aria-hidden="true">ⓘ</span>{{ L.notice }}</div>
 {% if m.agent %}
 <form class="meeting-agent" data-on:submit__prevent="@post('/api/meeting/agent', {contentType: 'form'})">
@@ -30,7 +155,7 @@
   {% if m.agent.error %}<span class="meeting-error-text" role="alert">{{ m.agent.error }}</span>{% endif %}
 </form>
 {% endif %}
-{% if m.voice %}{#- the voice agent (voice review 2026-12-02, D13): its status and the review's voice log -#}
+{% if m.voice %}{#- the voice agent (voice review 2026-12-02, D13): its status; its log is the Voice log column -#}
 <div class="meeting-voice">
   <form class="meeting-agent" data-on:submit__prevent="@post('/api/meeting/voice', {contentType: 'form'})">
   <span class="meta">{{ L.voice }}: <b class="{{ 'voice-stale' if m.voice.stale else 'voice-ok' }}">{% if m.voice.spinner %}<span class="spinner" aria-hidden="true"></span>{% endif %}{{ m.voice.status or L.voice_off }}</b></span>
@@ -40,7 +165,6 @@
   <button type="submit" class="btn" data-size="xs">{{ L.voice_start }}</button>{% endif %}
   {% if m.voice.error %}<span class="meeting-error-text" role="alert">{{ m.voice.error }}</span>{% endif %}
   </form>
-  {% if m.voice.log %}<ul class="voice-log">{% for line in m.voice.log[:20] %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
 </div>
 {% endif %}
 {% if m.consent %}
@@ -53,23 +177,24 @@
 </form>
 {% endif %}
 <div id="meeting-error" role="alert"></div>
-<h3>{{ L.notes }} ({{ m.notes|length }})</h3>
-{% for n in m.notes|reverse %}
-{% set kind = n.status.split(':')[0].split(' ')[0] %}
-<div class="meeting-note {{ kind }}" id="note-{{ n.note }}">
-  <b>{{ n.note }}</b> <span class="meta">{{ n.time }} · {{ n.status }}</span>
-  {% if n.about %}<span class="meta"> · {% if n.link %}<a href="{{ n.link }}">{{ n.about }}</a>{% else %}{{ n.about }}{% endif %}</span>{% endif %}
-  <div class="review-body">{{ n.text }}</div>
-  {% if n.actions %}<div class="meeting-actions">{{ held_action(L, n, 'release', L.release, 'outline') }}{{ held_action(L, n, 'discard', L.discard, 'destructive') }}</div>{% endif %}
 </div>
-{% else %}<span class="none">—</span>
-{% endfor %}
+{% if m.board %}{{ board(L, m) }}{% else %}
+<h3>{{ L.notes }} ({{ m.notes|length }})</h3>
+{% for n in m.notes|reverse %}{{ board_note(L, n) }}{% else %}<span class="none">—</span>{% endfor %}
+{% endif %}
 {% endmacro %}
 
+{#- The m key and the header button expand the board; the key works with the panel closed too (D3). -#}
 {% macro panel(L, m) %}
 <div id="meeting-panel" data-show="$_panel == 'meeting'">
-  <h2>{{ L.meeting }}</h2>
-  {{ note_form(L, m) }}
+  <div class="meeting-title"><h2>{{ L.meeting }}</h2>
+  <button type="button" class="btn" data-variant="outline" data-size="xs" title="{{ L.board_expand_title }}"
+    data-on:click="$_board = !$_board"
+    data-on:keydown__window="evt.key == 'm' && !evt.ctrlKey && !evt.metaKey && !evt.altKey
+      && !evt.target.closest?.('input, textarea, select, [contenteditable]:not([contenteditable=false])')
+      && (evt.preventDefault(), $_panel == 'meeting' && $_board ? ($_board = false) : ($_panel = 'meeting', $_board = true))"
+    data-text="$_board ? '{{ L.board_shrink }}' : '{{ L.board_expand }}'">{{ L.board_expand }}</button></div>
+  <div class="meeting-board-top">{{ note_form(L, m) }}</div>
   <div id="meeting-panel-body">{{ body(L, m) }}</div>
 </div>
 {% endmacro %}

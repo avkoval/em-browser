@@ -200,6 +200,34 @@ svg text { fill: var(--foreground); pointer-events: none; }
 .meeting-note.waiting, .meeting-note.screening { border-left-color: var(--warn); }
 .meeting-actions { display: flex; gap: 6px; margin-top: 6px; }
 .proposal-note.replaced, .proposal-note.proposed { border-left: 4px solid var(--primary); }
+/* the meeting board (review 2026-12-16): sections in the side panel, columns over the whole window (main.board) */
+.meeting-title { display: flex; align-items: center; gap: 8px; } .meeting-title h2 { flex: 1; }
+.board-col h3 { display: flex; align-items: center; gap: 6px; }
+.board-item { margin: 6px 0; }
+.board-cards { font-size: 12.5px; margin-top: 4px; }
+.board-card-ref.removed .board-card-name { text-decoration: line-through; color: var(--muted-foreground); }
+.board-change { border: 1px solid var(--border); border-left: 4px solid var(--ok); border-radius: 7px; padding: 7px 10px; }
+.board-change.failed { border-left-color: var(--destructive); }
+.board-folds { display: flex; gap: 12px; align-items: baseline; margin: 8px 0 4px; font-size: 12.5px; }
+.meeting-board button.link { background: none; border: 0; padding: 0; font: inherit; color: var(--primary); cursor: pointer;
+  text-decoration: underline; text-underline-offset: 2px; }
+.meeting-board .board-fold { color: var(--muted-foreground); text-decoration: none; }
+main.board { grid-template-columns: minmax(0, 1fr); }
+main.board > :not(#side) { display: none !important; }
+main.board #side { border-left: 0; display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
+main.board #meeting-panel { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+main.board .meeting-board-top { display: grid; grid-template-columns: minmax(0, 1fr); max-width: 900px; }
+main.board .meeting-note-form textarea { min-height: 0; }
+main.board #meeting-panel-body { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+main.board .meeting-board-head { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: center; }
+main.board .meeting-board-head .meeting-notice { margin: 0; }
+main.board .meeting-consent { grid-template-columns: auto 260px auto; align-items: center; }
+main.board .meeting-board { display: grid; grid-template-columns: repeat(5, minmax(220px, 1fr)); gap: 12px; flex: 1;
+  min-height: 0; overflow-x: auto; padding-bottom: 12px; }
+main.board .board-col { display: flex; flex-direction: column; min-height: 0; background: var(--muted); border-radius: 8px;
+  padding: 0 8px 8px; }
+main.board .board-col-body { overflow-y: auto; min-height: 0; flex: 1; }
+main.board .board-col .meeting-note, main.board .board-col .board-item { background: var(--card); }
 .proposal-note.removal { border-left: 4px solid var(--hi); }
 .review-change { margin-top: 6px; } .review-change pre { font-size: 11.5px; overflow: auto; background: var(--muted);
   padding: 6px 8px; border-radius: 5px; }

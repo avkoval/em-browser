@@ -287,7 +287,8 @@ def _proposal(lines, index, match) -> dict | None:
             "notes": _ids(meta.group(2) or "", "N"), "slice_hashes": hashes, "change": "\n".join(change) + "\n",
             "comments": comments, "rationale": "\n".join(rationale).strip(),
             "applied": (keys.get("applied") or [None])[0], "apply_failed": (keys.get("apply-failed") or [None])[0],
-            "superseded_by": (keys.get("superseded-by") or [None])[0]}
+            "superseded_by": (keys.get("superseded-by") or [None])[0],
+            "heard": (keys.get("heard") or [None])[0]}
 
 
 def _question(lines, index, match) -> dict:
@@ -377,6 +378,98 @@ def discussion(state: dict, today: datetime.date, places: dict | None = None) ->
                       "about": about_label(n.get("about")), "link": about_link(n.get("about"), places)})
     return {"notice": NOTICE, "consent": f"{consent['date']}, {consent['participants']}" if consent else None,
             "note_input": consent is not None, "notes": notes}
+
+
+# --- the meeting board (review 2026-12-16, meeting board) ---------------------------------------------------------
+
+UNANSWERED = ("waiting", "screening", "held", "flagged")
+APPLIED = re.compile(r"^(\d{4}-\d{2}-\d{2})(?:\s+(\d{2}:\d{2}))?\b")
+
+
+def answered(note: dict) -> bool:
+    """A note the agent has dealt with (a proposal, a question, an acknowledgement) or the host discarded (D7)."""
+    return note["status"].split(":")[0].split(" ")[0] not in UNANSWERED
+
+
+def _status_link(status: str) -> str | None:
+    """The board item a note became: ``proposal D7`` → ``D7``, ``question Q5`` → ``Q5`` (the first one)."""
+    match = re.match(r"(?:proposal|question) ([DQ]\d+)", status)
+    return match.group(1) if match else None
+
+
+def change_cards(change: dict, places: dict | None) -> list[dict]:
+    """What a change touched, one entry per card, with its link where the card is on the model (D1, D5)."""
+    places = places or {}
+    cards = []
+    for key, verb in (("add_slices", "added"), ("replace_slices", "changed"), ("remove_slices", "removed")):
+        for s in change.get(key) or []:
+            sid = s if isinstance(s, str) else s["id"]
+            link = None if verb == "removed" else about_link({"slice": sid}, places)
+            cards.append({"kind": verb, "name": sid, "link": link})
+    for name in sorted(change.get("screens") or {}):
+        cards.append({"kind": "mockup", "name": name, "link": about_link({"screen": name}, places)})
+    for key, kind in (("glossary", "glossary"), ("diagrams", "diagram")):
+        for name in sorted(change.get(key) or {}):
+            cards.append({"kind": kind, "name": name, "link": None})
+    chapters = change.get("chapters") or []
+    for c in (chapters.items() if isinstance(chapters, dict) else ((c.get("id"), None) for c in chapters)):
+        cards.append({"kind": "chapter", "name": str(c[0]), "link": None})
+    return cards
+
+
+def _cards(p: dict, places: dict | None) -> tuple[str, list[dict]]:
+    try:
+        change = parse_change(p["change"])
+    except MeetingError:
+        return "", []
+    return change_words(change_summary(change)), change_cards(change, places)
+
+
+def _number(item_id: str) -> int:
+    return int(re.sub(r"\D", "", item_id) or 0)
+
+
+def board(state: dict, places: dict | None = None, preview_places: dict | None = None) -> dict:
+    """show-meeting-board / show-model-change-log: the open proposals and the changes written into the model.
+
+    ``places`` are the model's cards; ``preview_places`` also hold the slices open proposals add (drawn dashed), so a
+    proposal links to them. The notes, questions and voice log come from their own read models.
+    """
+    proposals, changes = [], []
+    for p in sorted(state["proposals"].values(), key=lambda p: _number(p["id"]), reverse=True):
+        words, cards = _cards(p, preview_places or places)
+        if p["state"] in ("TODO", "COMMENTED") and not p["applied"]:
+            proposals.append({"decision": p["id"], "title": p["title"], "state": p["state"], "changes": words,
+                              "cards": cards, "rationale": p["rationale"], "comments": p["comments"],
+                              "notes": p["notes"]})
+        elif p["state"] == "ACCEPTED" and (p["applied"] or p["apply_failed"]):
+            _, cards = _cards(p, places)
+            stamp = APPLIED.match(p["applied"] or "")
+            at = (stamp.group(1) + (" " + stamp.group(2) if stamp.group(2) else "")) if stamp else ""
+            heard = (p.get("heard") or "").split(": ", 1)[0] or None
+            item = {"decision": p["id"], "title": p["title"], "at": at, "time": _short(at), "cards": cards,
+                    "failed": None if p["applied"] else p["apply_failed"], "heard": heard}
+            if p["apply_failed"] and not p["applied"] and not p["superseded_by"]:
+                proposals.append({**item, "state": "ACCEPTED", "changes": words, "rationale": p["rationale"],
+                                  "comments": p["comments"], "notes": p["notes"]})
+            changes.append(item)
+    # newest first: by the time of applying; a failure (no time) by its decision number, after the timed ones
+    changes.sort(key=lambda c: (c["at"], _number(c["decision"])), reverse=True)
+    return {"proposals": proposals, "changes": changes}
+
+
+def _short(at: str) -> str:
+    """``2026-12-16 14:05`` → ``14:05`` when it is today's, else the date; an entry without a time shows its date."""
+    if " " not in at:
+        return at
+    day, time_ = at.split(" ")
+    return time_ if day == datetime.date.today().isoformat() else at
+
+
+def board_notes(notes: list[dict]) -> dict:
+    """The Notes column: unanswered notes first, answered ones folded (D7); each status links to its board item."""
+    linked = [{**n, "status_link": _status_link(n["status"])} for n in reversed(notes)]
+    return {"open": [n for n in linked if not answered(n)], "answered": [n for n in linked if answered(n)]}
 
 
 def _touches(proposal: dict, about: dict) -> str | None:
@@ -822,7 +915,7 @@ def revise_proposal(review: str, model: str, decision: str, *, change: str, repl
 
 
 def set_later(review: str, model: str, slice_id: str, later: str | None, *, to_group: bool,
-              today: datetime.date) -> tuple[str, str, list[dict]]:
+              today: datetime.date, now: datetime.datetime | None = None) -> tuple[str, str, list[dict]]:
     """set-slice-later: mark a slice for later (or bring it back) as a decision; ACCEPTED and applied at once, or TODO
     for the group (review 2026-12-02, slices for later, round 2: D6-D8)."""
     import yaml
@@ -855,14 +948,19 @@ def set_later(review: str, model: str, slice_id: str, later: str | None, *, to_g
                "title": title, "model_changed": not to_group}]
     review = _text(lines)
     if not to_group:
-        review, model, applied = apply_accepted(review, model, today=today)
+        review, model, applied = apply_accepted(review, model, today=today, now=now)
         events += [e for e in applied if e.get("decision") == decision]
     return review, model, events
 
 
-def apply_accepted(review: str, model: str, *, today: datetime.date) -> tuple[str, str, list[dict]]:
-    """apply-accepted-proposal automation: each ACCEPTED proposal not yet applied is written into the model (D5)."""
+def apply_accepted(review: str, model: str, *, today: datetime.date,
+                   now: datetime.datetime | None = None) -> tuple[str, str, list[dict]]:
+    """apply-accepted-proposal automation: each ACCEPTED proposal not yet applied is written into the model (D5).
+
+    ``#+applied:`` records the date, and the time when ``now`` is given (review 2026-12-16, meeting board, D5).
+    """
     state, lines, events = parse(review), _lines(review), []
+    stamp = f"{now:%Y-%m-%d %H:%M}" if now else today.isoformat()
     for p in state["proposals"].values():
         if p["state"] != "ACCEPTED" or p["applied"] or p["apply_failed"] or p["superseded_by"]:
             continue
@@ -876,7 +974,7 @@ def apply_accepted(review: str, model: str, *, today: datetime.date) -> tuple[st
             events.append({"type": "proposal/apply-failed", "decision": p["id"], "reason": reason})
             continue
         revision = hashlib.sha256(model.encode()).hexdigest()
-        lines = _set_keyword(lines, index, "applied", f"{today.isoformat()} model {revision[:12]}")
+        lines = _set_keyword(lines, index, "applied", f"{stamp} model {revision[:12]}")
         events.append({"type": "proposal/applied", "decision": p["id"], "model_revision": revision})
     return _text(lines), model, events
 
@@ -1273,11 +1371,12 @@ class MeetingFiles:
 
     def process(self, today: datetime.date | None = None) -> list[dict]:
         """The automations: screen new notes, apply accepted proposals. Safe to run any number of times."""
+        now = None if today else datetime.datetime.now()
         today = today or datetime.date.today()
 
         def step(review, model):
             review, screened = screen_pending(review, self.root or self.review.parent)
-            review, model, applied = apply_accepted(review, model, today=today)
+            review, model, applied = apply_accepted(review, model, today=today, now=now)
             return review, model, screened + applied
         return self.update(step)
 

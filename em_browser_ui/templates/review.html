@@ -3,9 +3,10 @@
 
 {% macro stat(value, label) %}<div class="review-stat"><b>{{ value }}</b><span class="meta">{{ label }}</span></div>{% endmacro %}
 
-{% macro text_field(L, key, value, placeholder) %}
+{% macro text_field(L, key, value, placeholder, prefix='review-') %}
 {# The browser never re-renders a field the reviewer is typing in: data-ignore-morph keeps it out of patches. #}
-<textarea id="review-{{ key }}" class="textarea review-comment" name="{{ key }}" placeholder="{{ placeholder }}" data-ignore-morph
+{#- prefix: the meeting board has the same fields as the review panel, under its own ids -#}
+<textarea id="{{ prefix }}{{ key }}" class="textarea review-comment" name="{{ key }}" placeholder="{{ placeholder }}" data-ignore-morph
   data-class:review-comment-dirty='$_dirty[{{ key|js }}]' data-class:review-comment-saved='$_saved[{{ key|js }}]'
   data-on:input='$_dirty[{{ key|js }}] = true; $_saved[{{ key|js }}] = false'
   data-on:input__debounce.3000ms="el.value.trim() && @post('/api/review', {contentType: 'form'})">{{ value or '' }}</textarea>

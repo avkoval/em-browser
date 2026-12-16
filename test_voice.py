@@ -136,7 +136,7 @@ class ApplyHeardModelChange(unittest.TestCase):
         self.assertIn("** ACCEPTED D5 Members cancel reservations", review)
         self.assertIn("#+heard: [12:40] Them: reserved copies are for that member only", review)
         self.assertIn("#+confirmed: 2026-12-02 14:05 in the terminal", review)
-        self.assertIn("#+applied: 2026-12-02 model", review)
+        self.assertIn("#+applied: 2026-12-02 14:05 model", review)
         self.assertIn("* Voice log\n\n- 14:05 [12:40] Them: D5 applied to the model", review)
 
     def test_a_model_or_review_changed_since_the_preview_is_refused_and_must_be_previewed_again(self):

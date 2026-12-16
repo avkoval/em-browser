@@ -31,7 +31,7 @@ try:
 except ImportError:
     sys.exit("em-browser needs PyYAML (Arch: pacman -S python-yaml; elsewhere: pip install pyyaml)")
 
-__version__ = "0.18.1"
+__version__ = "0.19.0"
 COMMANDS_HELP = """commands (each has its own --help, e.g. `em-browser review --help`):
   em-browser [MODEL]                write the offline HTML browser (this command; options above)
   em-browser review [MODEL] [--review R]   live reviewer: decide, comment, approve; --verbose, --background,
@@ -553,11 +553,40 @@ def diagram_info(diagram_file):
             "exists": diagram_file.exists()}
 
 
-def card_places(model_data):
-    """The cards a note can be about, with their chapter: ``{"slice": {id: chapter}, "screen": {name: chapter}}``."""
+def meeting_panel(model_data, review_file, root, lang, review=None):
+    """The Meeting panel's view and the meeting state, for the first page and every patch: notes, the agent and voice
+    status, and the meeting board (review 2026-12-16): proposals, changes, unanswered notes, questions, voice log."""
+    import datetime
+
+    import agent_runner
+    import meeting
+    import voice
+    text = review_file.read_text(encoding="utf-8") if review_file.exists() else ""
+    state = meeting.parse(text)
+    places = card_places(model_data)
+    view = meeting.discussion(state, datetime.date.today(), places)
+    view["agent"] = None
+    if root:
+        view["agent"] = agent_runner.view(root, review_file)
+        view["agent"]["elsewhere"] = agent_runner.running_elsewhere(root, review_file)
+    view["voice"] = voice.panel(root, review_file, lang)
+    board = meeting.board(state, places, card_places(model_data, proposed=True))
+    board["notes"] = meeting.board_notes(view["notes"])
+    review = review if review is not None else load_review(review_file, model_data["slices"])
+    board["questions"] = list(reversed(review["open_questions"]))
+    board["voice_log"] = list(reversed(voice.voice_log(text)))
+    view["board"] = board
+    return view, state
+
+
+def card_places(model_data, proposed=False):
+    """The cards a note can be about, with their chapter: ``{"slice": {id: chapter}, "screen": {name: chapter}}``.
+
+    ``proposed`` adds the slices open proposals would add, drawn dashed on the timeline (meeting board, D1).
+    """
     places = {"slice": {}, "screen": {}}
     for s in model_data["slices"].values():
-        if s.get("_proposal", {}).get("kind") == "proposed":
+        if s.get("_proposal", {}).get("kind") == "proposed" and not proposed:
             continue                       # a proposed slice is not in the model yet
         places["slice"][s["id"]] = s["_chapter"]
         if s.get("screen"):
@@ -593,17 +622,7 @@ def build(model_path, cfg, base, lang, review_path=None, diagram_path=None, revi
     editable = review_editable and bool(review and review.get("exists"))
     meeting_view = meeting_state = None
     if editable:            # the meeting panel needs the review server: notes are posted to it
-        import datetime
-
-        import meeting
-        meeting_state = meeting.parse(review_file.read_text(encoding="utf-8"))
-        meeting_view = meeting.discussion(meeting_state, datetime.date.today(), card_places(model_data))
-        if root:
-            import agent_runner
-            meeting_view["agent"] = agent_runner.view(root, review_file)
-            meeting_view["agent"]["elsewhere"] = agent_runner.running_elsewhere(root, review_file)
-        import voice
-        meeting_view["voice"] = voice.panel(root, review_file, lang)
+        meeting_view, meeting_state = meeting_panel(model_data, review_file, root, lang, review)
     data = page_data(model_data, review, diagram, root, meeting_state)
     page = render_page(data, review, lang=lang, editable=editable, meeting=meeting_view,
                        stream_url=(f"/api/review/stream?model_revision={data['modelRevision']}"

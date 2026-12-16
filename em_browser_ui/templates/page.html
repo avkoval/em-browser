@@ -10,7 +10,9 @@
     panel is one signal, _panel = card | review | meeting | "", available on every view. A route can open a panel
     (#!review/D3, #!meeting, #chapter/card); switching the panel by hand never fights the route, because a panel route
     is first replaced by its chapter. -#}
-{%- set follow_route = "!$route.startsWith('!') && ($_modelroute = $route); ($_routepanel || $_panel == 'card') && ($_panel = $_routepanel); $route.startsWith('!review/D') && ($_reviewtab = 'decisions'); $route.startsWith('!review/Q') && ($_reviewtab = 'questions'); $route.startsWith('!review/check-') && ($_reviewtab = 'slices')" -%}
+{#- A card link on the meeting board ($_fromboard) moves the timeline to the card and keeps the Meeting panel
+    (review 2026-12-16, meeting board, D3). -#}
+{%- set follow_route = "!$route.startsWith('!') && ($_modelroute = $route); ($_routepanel || $_panel == 'card') && !($_fromboard && $_panel == 'meeting') && ($_panel = $_routepanel); $_fromboard = false; $route.startsWith('!review/D') && ($_reviewtab = 'decisions'); $route.startsWith('!review/Q') && ($_reviewtab = 'questions'); $route.startsWith('!review/check-') && ($_reviewtab = 'slices')" -%}
 {%- set leave_panel_route = "($route == '!meeting' || $route == '!review' || $route.startsWith('!review/')) && (history.replaceState(null, '', '#' + $chap), $route = $chap)" -%}
 {%- macro panel_button(name, label, title) -%}
 <button type="button" class="btn" data-size="sm" title="{{ title }}"
@@ -42,7 +44,8 @@
                         "_panel": "", "_modelroute": "", "_screentab": "", "_consent": (meeting or {}).note_input or false, "_reviewtab": "overview", "_saving": false, "_sha": (review or {}).sha256 or "",
                         "_status": v.statuses, "_dirty": v.text_flags(), "_saved": v.text_flags(), "_questiontab": "open",
                         "_modelrev": d.modelRevision, "_requirementsrev": d.requirementsRevision, "_reviewrev": (review or {}).sha256 or "",
-                        "_chapters": v.chapter_ids, "_pops": [], "_popclosed": [], "_slicetab": "scenarios", "_maplayout": v.default_map_layout, "_maphover": ""}|js }}'
+                        "_chapters": v.chapter_ids, "_pops": [], "_popclosed": [], "_slicetab": "scenarios", "_maplayout": v.default_map_layout, "_maphover": "",
+                        "_board": false, "_fromboard": false, "_unfold": [], "_answering": []}|js }}'
       data-computed:chap='(c => $_chapters.includes(c) ? c : $_chapters.length == 1 ? $_chapters[0] : "")($route.split("/")[0])'
       data-computed:_requirementsopen="$route.split('/')[0] == '!requirements'"
       data-computed:_diagramsopen="$route.split('/')[0] == '!diagrams'"
@@ -53,15 +56,18 @@
                  $_zoom = +localStorage.getItem('em-zoom') || 1;
                  $_theme = localStorage.getItem('em-theme') || '';
                  $_allarrows = localStorage.getItem('em-all-arrows') == '1';
-                 $_maplayout = localStorage.getItem('em-chapter-layout') || '{{ v.default_map_layout }}'"
+                 $_maplayout = localStorage.getItem('em-chapter-layout') || '{{ v.default_map_layout }}'
+                 {%- if meeting %};
+                 localStorage.getItem('em-meeting-board') == '1' && ($_panel = 'meeting', $_board = true){% endif %}"
       data-on:hashchange__window="$route = decodeURIComponent(location.hash.slice(1)); $_screentab = ''; $_slicetab = 'scenarios'; {{ follow_route }}"
-      data-on:keydown__window="evt.key == 'Escape' && ($_pops.length ? ($_popclosed = [...$_popclosed, $_pops[0]], $_pops = $_pops.slice(1)) : $route.startsWith('!diagrams/') ? (location.hash = '!diagrams') : $route.startsWith('!requirements/') ? (location.hash = '!requirements') : ($_searchopen = false, $_panel = '', !$_requirementsopen && !$_diagramsopen && (location.hash = $chap)))">
+      data-on:keydown__window="evt.key == 'Escape' && ($_pops.length ? ($_popclosed = [...$_popclosed, $_pops[0]], $_pops = $_pops.slice(1)) : $route.startsWith('!diagrams/') ? (location.hash = '!diagrams') : $route.startsWith('!requirements/') ? (location.hash = '!requirements') : $_board && $_panel == 'meeting' ? ($_board = false) : ($_searchopen = false, $_panel = '', !$_requirementsopen && !$_diagramsopen && (location.hash = $chap)))">
 {#- Theme and zoom are per-viewer preferences: remembered in this browser, never sent to a server. -#}
 {#- No stored choice: follow the OS. The .dark class switches the shadcn/Basecoat tokens. -#}
 <span hidden data-effect="(t => (document.documentElement.dataset.theme = t, document.documentElement.classList.toggle('dark', t == 'dark')))($_theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'))"></span>
 <span hidden data-effect="$_theme && localStorage.setItem('em-theme', $_theme)"></span>
 <span hidden data-effect="localStorage.setItem('em-zoom', $_zoom)"></span>
 <span hidden data-effect="localStorage.setItem('em-all-arrows', $_allarrows ? '1' : '0')"></span>
+{% if meeting %}<span hidden data-effect="localStorage.setItem('em-meeting-board', $_board && $_panel == 'meeting' ? '1' : '0')"></span>{% endif %}
 <header>
   <h1><a href="#">{{ d.title }}</a></h1>
   <nav class="views" aria-label="{{ L.views }}">
@@ -95,7 +101,7 @@
   <button type="button" class="btn" data-variant="outline" data-size="icon-sm" title="{{ L.theme }}"
     data-on:click="$_theme = ($_theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) == 'dark' ? 'light' : 'dark'">◐</button>
 </header>
-<main id="main" data-class:nopanel="!$_panel">
+<main id="main" data-class:nopanel="!$_panel" data-class:board="$_board && $_panel == 'meeting'">
   <div id="canvas" data-show="!$_requirementsopen && !$_diagramsopen">
     {{ tl.index(v) }}
     {{ tl.canvas(v) }}

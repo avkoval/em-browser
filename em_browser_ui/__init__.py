@@ -314,7 +314,7 @@ class View:
         target = {n["id"]: f"screen:{n['label']}" if n["kind"] == "screen" else n.get("goto") or n["id"]
                   for n in chapter["nodes"]}
         # notes waiting for the agent: on the screen card, or on the slice's first command / read-model card
-        waiting, marked = self.waiting(), set()
+        waiting, marked, first = self.waiting(), set(), set()
         nodes = []
         for n in chapter["nodes"]:
             sid = n["slice"]
@@ -330,11 +330,15 @@ class View:
                 "sub_text": clip(n["sub"], (16 if waiting_count else 22) if done else 32), "target": target[n["id"]],
                 # a selection keeps this card when it is the card, a neighbour, or an arrow touching it
                 "keep": sorted({n["id"], target[n["id"]], *neighbours[n["id"]], *(target[m] for m in neighbours[n["id"]]),
-                                *touching[n["id"]]}),
+                                *touching[n["id"]], *([f"s:{sid}"] if sid and not n["ghost"] else [])}),
                 "near": sorted(neighbours[n["id"]]),
                 "later": bool(slice_data.get("_later")), "done": done,
                 "review": sid in self.statuses, "known": sid in self.checks,
                 "waiting": waiting_count,
+                # the slice's first own card scrolls into view on its slice route (#chapter/s:slice), e.g. from a
+                # card link on the meeting board (review 2026-12-16, meeting board, D3)
+                "slice_route": f"s:{sid}" if sid and n["kind"] not in ("screen", "event") and not n["ghost"]
+                and sid not in first and not first.add(sid) else "",
             })
         lanes = []
         for lane in chapter["lanes"]:
@@ -735,6 +739,13 @@ def render_meeting_body(meeting: dict, *, lang: str) -> str:
     """The meeting panel's content (``#meeting-panel-body``): notice, consent, notes. Patched after every change."""
     L = LABELS.get(lang, LABELS["en"])
     return f'<div id="meeting-panel-body">{env.get_template("meeting.html").module.body(L, meeting)}</div>'
+
+
+def render_notes_page(meeting: dict, *, lang: str) -> str:
+    """Every note of the meeting, newest first, on its own page (review 2026-12-16, meeting board, D7)."""
+    return env.get_template("notes.html").render(L=LABELS.get(lang, LABELS["en"]), lang=lang,
+                                                 notes=list(reversed(meeting["notes"])), css=bundle("page.css"),
+                                                 basecoat=bundle("basecoat.css"), datastar=bundle("datastar.js"))
 
 
 def popup_key(item: dict) -> str:

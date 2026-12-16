@@ -1,0 +1,26 @@
+{%- import 'meeting.html' as mt -%}
+{#- Every note of the meeting on its own page (review 2026-12-16, meeting board, D7): "See all" on the Notes column
+    opens it in a new tab. Rendered when opened; card links go back to the reviewer's model. -#}
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ L.all_notes }}</title>
+<style>
+{{ basecoat }}
+{{ css }}
+body.notes-page { display: block; height: auto; max-width: 860px; margin: 0 auto; padding: 16px; }
+</style>
+<script type="module">
+{{ datastar }}
+</script>
+</head>
+<body class="notes-page" data-init="(t => document.documentElement.classList.toggle('dark', t == 'dark'))(localStorage.getItem('em-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'))">
+<h1>{{ L.all_notes }} <span class="review-tab-count">{{ notes|length }}</span></h1>
+<p class="meta"><a href="/">{{ L.back_to_model }}</a> · {{ L.all_notes_reload }}</p>
+<div class="meeting-board notes-list">
+{% for n in notes %}{{ mt.page_note(L, n) }}{% else %}<span class="none">—</span>{% endfor %}
+</div>
+</body>
+</html>

@@ -800,6 +800,15 @@ slices:
         then:
           - {type: review/decision-changed, decision: D3, state: ACCEPTED, revision: hash-b, backup_created: true}
           - {type: proposal/applied, decision: D3}
+      # Review 2026-12-16 (meeting board) D4.
+      - name: a proposal accepted on the meeting board is saved and applied like a click on the review screen
+        given:
+          - {type: proposal/submitted, decision: D7, state: TODO}
+          - {type: review/snapshot-read, revision: hash-a}
+        when: {type: review/change-decision, decision: D7, state: ACCEPTED, expected_revision: hash-a, from: meeting-board}
+        then:
+          - {type: review/decision-changed, decision: D7, state: ACCEPTED, revision: hash-b, backup_created: true}
+          - {type: proposal/applied, decision: D7}
 
   # Review 2026-11-30 D12: approval from the review screen.
   - id: approve-review
@@ -1101,6 +1110,179 @@ slices:
         given: []
         then: {notice: 'Notes in this panel are processed by an AI agent.', consent: null, note_input: disabled}
 
+  # Review 2026-12-16 (meeting board): the Meeting panel as columns, expandable to the whole window.
+  - id: show-meeting-board
+    chapter: meeting
+    type: state-view
+    screen: meeting-panel
+    read_model: meeting-board
+    events: [meeting/note-added, meeting/notes-acknowledged, meeting/note-held, meeting/note-flagged,
+             proposal/submitted, proposal/revised, proposal/applied, proposal/apply-failed, question/asked,
+             review/decision-changed, voice/model-change-confirmed, voice/review-change-confirmed]
+    gt:
+      - name: the board has one column per step of a note, in the order a note travels
+        given:
+          - {type: meeting/note-added, note: N1, text: 'Members cancel reservations themselves.'}
+          - {type: meeting/note-added, note: N2, text: 'Depends on the branch.'}
+          - {type: proposal/submitted, decision: D7, title: Add slice cancel-reservation, based_on: [N1]}
+          - {type: question/asked, question: Q5, based_on: [N2]}
+        params: {expanded: true}
+        then:
+          columns: [Notes, Proposals, Questions, Changes, Voice log]
+          notes: [{note: N2, status: 'question Q5'}, {note: N1, status: 'proposal D7'}]
+          proposals: [{decision: D7, state: TODO, buttons: [TODO, COMMENTED, ACCEPTED, REJECTED]}]
+          questions: [{question: Q5, state: OPEN}]
+      - name: in the side panel the same columns are sections, one under another
+        given:
+          - {type: meeting/note-added, note: N1}
+          - {type: proposal/submitted, decision: D7, based_on: [N1]}
+        params: {expanded: false}
+        then: {sections: [Notes, Proposals, Questions, Changes, Voice log], counts: {Notes: 1, Proposals: 1}}
+      - name: a note's status links to the proposal or question it became
+        given:
+          - {type: meeting/note-added, note: N1}
+          - {type: proposal/submitted, decision: D7, based_on: [N1]}
+        then: {notes: [{note: N1, status: 'proposal D7', status_link: 'D7 in the Proposals column'}]}
+      - name: a proposal card says what it changes and links to its dashed cards on the model
+        given:
+          - {type: proposal/submitted, decision: D8, title: Staff can cancel too,
+             change: {add_slices: [staff-cancel-reservation], replace_slices: [cancel-reservation]}}
+        then:
+          proposals:
+            - {decision: D8, changes: 'adds staff-cancel-reservation; changes cancel-reservation',
+               card_links: ['#lending/s:staff-cancel-reservation', '#lending/s:cancel-reservation']}
+      - name: an accepted proposal leaves the Proposals column and appears under Changes
+        given:
+          - {type: proposal/submitted, decision: D7, based_on: [N1]}
+          - {type: review/decision-changed, decision: D7, state: ACCEPTED}
+          - {type: proposal/applied, decision: D7}
+        then: {proposals: [], changes: [{decision: D7}]}
+      - name: a COMMENTED proposal stays in the column and shows the comment the agent is answering
+        given:
+          - {type: proposal/submitted, decision: D7}
+          - {type: review/decision-changed, decision: D7, state: COMMENTED, comment: only before pickup}
+        then: {proposals: [{decision: D7, state: COMMENTED, comments: [only before pickup]}]}
+      - name: a question is answered on the board and the answer is saved to the review file
+        given: [{type: question/asked, question: Q5, based_on: [N2]}]
+        params: {answer: 'Per branch; the branch sets the rule.'}
+        then: {questions: [{question: Q5, state: DECIDED, answer: 'Per branch; the branch sets the rule.'}]}
+      - name: the voice log column lists the voice agent's confirmed changes, newest first
+        given:
+          - {type: voice/review-change-confirmed, voice_log: '14:07 [03:10] Me: D3 ACCEPTED'}
+          - {type: voice/model-change-confirmed, decision: D9, voice_log: '14:09 [05:20] Them: D9 applied to the model'}
+        then: {voice_log: ['14:09 [05:20] Them: D9 applied to the model', '14:07 [03:10] Me: D3 ACCEPTED']}
+      - name: an empty column says so and keeps its place
+        given: []
+        params: {expanded: true}
+        then: {columns: [Notes, Proposals, Questions, Changes, Voice log], every_column: '—'}
+      # Review 2026-12-16 (meeting board) D7, after Q2.
+      - name: notes the agent has not answered come first and answered notes fold under Answered
+        given:
+          - {type: meeting/note-added, note: N1}
+          - {type: proposal/submitted, decision: D7, based_on: [N1]}
+          - {type: meeting/note-added, note: N2}
+          - {type: meeting/note-added, note: N3}
+          - {type: meeting/note-held, note: N3, reasons: [url]}
+        then: {notes: [{note: N3, status: 'held: url'}, {note: N2, status: waiting for agent}],
+               answered: {label: Answered (1), folded: true, notes: [N1]}}
+      - name: See all opens a page with every note of the meeting
+        given:
+          - {type: meeting/note-added, note: N1, text: 'Members cancel reservations themselves.'}
+          - {type: proposal/submitted, decision: D7, based_on: [N1]}
+          - {type: meeting/note-added, note: N2, about: {slice: borrow-copy}}
+        params: {clicked: See all}
+        then: {page: /meeting/notes, opens_in: new tab,
+               notes: [{note: N1, status: 'proposal D7', text: 'Members cancel reservations themselves.'},
+                       {note: N2, about: borrow-copy, link: '/#lending/s:borrow-copy'}]}
+
+  - id: expand-meeting-board
+    chapter: meeting
+    type: state-view
+    screen: meeting-panel
+    read_model: meeting-board
+    events: [meeting/note-added]
+    gt:
+      - name: the m key opens the Meeting panel expanded over the whole window
+        given: [{type: meeting/note-added, note: N1}]
+        params: {panel: closed, key: m, focus: page}
+        then: {panel: meeting, expanded: true, model: hidden}
+      - name: m again or Escape shrinks the board back to the side panel
+        given: [{type: meeting/note-added, note: N1}]
+        params: {expanded: true, key: Escape}
+        then: {panel: meeting, expanded: false, model: shown}
+      - name: m typed in a text field is text, not the shortcut
+        given: []
+        params: {expanded: false, focus: note field, key: m}
+        then: {expanded: false, note_field: 'm'}
+      - name: a button in the panel header expands and shrinks the board
+        given: []
+        params: {expanded: false, clicked: Expand}
+        then: {expanded: true, button: Shrink}
+      - name: a card link on the expanded board shrinks it and jumps to the card on the model
+        given:
+          - {type: proposal/submitted, decision: D7, change: {add_slices: [cancel-reservation]}}
+          - {type: proposal/applied, decision: D7}
+        params: {expanded: true, clicked: 'cancel-reservation in the Changes column'}
+        then: {expanded: false, panel: meeting, route: '#lending/s:cancel-reservation', highlighted: cancel-reservation}
+      - name: the board shows the agent and voice status above the columns, and the note field stays at hand
+        given: []
+        params: {expanded: true}
+        then: {header: [agent status, voice status, note field], columns_scroll: each column on its own}
+      - name: the static file has no board
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {server: false, key: m}
+        then: {expanded: false, panel: none}
+      # Review 2026-12-16 (meeting board) D6, after Q1.
+      - name: the expanded board is remembered in this browser and comes back after a reload
+        given: [{type: meeting/note-added, note: N1}]
+        params: {expanded: true, reloaded: true}
+        then: {panel: meeting, expanded: true, stored: {em-meeting-board: '1'}}
+
+  - id: show-model-change-log
+    chapter: meeting
+    type: state-view
+    screen: meeting-panel
+    read_model: model-change-log
+    events: [proposal/applied, proposal/apply-failed, voice/model-change-confirmed]
+    gt:
+      - name: each applied proposal is a line with its time, decision and a link per card it changed
+        given:
+          - {type: proposal/submitted, decision: D7, title: Add slice cancel-reservation,
+             change: {add_slices: [cancel-reservation], replace_slices: [borrow-copy]}}
+          - {type: proposal/applied, decision: D7, at: '2026-12-16 14:05'}
+        then:
+          changes:
+            - {time: '14:05', decision: D7, title: Add slice cancel-reservation,
+               cards: [{added: cancel-reservation, link: '#lending/s:cancel-reservation'},
+                       {changed: borrow-copy, link: '#lending/s:borrow-copy'}]}
+      - name: changes are listed newest first
+        given:
+          - {type: proposal/applied, decision: D7, at: '2026-12-16 14:05'}
+          - {type: proposal/applied, decision: D9, at: '2026-12-16 14:20'}
+        then: {changes: [{decision: D9}, {decision: D7}]}
+      - name: a removed slice is named without a link, crossed out
+        given:
+          - {type: proposal/submitted, decision: D9, change: {remove_slices: [remind-overdue]}}
+          - {type: proposal/applied, decision: D9}
+        then: {changes: [{decision: D9, cards: [{removed: remind-overdue, link: null}]}]}
+      - name: screen mockups, glossary and chapter entries are named in the line
+        given:
+          - {type: proposal/submitted, decision: D10, change: {screens: {catalogue: {mockup: '…'}}, glossary: {hold: '…'}}}
+          - {type: proposal/applied, decision: D10}
+        then: {changes: [{decision: D10, cards: [{mockup: catalogue, link: '#lending/screen:catalogue'}, {glossary: hold}]}]}
+      - name: a proposal that could not be applied is shown with its reason
+        given:
+          - {type: proposal/submitted, decision: D8, change: {replace_slices: [borrow-copy]}}
+          - {type: proposal/apply-failed, decision: D8, reason: 'borrow-copy changed since the proposal'}
+        then: {changes: [{decision: D8, failed: 'borrow-copy changed since the proposal'}]}
+      - name: a change the voice agent applied says it was heard
+        given: [{type: voice/model-change-confirmed, decision: D9, heard: '[12:40] Them', model_changed: true}]
+        then: {changes: [{decision: D9, heard: '[12:40] Them'}]}
+      - name: a proposal applied before times were recorded shows its date
+        given: [{type: proposal/applied, decision: D3, org_line: '#+applied: 2026-12-02 model 3f9a1c2b7d40'}]
+        then: {changes: [{decision: D3, time: '2026-12-02'}]}
+
+
   - id: read-agent-inbox
     chapter: meeting
     type: state-view
@@ -1379,6 +1561,13 @@ slices:
           - {type: review/decision-changed, decision: D8, state: ACCEPTED}
         when: {type: proposal/apply, decision: D8, current_model_revision: model-b}
         then: [{type: proposal/applied, decision: D8, model_revision: model-c}]
+      # Review 2026-12-16 (meeting board) D5: the time of applying, for the change log.
+      - name: an applied proposal records the date and time it was written into the model
+        given:
+          - {type: proposal/submitted, decision: D7, change: {add_slices: [cancel-reservation]}, slice_hashes: {}}
+          - {type: review/decision-changed, decision: D7, state: ACCEPTED}
+        when: {type: proposal/apply, decision: D7, current_model_revision: model-a, now: '2026-12-16 14:05'}
+        then: [{type: proposal/applied, decision: D7, org_line: '#+applied: 2026-12-16 14:05 model 3f9a1c2b7d40'}]
 
   # Review Q3.
   - id: ask-question

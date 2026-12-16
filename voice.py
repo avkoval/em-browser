@@ -217,7 +217,7 @@ def apply(review: str, model: str, record: dict, *, confirmed_by: str, confirmat
                "heard": heard["ref"], "confirmed": confirmed, "model_changed": accepted,
                "voice_log": f"{now:%H:%M} {heard['ref']}: {what}{log_suffix}"}]
     if accepted:
-        new_review, model, applied = meeting.apply_accepted(new_review, model, today=now.date())
+        new_review, model, applied = meeting.apply_accepted(new_review, model, today=now.date(), now=now)
         events += [e for e in applied if e.get("decision") == decision]
     return new_review, model, events
 

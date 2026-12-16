@@ -1,0 +1,128 @@
+#+title: em-browser — the meeting board: the Meeting panel as columns, expandable to the whole window
+#+date: 2026-12-16
+#+language: en
+#+TODO: TODO COMMENTED | ACCEPTED REJECTED
+#+TODO: OPEN | DECIDED
+
+Model: [[file:event-model.yaml][event-model.yaml]], chapter =meeting=, new slices =show-meeting-board=,
+=expand-meeting-board=, =show-model-change-log=; new scenarios in =change-review-decision= and
+=apply-accepted-proposal=.
+
+Why: during a meeting the Meeting panel is one long list of notes in a narrow side panel. What the agent proposed,
+what it asked, what was written into the model and what the voice agent heard are mixed in it, and a proposal has to
+be accepted in another panel (Review → Decisions). The group should see the whole flow on the big screen at once, act
+on it there, and see every change the model received, with a link to the card that changed.
+
+The answers given in chat before this review (2026-12-16) set the direction: columns that follow a note's way; the
+decision step stays; the =m= key expands the board over the model; a card link shrinks the board and jumps to the card.
+
+Approved 2026-12-16
+
+* Decisions
+
+** ACCEPTED D1 The Meeting panel shows five columns, in the order a note travels
+=Notes= → =Proposals= → =Questions= → =Changes= → =Voice log=.
+
+- *Notes*: every note, newest first, as now. Its status ("proposal D7", "question Q5") links to that item in its
+  column. Held notes keep Release / Discard.
+- *Proposals*: open decisions (TODO and COMMENTED) and accepted ones that could not be applied. Each card: id, title,
+  state switch (D4), one line of what it changes with a link per card (dashed on the model), the rationale folded,
+  the reviewer comments.
+- *Questions*: OPEN questions with an answer field (D4); DECIDED ones fold below.
+- *Changes*: the model change log (D5).
+- *Voice log*: the review's voice log, newest first, as the Voice section shows it now.
+
+The note field, the agent status (Start / Stop) and the voice status stay above the columns. Each column scrolls on
+its own; an empty column shows "—" and keeps its place, so columns never jump sideways.
+
+** ACCEPTED D2 Expanded, the board covers the whole window; in the side panel the columns are sections
+In the side panel the same five parts are sections, one under another, each with its count in the heading. Expanded,
+the panel covers the whole window (the model is hidden) and the parts become side-by-side columns. Same content, same
+order; only the layout changes, so nothing is "only on the big screen".
+
+** ACCEPTED D3 The =m= key and a header button expand and shrink; Escape shrinks; a card link shrinks and jumps
+- =m= (outside text fields, like =d= and =/=) toggles the board. With the panel closed, =m= opens it expanded.
+- A button in the panel header, "Expand" / "Shrink", does the same.
+- Escape first closes a pop-up, then shrinks the board, then closes the panel (as now).
+- Any card link on the board (a proposal's cards, a change's cards, a note's card) shrinks the board, keeps the
+  Meeting panel open in the side, moves the timeline to the card and highlights it.
+- Whether the board is expanded is remembered in this browser (D6, after Q1).
+- The offline HTML file has no Meeting panel, so neither the board nor =m=.
+
+** ACCEPTED D4 Proposals are decided and questions answered on the board itself
+A proposal card carries the decision state switch (TODO / COMMENTED / ACCEPTED / REJECTED) and the comment field, the
+same controls as Review → Decisions and the decision pop-up; ACCEPTED is saved and applied at once (scenario
+"accepted on the meeting board" in =change-review-decision=). A question card carries the answer field of Review →
+Questions; saving it marks the question DECIDED. No new commands: both use the review editor's existing ones, so the
+review file stays the single record.
+
+Kept as it is (chat answer): the agent never writes into the model without a decision. A proposal is drawn on the
+model at once as dashed cards (=show-proposal-preview=), and is written to the YAML only when accepted.
+
+** ACCEPTED D5 The Changes column: one line per change written into the model, with a link per card
+Built from the review file only (ACCEPTED decisions with =#+applied= or =#+apply-failed=), so it survives restarts
+and needs no new file. A line: time, decision id and title, then each card it touched:
+
+- added / changed slice → its name, linking to the card (=#chapter/s:slice=);
+- removed slice → its name crossed out, no link;
+- screen mockup → the screen, linking to its pop-up; glossary, chapter and diagram entries → named, no link;
+- not applied → the reason in red (=#+apply-failed=), so the group sees it at once;
+- applied by the voice agent → "heard [12:40] Them".
+
+Newest first. To show a time, =#+applied:= records it from now on: =#+applied: 2026-12-16 14:05 model 3f9a1c2b7d40=.
+Older lines without a time show their date.
+
+* Decisions after the answers
+
+Both come from the answers to Q1 and Q2, given while approving; they are recorded as accepted for that reason.
+
+** ACCEPTED D6 The expanded board is remembered in this browser
+Like the theme and the chapter-map layout (=localStorage=, key =em-meeting-board=). A page reloaded while the board
+was expanded opens the Meeting panel expanded again; shrinking it or closing the panel stores that too.
+
+** ACCEPTED D7 Unanswered notes first; answered notes fold; "See all" opens every note on its own page
+The Notes column lists the notes the agent has not answered yet (waiting, screening, held, flagged), newest first.
+Notes answered by a proposal, a question or an acknowledgement, and discarded ones, fold under "Answered (N)", opened
+with one click. "See all" opens =/meeting/notes= in a new tab: every note of the review in full, newest first, with
+its time, status and card link (links go back to the reviewer's model). The page is rendered when it is opened;
+reloading it shows newer notes.
+
+* Scenarios added after the answers
+
+- =show-meeting-board=: "notes the agent has not answered come first and answered notes fold under Answered", "See
+  all opens a page with every note of the meeting" (D7).
+- =expand-meeting-board=: "the expanded board is remembered in this browser and comes back after a reload" (D6).
+
+* Slices to review [0/5]
+
+- [X] =show-meeting-board= — the five columns, sections in the side panel, status links, proposal and question cards
+  with their controls, empty columns (D1, D2, D4).
+- [X] =expand-meeting-board= — =m=, the header button, Escape, the card link that shrinks and jumps, not in the
+  offline file (D3).
+- [X] =show-model-change-log= — the Changes column: links per card, removed slices, mockups and glossary, failures,
+  voice-applied changes, old entries without time (D5).
+- [X] =change-review-decision= — the new scenario: accepted on the meeting board (D4).
+- [X] =apply-accepted-proposal= — the new scenario: the time of applying is recorded (D5).
+
+* Open questions
+
+** DECIDED Q1 Remember the expanded board across reloads?
+The reviewer reloads the page after a server restart or a review-file switch. Should the board come back expanded
+(remembered in this browser, like the theme and the chapter-map layout), or always start in the side panel? Agent
+recommendation: remember it, per browser; on a projector during a meeting a reload should not drop back to the model.
+*** Answer
+ok lets remember it, really not very important for me but OK may be its a useful feature
+
+** DECIDED Q2 Should answered notes fold away?
+In a long meeting the Notes column grows to dozens of notes, most already answered by a proposal or a question.
+Agent recommendation: show notes the agent has not answered yet (waiting, screening, held, flagged) first, and fold
+the answered ones under "Answered (N)", opened with one click.
+*** Answer
+yes, but for that case it makes sense to have 'see all' with a link to a separate page where all notes are displayed?
+
+** DECIDED Q3 Keys for a proposal on the board?
+Accepting is one click on ACCEPTED. Should there also be keys, for example =j= / =k= to move between proposal cards and
+=a= / =r= / =c= to accept, reject or comment the selected one? Agent recommendation: not in this round; buttons first,
+keys once the board is used in a real meeting.
+*** Answer
+ok not in this round
