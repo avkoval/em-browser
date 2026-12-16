@@ -88,7 +88,7 @@ class AddDiscussionNote(unittest.TestCase):
         text = "Members should be able to cancel a reservation before pickup."
         review, events = meeting.add_note(review, text, now=NOW)
         self.assertEqual(events, [{"type": "meeting/note-added", "note": "N3", "text": text, "at": "2026-11-29T14:05"}])
-        self.assertIn("** N3 14:05\n", review)
+        self.assertIn("** N3 2026-11-29 14:05\n", review)
         self.assertEqual(state_of(review)["notes"]["N3"]["text"], text)
 
     def test_a_note_is_appended_even_when_the_review_file_changed_meanwhile(self):

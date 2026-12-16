@@ -741,6 +741,24 @@ def render_meeting_body(meeting: dict, *, lang: str) -> str:
     return f'<div id="meeting-panel-body">{env.get_template("meeting.html").module.body(L, meeting)}</div>'
 
 
+def render_meetings(texts: dict, route: str, *, lang: str, places: dict | None = None, current: str | None = None,
+                    agent: dict | None = None, error: str = "") -> str:
+    """The Meetings view for a route: the list (``!meetings``) or one meeting (``!meetings/<file>/<day>``), as
+    ``#meetings-body`` (review 2026-12-16, meeting analysis, D2-D4)."""
+    import analysis
+    import meeting
+    module = env.get_template("meetings.html").module
+    L = LABELS.get(lang, LABELS["en"])
+    parts = route.split("/", 2)
+    if len(parts) == 3 and parts[1] and parts[2]:
+        try:
+            m = analysis.meeting_view(texts, parts[1], parts[2], places, current)
+            return str(module.body(L, None, m, agent, error))
+        except meeting.MeetingError as exc:
+            error = error or str(exc).split(": ", 1)[-1]
+    return str(module.body(L, analysis.past_meetings(texts), None, agent, error))
+
+
 def render_notes_page(meeting: dict, *, lang: str) -> str:
     """Every note of the meeting, newest first, on its own page (review 2026-12-16, meeting board, D7)."""
     return env.get_template("notes.html").render(L=LABELS.get(lang, LABELS["en"]), lang=lang,

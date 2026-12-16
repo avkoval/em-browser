@@ -23,7 +23,7 @@ from pathlib import Path
 import meeting
 import server_control
 
-COMMANDS = ("inbox", "propose", "revise", "ack", "ask", "flag")
+COMMANDS = ("inbox", "propose", "revise", "ack", "ask", "flag", "summarise")
 DEFAULTS = {"cli": "claude", "model": None, "run_seconds": 180, "run_budget_usd": 0.5, "runs_per_hour": 30,
             "reads_outside_project": None}
 # The meeting agent's permissions for Claude Code (meeting review D12); docs/meeting-agent-settings.json is this.
@@ -37,10 +37,11 @@ ACTION_SCHEMA = {
     "type": "object", "additionalProperties": False, "required": ["actions"],
     "properties": {"actions": {"type": "array", "items": {
         "type": "object", "additionalProperties": False,
-        "required": ["kind", "notes", "decision", "title", "rationale", "change", "reply", "text", "reason"],
-        "properties": {"kind": {"type": "string", "enum": ["propose", "revise", "ask", "ack", "flag"]},
+        "required": ["kind", "notes", "decision", "title", "rationale", "change", "reply", "text", "reason",
+                     "summary"],
+        "properties": {"kind": {"type": "string", "enum": ["propose", "revise", "ask", "ack", "flag", "summarise"]},
                        "notes": _LIST, "decision": _TEXT, "title": _TEXT, "rationale": _TEXT,
-                       "change": _TEXT, "reply": _TEXT, "text": _TEXT, "reason": _TEXT}}}}}
+                       "change": _TEXT, "reply": _TEXT, "text": _TEXT, "reason": _TEXT, "summary": _TEXT}}}}}
 
 
 class AgentError(ValueError):
@@ -64,8 +65,12 @@ def files_of(root: Path, review: Path) -> dict:
             "log": folder / "agent.log"}
 
 
-def check_can_start(conf: dict, state: dict, today: datetime.date) -> str:
-    """D7 and D8/Q4: the chosen CLI exists, today's consent is recorded, Codex only with the reads accepted."""
+def check_can_start(conf: dict, state: dict, today: datetime.date, box: dict | None = None) -> str:
+    """D7 and D8/Q4: the chosen CLI exists, today's consent is recorded, Codex only with the reads accepted.
+
+    After a meeting, an inbox holding only what the analysis sent needs no consent line for today (meeting analysis
+    review 2026-12-16, D8): those notes went to the agent under their own meeting's consent.
+    """
     cli = conf["cli"]
     if cli not in ("claude", "codex"):
         raise AgentError("invalid", f"agent cli is claude or codex, not {cli}")
@@ -78,7 +83,9 @@ def check_can_start(conf: dict, state: dict, today: datetime.date) -> str:
         raise AgentError("invalid", "Codex can read files outside the project and `codex exec` cannot limit that; "
                                     "set agent: {cli: codex, reads_outside_project: allowed} in em-browser.yaml to "
                                     "accept it (agent runner review, D9 and Q4)")
-    if not meeting.today_consent(state, today):
+    import analysis
+    after_meeting = box is not None and items_of(box) and analysis.only_analysis_items(box)
+    if not meeting.today_consent(state, today) and not after_meeting:
         raise AgentError("consent missing", "record that the participants were told before starting the agent")
     return exe
 
@@ -86,15 +93,17 @@ def check_can_start(conf: dict, state: dict, today: datetime.date) -> str:
 # --- one run --------------------------------------------------------------------------------------------------------
 
 def items_of(box: dict) -> list[str]:
-    """The inbox as item ids: notes, commented and failed proposals, answered questions."""
+    """The inbox as item ids: notes, commented and failed proposals, answered questions, summary requests."""
     return ([n["note"] for n in box["new_notes"]] + [p["decision"] for p in box["commented_proposals"]]
-            + [p["decision"] for p in box["failed_proposals"]] + [q["question"] for q in box["answered_questions"]])
+            + [p["decision"] for p in box["failed_proposals"]] + [q["question"] for q in box["answered_questions"]]
+            + [s["summary"] for s in box.get("summary_requests") or []])
 
 
 def prompt(box: dict, model: Path, review: Path, cli: str) -> str:
     how = (f"Answer with em-browser's commands, for example:\n"
            f"  em-browser propose {model} --review {review} --title '…' --notes N3 --rationale '…' --change-yaml '…'\n"
            f"  em-browser ack {model} --review {review} N4 --reason '…'\n"
+           f"  em-browser summarise {model} --review {review} S1 --text '…'\n"
            f"(also revise, ask, flag; see the instructions). Run `em-browser <command> --help` for the options."
            if cli == "claude" else
            "Answer with the actions JSON only (one action per item; the change is YAML text).")
@@ -137,6 +146,10 @@ def apply_actions(files: meeting.MeetingFiles, actions: list[dict]) -> list[str]
             elif kind == "flag":
                 files.run(lambda review, model: meeting.flag_note(review, (a.get("notes") or [""])[0],
                                                                   a.get("reason", "")))
+            elif kind == "summarise":
+                import analysis
+                files.run(lambda review, model: analysis.write_summary(review, a.get("summary", ""), a.get("text", ""),
+                                                                       now=datetime.datetime.now()))
             else:
                 raise meeting.MeetingError("invalid", f"unknown action {kind}")
         except meeting.MeetingError as exc:
@@ -174,7 +187,7 @@ class Runner:
     def run_once(self) -> dict | None:
         """One step: answer what is waiting, or report listening / paused. Returns what happened, for the tests."""
         self.files.process()
-        box = meeting.inbox(self.files.state(), self.model.read_text(encoding="utf-8"))
+        box = self.files.inbox()
         pending = [i for i in items_of(box) if i not in self.failed]
         if not pending:
             self.status("listening")
@@ -190,7 +203,7 @@ class Runner:
         self.status("working", pending, datetime.datetime.now().strftime("%H:%M"))
         outcome = self._run(box, pending)
         self.files.process()
-        still = set(items_of(meeting.inbox(self.files.state(), self.model.read_text(encoding="utf-8"))))
+        still = set(items_of(self.files.inbox()))
         unanswered = [i for i in pending if i in still]
         for item in unanswered:
             self.attempts[item] = self.attempts.get(item, 0) + 1
@@ -320,7 +333,8 @@ def _start(model: Path, review: Path, cfg: dict, root: Path, *, today: datetime.
     conf = settings(cfg)
     if running(root, review):
         raise AgentError("conflict", f"an agent is already running for {review.name}")
-    check_can_start(conf, meeting.parse(review.read_text(encoding="utf-8")), today or datetime.date.today())
+    check_can_start(conf, meeting.parse(review.read_text(encoding="utf-8")), today or datetime.date.today(),
+                    meeting.MeetingFiles(review, model, root).inbox())
     paths = files_of(root, review)
     server_control.rotate(paths["log"])
     argv = [sys.executable, "-m", "em_browser", "agent", str(model), "--review", str(review), "--root", str(root),

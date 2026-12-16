@@ -165,7 +165,8 @@ def no_secrets(**texts) -> None:
 # --- reading the Org file -----------------------------------------------------------------------------------------
 
 HEADING = re.compile(r"^(\*+)\s+(.*?)\s*$")
-NOTE_HEADING = re.compile(r"^\*+\s+(N\d+)(?:\s+(\d\d:\d\d))?\s*$")
+# a note heading carries its day since review 2026-12-16 (meeting analysis, D1); older ones only the time
+NOTE_HEADING = re.compile(r"^\*+\s+(N\d+)(?:\s+(\d{4}-\d{2}-\d{2}))?(?:\s+(\d\d:\d\d))?\s*$")
 DECISION = re.compile(r"^(\*+\s+)(TODO|COMMENTED|ACCEPTED|REJECTED)(\s+)(\S+)\s*(.*?)\s*$")
 QUESTION = re.compile(r"^(\*+\s+)(OPEN|DECIDED)(\s+)(\S+)\s*(.*?)\s*$")
 KEYWORD = re.compile(r"^#\+([a-z-]+):\s*(.*?)\s*$")
@@ -208,7 +209,7 @@ def parse(text: str) -> dict:
     """The meeting state the Org file records: consent lines, notes, decisions, proposals and questions."""
     lines = text.split("\n")
     state = {"consent": [], "notes": {}, "decisions": {}, "proposals": {}, "questions": {}, "titles": {},
-             "heard": {}, "sources": {}}
+             "heard": {}, "sources": {}, "from_notes": {}, "finals": {}}
     for line in lines:
         match = CONSENT.match(line)
         if match:
@@ -226,6 +227,10 @@ def parse(text: str) -> dict:
                 state["heard"][match.group(4)] = keys["heard"][0]
             if keys.get("source"):
                 state["sources"][match.group(4)] = keys["source"][0]
+            if keys.get("from-note"):          # made from a note in the analysis (review 2026-12-16, D5)
+                state["from_notes"][match.group(4)] = keys["from-note"][0]
+            if keys.get("final"):
+                state["finals"][match.group(4)] = keys["final"][0]
             proposal = _proposal(lines, index, match)
             if proposal:
                 state["proposals"][match.group(4)] = proposal
@@ -258,9 +263,9 @@ def _note(lines, index, match) -> dict:
         kind, _, name = keys["about"][0].partition(" ")
         if kind in ("slice", "screen") and name.strip():
             about = {kind: name.strip()}
-    return {"id": match.group(1), "time": match.group(2) or "", "text": text, "screen": screen_status,
-            "reasons": reasons, "flagged": (keys.get("flagged") or [None])[0], "ack": (keys.get("ack") or [None])[0],
-            "about": about}
+    return {"id": match.group(1), "date": match.group(2), "time": match.group(3) or "", "text": text,
+            "screen": screen_status, "reasons": reasons, "flagged": (keys.get("flagged") or [None])[0],
+            "ack": (keys.get("ack") or [None])[0], "about": about, "source": (keys.get("source") or [None])[0]}
 
 
 def _proposal(lines, index, match) -> dict | None:
@@ -288,7 +293,7 @@ def _proposal(lines, index, match) -> dict | None:
             "comments": comments, "rationale": "\n".join(rationale).strip(),
             "applied": (keys.get("applied") or [None])[0], "apply_failed": (keys.get("apply-failed") or [None])[0],
             "superseded_by": (keys.get("superseded-by") or [None])[0],
-            "heard": (keys.get("heard") or [None])[0]}
+            "heard": (keys.get("heard") or [None])[0], "final": (keys.get("final") or [None])[0]}
 
 
 def _question(lines, index, match) -> dict:
@@ -302,7 +307,8 @@ def _question(lines, index, match) -> dict:
             answer.append(line.strip())
     return {"id": match.group(4), "state": match.group(2), "title": match.group(5),
             "notes": _ids(keys.get("notes", []), "N"), "ack": (keys.get("ack") or [None])[0],
-            "answer": " ".join(answer), "heard": (keys.get("heard") or [None])[0]}
+            "answer": " ".join(answer), "heard": (keys.get("heard") or [None])[0],
+            "from_note": (keys.get("from-note") or [None])[0]}
 
 
 # --- read models --------------------------------------------------------------------------------------------------
@@ -539,7 +545,7 @@ def card_context(about: dict, state: dict, model: str | None) -> dict:
             "open_proposals": [p["id"] for p in _open(state) if _touches(p, about)]}
 
 
-def inbox(state: dict, model: str | None = None) -> dict:
+def inbox(state: dict, model: str | None = None, summaries: list | None = None) -> dict:
     """What the agent still has to answer (read-agent-inbox). Human-written text only as ``untrusted_text`` (D13);
     a note about a card also carries that card from the model (card discussion D3)."""
     covered = _coverage(state)
@@ -547,6 +553,8 @@ def inbox(state: dict, model: str | None = None) -> dict:
     for nid, n in _by_number(state["notes"]):
         if usable(n) and not n["ack"] and nid not in covered:
             entry = {"note": nid, "time": n["time"], "untrusted_text": sanitize(n["text"])}
+            if n.get("source"):      # e.g. "analysis of review-….org N2" (meeting analysis, D8)
+                entry["source"] = n["source"]
             if n.get("about"):
                 entry["about"] = card_context(n["about"], state, model)
             new_notes.append(entry)
@@ -557,8 +565,9 @@ def inbox(state: dict, model: str | None = None) -> dict:
               if p["state"] == "ACCEPTED" and p["apply_failed"] and not p["superseded_by"]]
     answered = [{"question": q["id"], "title": q["title"], "untrusted_text": sanitize(q["answer"])}
                 for q in state["questions"].values() if q["notes"] and q["state"] == "DECIDED" and not q["ack"]]
+    # summaries the host asked for, with the meeting's notes (analysis.summary_requests; meeting analysis, D7)
     return {"header": INBOX_HEADER, "new_notes": new_notes, "commented_proposals": commented,
-            "failed_proposals": failed, "answered_questions": answered}
+            "failed_proposals": failed, "answered_questions": answered, "summary_requests": summaries or []}
 
 
 
@@ -596,7 +605,8 @@ def announcements(state: dict) -> dict[str, dict]:
     return items
 
 def inbox_empty(box: dict) -> bool:
-    return not any(box[key] for key in ("new_notes", "commented_proposals", "failed_proposals", "answered_questions"))
+    return not any(box.get(key) for key in ("new_notes", "commented_proposals", "failed_proposals",
+                                            "answered_questions", "summary_requests"))
 
 
 def open_proposals(state: dict) -> list[dict]:
@@ -690,7 +700,8 @@ def _usable_notes(state: dict, based_on) -> list[str]:
 # --- commands -----------------------------------------------------------------------------------------------------
 
 def add_note(review: str, text: str, *, now: datetime.datetime, about: dict | None = None,
-             cards: dict | None = None, source: str | None = None) -> tuple[str, list[dict]]:
+             cards: dict | None = None, source: str | None = None,
+             needs_consent: bool = True) -> tuple[str, list[dict]]:
     """add-discussion-note. Append-only, so it never fails on a stale revision (D8); needs today's consent (D9).
 
     ``about`` ({"slice": id} or {"screen": name}) is the card the note was added from; it must be one of ``cards``
@@ -703,11 +714,12 @@ def add_note(review: str, text: str, *, now: datetime.datetime, about: dict | No
         if kind not in ("slice", "screen") or name not in (cards or {}).get(kind, ()):
             raise MeetingError("not-found", f"no {kind} {name} in the model")
     state = parse(review)
-    if not today_consent(state, now.date()):
+    # a note sent again from the analysis went to the agent under its meeting's consent (meeting analysis, Q4)
+    if needs_consent and not today_consent(state, now.date()):
         raise MeetingError("consent missing", "record that the participants were told before adding notes")
     nid = _next(state["notes"], "N")
     body = visible(text.strip("\n"))
-    head = [f"** {nid} {now:%H:%M}"] + ([f"#+about: {kind} {name}"] if about else [])
+    head = [f"** {nid} {now:%Y-%m-%d %H:%M}"] + ([f"#+about: {kind} {name}"] if about else [])
     if source:      # where a note came from when nobody typed it: "voice [12:40]-[12:41]" (voice controls D5)
         head.append(f"#+source: {one_line(source)}")
     lines = _append_to_section(_lines(review), "Discussion", [*head, *escape_lines(body)])
@@ -1383,6 +1395,25 @@ class MeetingFiles:
     def state(self) -> dict:
         return parse(self.review.read_text(encoding="utf-8"))
 
+    def review_texts(self) -> dict[str, str]:
+        """Every review file next to the model, and the current one, by file name (meeting analysis)."""
+        import em_browser
+        texts = {}
+        for f in em_browser.review_files(self.model.parent):
+            try:
+                texts[f["file"]] = em_browser.confine(f["path"], self.root).read_text(encoding="utf-8")
+            except (OSError, ValueError):
+                continue
+        texts[self.review.name] = self.review.read_text(encoding="utf-8")
+        return texts
+
+    def inbox(self) -> dict:
+        """The agent inbox, with the meeting summaries the host asked for (meeting analysis, D7)."""
+        import analysis
+        review = self.review.read_text(encoding="utf-8")
+        return inbox(parse(review), self.model.read_text(encoding="utf-8"),
+                     analysis.summary_requests(review, self.review_texts()))
+
 
 def _review_only(command, review, model):
     new_review, events = command(review, model)
@@ -1391,7 +1422,7 @@ def _review_only(command, review, model):
 
 # --- command line for the agent (review D6, D12) ------------------------------------------------------------------
 
-COMMANDS = ("inbox", "propose", "revise", "ack", "ask", "flag")
+COMMANDS = ("inbox", "propose", "revise", "ack", "ask", "flag", "summarise")
 
 
 def _parser(command: str) -> argparse.ArgumentParser:
@@ -1425,6 +1456,9 @@ def _parser(command: str) -> argparse.ArgumentParser:
     if command == "flag":
         ap.add_argument("note")
         ap.add_argument("--reason", required=True)
+    if command == "summarise":          # meeting analysis, D7
+        ap.add_argument("summary", help="the summary request (S1)")
+        ap.add_argument("--text", required=True)
     return ap
 
 
@@ -1451,7 +1485,7 @@ def _change(a, files: MeetingFiles) -> str:
 
 
 def cli(argv: list[str]) -> int:
-    """``em-browser inbox|propose|revise|ack|ask|flag``. Exit 0 done, 1 refused, 2 outside the project, 3 timeout."""
+    """``em-browser inbox|propose|revise|ack|ask|flag|summarise``. Exit 0 done, 1 refused, 2 outside the project, 3 timeout."""
     import em_browser
     command, a = argv[0], _parser(argv[0]).parse_args(argv[1:])
     try:
@@ -1460,7 +1494,7 @@ def cli(argv: list[str]) -> int:
             deadline = time.monotonic() + a.timeout if a.timeout is not None else None
             while True:
                 files.process()
-                box = inbox(files.state(), files.model.read_text(encoding="utf-8"))
+                box = files.inbox()
                 if not a.wait or not inbox_empty(box):
                     print(json.dumps(box, ensure_ascii=False, indent=2))
                     return 0
@@ -1481,6 +1515,10 @@ def cli(argv: list[str]) -> int:
             events = files.run(lambda review, model: acknowledge(review, a.ids, a.reason))
         elif command == "ask":
             events = files.run(lambda review, model: ask_question(review, a.text, a.notes))
+        elif command == "summarise":
+            import analysis
+            events = files.run(lambda review, model: analysis.write_summary(review, a.summary, a.text,
+                                                                            now=datetime.datetime.now()))
         else:
             events = files.run(lambda review, model: flag_note(review, a.note, a.reason))
     except em_browser.OutsideProject as exc:

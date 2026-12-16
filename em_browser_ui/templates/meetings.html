@@ -1,0 +1,151 @@
+{#- Looking back at meetings (review 2026-12-16, meeting analysis): the Meetings view (#!meetings) lists the meetings
+    of every review file; a meeting's page (#!meetings/<file>/<day>) shows each note with the way it went, open
+    threads first, and acts on the selected note with keys. Live reviewer only; the server renders #meetings-body for
+    the route (/fragments/meetings) and after every action (/api/analysis/…). -#}
+
+{% macro toolbar(L) -%}
+<span id="meetings-nav">
+  <a class="btn" data-size="sm" data-attr:data-variant="$_meetingsopen ? 'primary' : 'ghost'" href="#!meetings">{{ L.meetings }}</a>
+</span>
+{%- endmacro %}
+
+{% macro view(L) -%}
+<section id="meetings-view" data-show="$_meetingsopen" style="display:none" aria-labelledby="meetings-title"
+  data-effect="$route; $_reviewrev; $_meetingsopen && @get('/fragments/meetings')">
+  <div id="meetings-body"></div>
+</section>
+{%- endmacro %}
+
+{% macro day_label(L, m) %}{{ m.date or L.day_unknown }}{% if m.guessed %} ({{ L.day_guessed }}){% endif %}{% endmacro %}
+
+{% macro listing(L, meetings) %}
+<h2 id="meetings-title">{{ L.meetings }}</h2>
+<p class="meta">{{ L.meetings_intro }}</p>
+<table class="table meetings-table">
+  <thead><tr><th>{{ L.meeting_day }}</th><th>{{ L.review_file }}</th><th>{{ L.meeting_participants }}</th>
+    <th>{{ L.notes }}</th><th>{{ L.an_open }}</th><th>{{ L.an_no_change }}</th><th>{{ L.an_summary }}</th></tr></thead>
+  <tbody>
+  {% for m in meetings %}
+  <tr><td><a href="#{{ m.route }}">{{ day_label(L, m) }}</a></td><td class="meta">{{ m.review }}</td>
+    <td class="meta">{{ m.participants or '' }}</td><td>{{ m.notes }}</td>
+    <td>{% if m.open %}<b>{{ m.open }}</b>{% else %}0{% endif %}</td><td>{{ m.no_change }}</td>
+    <td>{{ '✓' if m.summary else '' }}</td></tr>
+  {% else %}<tr><td colspan="7" class="none">{{ L.no_meetings }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endmacro %}
+
+{% macro hidden(m, n) %}
+<input type="hidden" name="review" value="{{ m.review }}"><input type="hidden" name="note" value="{{ n.note }}">
+<input type="hidden" name="route" data-attr:value="$route">
+{% endmacro %}
+
+{% macro outcome(L, o) %}
+{%- if o.kind in ('proposal', 'decision', 'question') -%}
+<span class="an-outcome">{{ L['an_kind_' ~ o.kind] }} <b>{{ o.id }}</b> <span class="badge {{ o.state|lower }}">{{ o.state }}</span>
+  {%- if o.review %} <span class="meta">{{ o.review }}</span>{% endif %}
+  {%- if o.applied %} <span class="meta">· {{ L.an_applied }} {{ o.applied }}</span>{% endif %}
+  {%- if o.failed %} <span class="meeting-error-text">· {{ L.not_applied }}: {{ o.failed }}</span>{% endif %}
+  {%- if o.final %} <span class="meta">· {{ o.final }}</span>{% endif %}
+  {%- if o.cards %} <span class="meta">· {% for c in o.cards %}{{ L['card_' ~ c.kind] }} {{ c.name }}{{ ', ' if not loop.last }}{% endfor %}</span>{% endif %}
+  {%- if o.answer %}<div class="review-answer">{{ o.answer }}</div>{% endif %}</span>
+{%- elif o.kind == 'sent' -%}
+<span class="an-outcome">{{ L.an_sent.format(note=o.id, review=o.review) }}{% if o.status %} · <span class="meta">{{ o.status }}</span>{% endif %}
+  {% for t in o.then or [] %}<div class="an-then">→ {{ outcome(L, t) }}</div>{% endfor %}</span>
+{%- elif o.kind == 'ack' -%}<span class="an-outcome">{{ L.an_ack }}: {{ o.reason }}</span>
+{%- else -%}<span class="an-outcome meeting-error-text">{{ o.kind }}: {{ o.reason or (o.reasons|join(', ')) }}</span>
+{%- endif -%}
+{% endmacro %}
+
+{#- The title field of d / q and the reason field of x: shown for the selected note only ($_anote, $_anform). -#}
+{% macro note_form(L, m, n, action, field, value, placeholder, label) %}
+<form class="an-form" id="an-{{ action }}-{{ n.note }}" data-show="$_anote == '{{ n.note }}' && $_anform == '{{ action }}'"
+  data-on:submit__prevent="@post('/api/analysis/{{ action }}', {contentType: 'form'})">
+  {{ hidden(m, n) }}
+  <label class="meta">{{ label }}</label>
+  <input class="input" name="{{ field }}" value="{{ value }}" placeholder="{{ placeholder }}" autocomplete="off" data-ignore-morph
+    id="an-{{ action }}-field-{{ n.note }}"
+    data-effect="$_anote == '{{ n.note }}' && $_anform == '{{ action }}' && setTimeout(() => el.focus(), 30)">
+  <button type="submit" class="btn" data-size="xs">{{ L.an_save }}</button>
+  <button type="button" class="btn" data-variant="ghost" data-size="xs" data-on:click="$_anform = ''">{{ L.an_cancel }}</button>
+</form>
+{% endmacro %}
+
+{% macro note(L, m, n) %}
+<div class="meeting-note an-note an-{{ n.group }}" id="an-{{ n.note }}"
+  data-class:an-selected="$_anote == '{{ n.note }}'" data-on:click="$_anote = '{{ n.note }}'"
+  data-effect="$_anote == '{{ n.note }}' && el.scrollIntoView({block: 'nearest'})">
+  <b>{{ n.note }}</b> <span class="meta">{{ n.time }}</span>
+  {% if n.about %}<span class="meta"> · {% if n.link %}<a href="{{ n.link }}">{{ n.about }}</a>{% else %}{{ n.about }}{% endif %}</span>{% endif %}
+  <div class="review-body">{{ n.text }}</div>
+  <div class="an-outcomes">{% for o in n.outcomes %}{{ outcome(L, o) }}{% else %}<span class="meta">{{ L.an_not_answered }}</span>{% endfor %}</div>
+  <div class="an-actions">
+    {% if n.open_route %}<a class="btn" data-variant="outline" data-size="xs" href="#{{ n.open_route }}">{{ L.an_open_it }}</a>{% endif %}
+    <button type="button" class="btn" data-variant="outline" data-size="xs" data-on:click="$_anote = '{{ n.note }}'; $_anform = 'decide'">{{ L.an_decide }}</button>
+    <button type="button" class="btn" data-variant="outline" data-size="xs" data-on:click="$_anote = '{{ n.note }}'; $_anform = 'ask'">{{ L.an_ask }}</button>
+    {% if n.sendable %}<form id="an-send-{{ n.note }}" data-on:submit__prevent="@post('/api/analysis/send', {contentType: 'form'})">{{ hidden(m, n) }}
+      <button type="submit" class="btn" data-variant="outline" data-size="xs">{{ L.an_send }}</button></form>{% endif %}
+    {% if n.closable %}<button type="button" class="btn" data-variant="outline" data-size="xs" data-on:click="$_anote = '{{ n.note }}'; $_anform = 'close'">{{ L.an_close }}</button>{% endif %}
+  </div>
+  {{ note_form(L, m, n, 'decide', 'title', n.first_line, L.an_title, L.an_decide) }}
+  {{ note_form(L, m, n, 'ask', 'title', n.first_line, L.an_title, L.an_ask) }}
+  {% if n.closable %}{{ note_form(L, m, n, 'close', 'reason', '', L.an_reason, L.an_close) }}{% endif %}
+</div>
+{% endmacro %}
+
+{% macro page(L, m, agent) %}
+{%- set ids = m.notes|map(attribute='note')|list -%}
+<div class="an-page"
+  data-on:keydown__window='!evt.ctrlKey && !evt.metaKey && !evt.altKey && $_meetingsopen
+    && !evt.target.closest?.("input, textarea, select, [contenteditable]:not([contenteditable=false])")
+    && (ids => (i => (
+      evt.key == "j" ? (evt.preventDefault(), $_anote = ids[Math.min(i + 1, ids.length - 1)], $_anform = "") :
+      evt.key == "k" ? (evt.preventDefault(), $_anote = ids[Math.max(i - 1, 0)], $_anform = "") :
+      !$_anote ? null :
+      evt.key == "Enter" ? (h => h && (evt.preventDefault(), location.hash = h))(document.getElementById("an-" + $_anote)?.querySelector(".an-actions a")?.getAttribute("href")) :
+      evt.key == "d" ? (evt.preventDefault(), $_anform = "decide") :
+      evt.key == "q" ? (evt.preventDefault(), $_anform = "ask") :
+      evt.key == "x" ? (document.getElementById("an-close-" + $_anote) && (evt.preventDefault(), $_anform = "close")) :
+      evt.key == "p" ? document.getElementById("an-send-" + $_anote)?.requestSubmit() : null
+    ))(ids.indexOf($_anote)))({{ ids|js }});
+    evt.key == "s" && !evt.ctrlKey && !evt.metaKey && !evt.altKey && $_meetingsopen
+    && !evt.target.closest?.("input, textarea, select, [contenteditable]:not([contenteditable=false])")
+    && document.getElementById("an-summarise")?.requestSubmit()'
+  data-init='{{ ids|js }}.includes($_anote) || ($_anote = {{ (ids[0] if ids else "")|js }}, $_anform = "")'>
+<p class="meta"><a href="#!meetings">← {{ L.meetings }}</a></p>
+<h2 id="meetings-title">{{ L.meeting }} {{ day_label(L, m) }} <span class="meta">{{ m.review }}</span></h2>
+{% if m.participants %}<p class="meta">{{ L.meeting_participants }}: {{ m.participants }}</p>{% endif %}
+{% if agent %}<form class="meeting-agent" data-on:submit__prevent="@post('/api/meeting/agent', {contentType: 'form'})">
+  <span class="meta">{{ L.agent }}: <b class="agent-{{ agent.state|replace(' ', '-') }}">{{ agent.text }}</b></span>
+  {% if 'start' in agent.buttons %}<input type="hidden" name="do" value="start">
+  <button type="submit" class="btn" data-size="xs">{{ L.agent_start }}</button>{% endif %}
+  <span class="meta">{{ L.an_agent_hint }}</span></form>{% endif %}
+<div id="analysis-error" role="alert"></div>
+<section class="an-summary">
+  <form id="an-summarise" class="an-summary-head" data-on:submit__prevent="@post('/api/analysis/summarise', {contentType: 'form'})">
+    <input type="hidden" name="review" value="{{ m.review }}"><input type="hidden" name="date" value="{{ m.key }}">
+    <input type="hidden" name="route" data-attr:value="$route">
+    <h3>{{ L.an_summary }}</h3>
+    <button type="submit" class="btn" data-variant="outline" data-size="xs">{{ L.an_summarise }} (s)</button>
+  </form>
+  {% if m.summary and m.summary.status == 'written' %}
+  <div class="review-body an-summary-text">{{ m.summary.text }}</div><div class="meta">{{ L.an_written }} {{ m.summary.written }}</div>
+  {% elif m.summary %}<div class="meta">{{ L.an_summary_requested }}</div>
+  {% else %}<div class="meta">—</div>{% endif %}
+</section>
+{% for g in ['open', 'no-change', 'done'] %}
+<section class="an-group" id="an-group-{{ g }}"><h3>{{ L['an_group_' ~ g|replace('-', '_')] }} <span class="review-tab-count">{{ m.groups[g]|length }}</span></h3>
+  {% for n in m.groups[g] %}{{ note(L, m, n) }}{% else %}<span class="none">—</span>{% endfor %}
+</section>
+{% endfor %}
+<p class="meta an-keys">{{ L.an_keys }}</p>
+</div>
+{% endmacro %}
+
+{% macro body(L, meetings=none, m=none, agent=none, error='') %}
+<div id="meetings-body">
+{% if error %}<div class="alert" data-variant="destructive" role="alert"><section>{{ error }}</section></div>{% endif %}
+{% if m %}{{ page(L, m, agent) }}{% else %}{{ listing(L, meetings or []) }}{% endif %}
+</div>
+{% endmacro %}

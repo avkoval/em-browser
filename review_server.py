@@ -53,6 +53,7 @@ from em_browser_ui import (
     render_chapter_graph,
     render_detail,
     render_meeting_body,
+    render_meetings,
     render_notes_page,
     render_model_fragments,
     render_note_form,
@@ -294,6 +295,65 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
         return Response(workbook_bytes(review, lang), media_type=WORKBOOK_MIME,
                         headers={"Content-Disposition": disposition, "Cache-Control": "no-store"})
 
+    def meetings_html(route: str, error: str = "") -> str:
+        """The Meetings view for a route (review 2026-12-16, meeting analysis)."""
+        data, _ = snapshot()
+        agent = agent_runner.view(root, review_path) if root else None
+        return render_meetings(files.review_texts(), route, lang=lang, places=card_places(data),
+                               current=review_path.name, agent=agent, error=error)
+
+    async def meetings_fragment(request: Request):
+        signals = await read_signals(request) or {}
+        route = str(signals.get("route") or "")
+        if not route.startswith("!meetings"):
+            return DatastarResponse(SSE.patch_elements('<div id="meetings-body"></div>'))
+        return DatastarResponse(SSE.patch_elements(meetings_html(route)))
+
+    def review_file_path(name: str) -> Path:
+        """A review file next to the model (or the current one) by its name; nothing else is written."""
+        if name == review_path.name:
+            return review_path
+        found = next((f["path"] for f in review_files(model_path.parent) if f["file"] == name), None)
+        if found is None:
+            raise meeting.MeetingError("not-found", f"no review file {name} next to the model")
+        return confine(found, root)
+
+    async def analysis_api(request: Request):
+        """d, q, p, x and s on a meeting's page (review 2026-12-16, meeting analysis, D4, D5, D7)."""
+        import analysis
+        action = request.path_params["action"]
+        form = await request.form()
+        route = str(form.get("route") or "!meetings")
+        name, note = str(form.get("review") or ""), str(form.get("note") or "")
+        try:
+            if (request.client.host if request.client else "") not in app.state.local_hosts:
+                raise meeting.MeetingError("forbidden", "notes are acted on only on the computer running the server")
+            texts = files.review_texts()
+
+            def also(review):          # the current review as it is under the lock
+                return {**texts, review_path.name: review}
+            if action == "decide":
+                files.run(lambda review, model: analysis.make_decision(review, also(review), name, note,
+                                                                       str(form.get("title") or "")))
+            elif action == "ask":
+                files.run(lambda review, model: analysis.ask_question(review, also(review), name, note,
+                                                                      str(form.get("title") or "")))
+            elif action == "send":
+                files.run(lambda review, model: analysis.send_note(review, also(review), name, note,
+                                                                   now=datetime.datetime.now()))
+                process()
+            elif action == "close":
+                target = meeting.MeetingFiles(review_file_path(name), model_path, root)
+                target.run(lambda review, model: analysis.close_note(review, name, note, str(form.get("reason") or "")))
+            elif action == "summarise":
+                files.run(lambda review, model: analysis.request_summary(review, also(review), name,
+                                                                         str(form.get("date") or "")))
+            else:
+                raise meeting.MeetingError("not-found", f"no analysis action {action}")
+        except meeting.MeetingError as exc:
+            return DatastarResponse([SSE.patch_elements(meetings_html(route, str(exc).split(": ", 1)[1]))])
+        return DatastarResponse([SSE.patch_elements(meetings_html(route)), SSE.patch_signals({"_anform": ""})])
+
     async def meeting_notes(_request: Request):
         """Every note of the meeting on its own page, opened by "See all" (review 2026-12-16, meeting board, D7)."""
         return HTMLResponse(render_notes_page(meeting_view(), lang=lang), headers={"Cache-Control": "no-store"})
@@ -497,6 +557,8 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
         Route("/api/review/questions", questions_api, methods=["GET"]),
         Route("/api/meeting/{action}", meeting_api, methods=["POST"]),
         Route("/meeting/notes", meeting_notes, methods=["GET"]),
+        Route("/fragments/meetings", meetings_fragment, methods=["GET"]),
+        Route("/api/analysis/{action}", analysis_api, methods=["POST"]),
         Route("/api/review/switch", switch_api, methods=["POST"]),
         Route("/api/model/later", later_api, methods=["POST"]),
     ]

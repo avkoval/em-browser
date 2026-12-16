@@ -229,6 +229,25 @@ started it. The same switch is on the command line: `em-browser voice MODEL --re
 Start agent / Stop agent and the listening buttons answer at once and show *starting…* / *stopping…* with a spinner
 until it is done. Settings: `voice: {pause_seconds: 20, max_note_seconds: 120}` in `em-browser.yaml`.
 
+## 4c. After the meeting: go through it in the Meetings view
+
+**Meetings** in the header lists every meeting of the review files next to the model: one row per file and day, with
+the participants, the notes, how many threads are still open, and whether it has a summary. Notes written before
+em-browser recorded their day (0.20.0) get the day of a consent line, marked *guessed*.
+
+Open a meeting to see each note with the whole way it went (the proposal and whether it was applied, the question and
+its answer, the acknowledgement), in three groups: **Open**, **No change**, **Done**. Select a note with `j` / `k` (or
+a click) and act on it:
+
+- `Enter` opens what it became (a decision or question of the current review) or its card;
+- `d` makes it a TODO decision and `q` an open question of the review you are working on, with a link back to the
+  note; the title can be edited first (Enter saves, Escape cancels);
+- `p` sends it to the agent again, as a new note; `x` closes it with a reason;
+- `s` asks the agent for a summary of the meeting, shown at the top of its page.
+
+Notes sent with `p` and summaries are answered while the agent runs; after the meeting it starts for them without a
+new consent line.
+
 ## 4b. Voice alone: say it, confirm it, it is written
 
 With [voice-to-clip](https://github.com/avkoval/voice-to-clip) and an agent session in your terminal (Claude Code or

@@ -6,6 +6,7 @@
 {%- import 'popups.html' as pu -%}
 {%- import 'requirements.html' as rq -%}
 {%- import 'diagrams.html' as dg -%}
+{%- import 'meetings.html' as ms -%}
 {#- Navigation (review 2026-12-04, navigation): views are pages in the URL (model, requirements, diagrams); the side
     panel is one signal, _panel = card | review | meeting | "", available on every view. A route can open a panel
     (#!review/D3, #!meeting, #chapter/card); switching the panel by hand never fights the route, because a panel route
@@ -46,10 +47,11 @@
                         "_status": v.statuses, "_dirty": v.text_flags(), "_saved": v.text_flags(), "_questiontab": "open",
                         "_modelrev": d.modelRevision, "_requirementsrev": d.requirementsRevision, "_reviewrev": (review or {}).sha256 or "",
                         "_chapters": v.chapter_ids, "_pops": [], "_popclosed": [], "_slicetab": "scenarios", "_maplayout": v.default_map_layout, "_maphover": "",
-                        "_board": false, "_fromboard": false, "_unfold": [], "_answering": []}|js }}'
+                        "_board": false, "_fromboard": false, "_unfold": [], "_answering": [], "_anote": "", "_anform": ""}|js }}'
       data-computed:chap='(c => $_chapters.includes(c) ? c : $_chapters.length == 1 ? $_chapters[0] : "")($route.split("/")[0])'
       data-computed:_requirementsopen="$route.split('/')[0] == '!requirements'"
       data-computed:_diagramsopen="$route.split('/')[0] == '!diagrams'"
+      data-computed:_meetingsopen="$route.split('/')[0] == '!meetings'"
       data-computed:target='$chap ? $route.split("/").slice(1).join("/") : ""'
       data-computed:_card="!!$target && !$target.startsWith('screen:')"
       data-computed:_routepanel="(r => r == '!review' || r.startsWith('!review/') ? 'review' : r == '!meeting' ? 'meeting' : $_card ? 'card' : '')($route)"
@@ -61,7 +63,7 @@
                  {%- if meeting %};
                  localStorage.getItem('em-meeting-board') == '1' && ($_panel = 'meeting', $_board = true){% endif %}"
       data-on:hashchange__window="$route = decodeURIComponent(location.hash.slice(1)); $_screentab = ''; $_slicetab = 'scenarios'; {{ follow_route }}"
-      data-on:keydown__window="evt.key == 'Escape' && ($_pops.length ? ($_popclosed = [...$_popclosed, $_pops[0]], $_pops = $_pops.slice(1)) : $route.startsWith('!diagrams/') ? (location.hash = '!diagrams') : $route.startsWith('!requirements/') ? (location.hash = '!requirements') : $_board && $_panel == 'meeting' ? ($_board = false) : ($_searchopen = false, $_panel = '', !$_requirementsopen && !$_diagramsopen && (location.hash = $chap)))">
+      data-on:keydown__window="evt.key == 'Escape' && ($_anform ? ($_anform = '') : $_pops.length ? ($_popclosed = [...$_popclosed, $_pops[0]], $_pops = $_pops.slice(1)) : $route.startsWith('!diagrams/') ? (location.hash = '!diagrams') : $route.startsWith('!requirements/') ? (location.hash = '!requirements') : $route.startsWith('!meetings/') ? (location.hash = '!meetings') : $_board && $_panel == 'meeting' ? ($_board = false) : ($_searchopen = false, $_panel = '', !$_requirementsopen && !$_diagramsopen && !$_meetingsopen && (location.hash = $chap)))">
 {#- Theme and zoom are per-viewer preferences: remembered in this browser, never sent to a server. -#}
 {#- No stored choice: follow the OS. The .dark class switches the shadcn/Basecoat tokens. -#}
 <span hidden data-effect="(t => (document.documentElement.dataset.theme = t, document.documentElement.classList.toggle('dark', t == 'dark')))($_theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'))"></span>
@@ -72,12 +74,13 @@
 <header>
   <h1><a href="#">{{ d.title }}</a></h1>
   <nav class="views" aria-label="{{ L.views }}">
-    <a class="btn" data-size="sm" href="#" data-attr:data-variant="!$_requirementsopen && !$_diagramsopen ? 'primary' : 'ghost'"
+    <a class="btn" data-size="sm" href="#" data-attr:data-variant="!$_requirementsopen && !$_diagramsopen && !$_meetingsopen ? 'primary' : 'ghost'"
        data-attr:href="'#' + $_modelroute">{{ L.model_view }}</a>
     {{ rq.toolbar(v) }}
     {{ dg.toolbar(v) }}
+    {% if meeting %}{{ ms.toolbar(L) }}{% endif %}
   </nav>
-  <span class="model-nav" data-show="!$_requirementsopen && !$_diagramsopen">
+  <span class="model-nav" data-show="!$_requirementsopen && !$_diagramsopen && !$_meetingsopen">
   {{ tl.chapter_select(v) }}
   <button type="button" class="btn" data-variant="outline" data-size="icon-sm" title="{{ L.prev }}"
     data-on:click="(ids => ids.indexOf($chap) > 0 && (location.hash = ids[ids.indexOf($chap) - 1]))($_chapters)">‹</button>
@@ -103,12 +106,13 @@
     data-on:click="$_theme = ($_theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) == 'dark' ? 'light' : 'dark'">◐</button>
 </header>
 <main id="main" data-class:nopanel="!$_panel" data-class:board="$_board && $_panel == 'meeting'">
-  <div id="canvas" data-show="!$_requirementsopen && !$_diagramsopen">
+  <div id="canvas" data-show="!$_requirementsopen && !$_diagramsopen && !$_meetingsopen">
     {{ tl.index(v) }}
     {{ tl.canvas(v) }}
   </div>
   {{ rq.panel(v) }}
   {{ dg.view(v) }}
+  {% if meeting %}{{ ms.view(L) }}{% endif %}
   <aside id="side">
     <div class="tabs side-tabs"><nav role="tablist" aria-orientation="horizontal">
       {{ panel_tab('card', L.card_tab, '$_card') }}

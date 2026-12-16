@@ -31,7 +31,7 @@ class NotesAboutACard(unittest.TestCase):
     def test_a_note_added_from_a_slices_panel_records_which_slice_it_is_about(self):
         review, events = about_note(REVIEW, {"slice": "borrow-copy"})
         self.assertEqual(events[0]["about"], {"slice": "borrow-copy"})
-        self.assertIn("** N1 14:05\n#+about: slice borrow-copy\n", review)
+        self.assertIn(f"** N1 {TODAY} 14:05\n#+about: slice borrow-copy\n", review)
         self.assertEqual(meeting.parse(review)["notes"]["N1"]["about"], {"slice": "borrow-copy"})
 
     def test_a_note_added_from_a_screens_pop_up_records_which_screen_it_is_about(self):

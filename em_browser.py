@@ -31,7 +31,7 @@ try:
 except ImportError:
     sys.exit("em-browser needs PyYAML (Arch: pacman -S python-yaml; elsewhere: pip install pyyaml)")
 
-__version__ = "0.19.1"
+__version__ = "0.20.0"
 COMMANDS_HELP = """commands (each has its own --help, e.g. `em-browser review --help`):
   em-browser [MODEL]                write the offline HTML browser (this command; options above)
   em-browser review [MODEL] [--review R]   live reviewer: decide, comment, approve; --verbose, --background,
@@ -44,7 +44,7 @@ COMMANDS_HELP = """commands (each has its own --help, e.g. `em-browser review --
   em-browser import FILE -o OUT     Event Modelers JSON -> a new model; --propose into a review
   em-browser agent MODEL --review R --start|--stop|--status
                                     the meeting agent run by em-browser (Claude Code or Codex)
-  em-browser inbox|propose|revise|ack|ask|flag MODEL --review R
+  em-browser inbox|propose|revise|ack|ask|flag|summarise MODEL --review R
                                     the meeting agent's commands (AGENTS.md, meeting mode)
   em-browser heard MODEL --review R --preview|--apply ID|--status
                                     changes heard by voice, confirmed by you (the em-browser-voice skill)
@@ -904,7 +904,7 @@ def main(argv=None):
     if argv and argv[0] == "skill":
         import voice
         sys.exit(voice.skill_cli(argv))
-    if argv and argv[0] in ("inbox", "propose", "revise", "ack", "ask", "flag"):
+    if argv and argv[0] in ("inbox", "propose", "revise", "ack", "ask", "flag", "summarise"):
         import meeting
         sys.exit(meeting.cli(argv))
     ap = argparse.ArgumentParser(prog="em-browser", description=__doc__.split("\n\n")[0], epilog=COMMANDS_HELP,

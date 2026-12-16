@@ -1,0 +1,161 @@
+#+title: em-browser — looking back at meetings: the Meetings view and acting on old notes
+#+date: 2026-12-16
+#+language: en
+#+TODO: TODO COMMENTED | ACCEPTED REJECTED
+#+TODO: OPEN | DECIDED
+
+Model: [[file:event-model.yaml][event-model.yaml]], new chapter =analysis= (Looking back at meetings): slices
+=list-past-meetings=, =show-meeting-analysis=, =make-decision-from-note=, =ask-question-from-note=,
+=send-note-to-agent=, =close-note=; a new scenario in =add-discussion-note= (chapter =meeting=).
+
+Why: when a meeting ends, its notes, proposals and questions leave the screen. Some notes were never answered, some
+were acknowledged as "no change" too quickly, and some proposals were rejected while the idea behind them still
+matters. After the meeting the host wants to go through every note of that meeting, see what became of it, and turn
+what is still open into a decision or a question with one key.
+
+What is already there: every review file keeps its notes under =* Discussion=, with what became of them (proposal,
+question, acknowledgement). What is missing: a note records only its time (=** N3 14:05=), not its day, so the notes
+of two meetings in one review file cannot be told apart; and there is no screen to look back with.
+
+Approved 2026-12-16
+
+* Decisions
+
+** ACCEPTED D1 A note records its day: =** N3 2026-12-16 14:05=
+From now on the note heading carries the date before the time. The Meeting panel still shows only the time for
+today's notes. Notes typed in Emacs with only a time (=** N7 15:30=) are still read; they and every older note have no
+day (Q2).
+
+** ACCEPTED D2 A Meetings view in the header, next to Business requirements and Diagrams
+=#!meetings= lists the meetings, newest first: one row per review file and meeting day, with the participants of that
+day's consent line, the number of notes, how many threads are still open and how many were closed as "no change". A
+review file without notes is not listed. A meeting is one review file on one day (Q3).
+
+Only in the live reviewer: the offline file has no review files to read, so it has no Meetings view.
+
+** ACCEPTED D3 One meeting: every note with the whole way it went, open threads first
+=#!meetings/<review file>/<date>= shows each note in full, with its time and card, and its outcome: the proposal
+(state, applied time, the cards it changed), the question (state, answer), the acknowledgement's reason, or why it was
+held or flagged. Three groups, in this order:
+
+- *Open*: no answer yet, held, flagged, a proposal still TODO or COMMENTED, a proposal REJECTED without a final reason
+  (the idea may still matter), a question still OPEN;
+- *No change*: acknowledged by the agent or closed by the host, with the reason, for a second look;
+- *Done*: a proposal accepted (applied or failed), a question decided, a REJECTED decision with a final reason.
+
+A meeting of another review file can be looked at while the reviewer keeps working on its current review; nothing
+switches.
+
+** ACCEPTED D4 Keys: j / k move, Enter opens, d decision, q question, p to the agent, x close
+On the meeting's page a note is selected (highlighted); the keys work outside text fields, like =m= and =d=:
+
+- =j= / =k=: next / previous note;
+- =Enter=: open what the note became (=#!review/D3=, =#!review/Q4=), or its card when it became nothing;
+- =d=: a TODO decision in the *current* review (D5), titled with the note's first line; the title can be edited in a
+  small field before it is saved (Enter saves, Escape cancels). The note's text is the decision's body;
+- =q=: an OPEN question in the current review, the same way;
+- =p=: send the note to the agent: a new note in the current review with the same text and
+  =#+source: analysis of <file> <note>=. It is screened like any note; the agent answers it with a proposal, a
+  question or an acknowledgement as usual (Q4);
+- =x=: close the note with a reason (a small field, Enter saves): =#+ack: by host: <reason>= in the note's *own* review
+  file, so it moves to "No change".
+
+The keys are listed under the notes. A button per note does the same, for a mouse.
+
+** ACCEPTED D5 Decisions and questions made from old notes go into the current review, with a link back
+A decision or question made from a note is written into the review file the reviewer is working on, not into the old
+one: an old review is usually approved and finished, and reopening it would block it again. The new item carries
+=#+from-note: <file> <note>=, so it shows "from N3 of review-2026-12-02-popup.org" and the analysis shows the note as
+answered by it. It pops up in every open page like any new decision. A note that already became a decision or a
+question says which one instead of making a second one.
+
+Only =x= writes into the old file: closing a note is about the note itself, and an acknowledgement does not affect the
+review gate.
+
+* Decisions after the answers
+
+D6 and D7 come from the answers to Q2 and Q5, given while approving; D8 follows from the answer to Q4. They are
+recorded as accepted for that reason.
+
+** ACCEPTED D6 The day of an undated note is guessed from the consent lines, and marked as guessed
+Notes without a date are read in file order. The first gets the earliest consent date of the file; when a note's time
+is earlier than the time of the note before it, the next consent date starts. A dated note (D1) sets the day for the
+undated notes after it. A guessed day shows as "2026-12-02 (guessed)" in the Meetings view and on the meeting's page,
+so it is never silently wrong. Without consent lines, or when the days run out, the notes form one meeting "day
+unknown".
+
+** ACCEPTED D7 The agent summarises a meeting when asked
+A *Summarise* button (key =s=) on a meeting's page asks the agent for a short summary: what was decided, what is still
+open, what to bring to the next meeting. The request is a heading in the current review, =* Meeting summaries= →
+=** S1 review-2026-12-02-popup.org 2026-12-02=; the agent receives the meeting's notes with their outcomes in its inbox
+(as untrusted text) and answers with a new command, =em-browser summarise MODEL --review R S1 --text '…'=, which
+writes the summary under that heading. The meeting's page shows the summary at the top, with its date; Summarise again
+asks for a new one, which replaces it. The Meetings view marks meetings that have one.
+
+** ACCEPTED D8 After the meeting, the agent starts for analysis items without a new consent line
+Starting the agent needs today's consent line (agent runner review), because notes carry the participants' words.
+After the meeting there is often no consent line for today. Following Q4, the agent also starts without one when
+everything in its inbox came from the analysis: notes sent with =p= and summary requests. Any other item still needs
+today's consent line; meeting notes cannot be added without it anyway.
+
+* Scenarios added after the answers
+
+- =list-past-meetings=: "the day of undated notes is guessed from the consent lines and marked as guessed", "without
+  consent lines undated notes form one meeting with the day unknown", "a meeting with a summary is marked" (D6, D7);
+  the scenario for one undated meeting per file is replaced.
+- =show-meeting-analysis=: "the meeting's summary is shown at the top" (D7).
+- New slices =request-meeting-summary= and =write-meeting-summary= (D7), in chapter =analysis=.
+- =read-agent-inbox=: "a summary request comes with the meeting's notes and their outcomes" (D7).
+- =start-agent=: "after the meeting the agent starts for analysis items without today's consent line" (D8).
+
+* Slices to review [0/7]
+
+- [X] =add-discussion-note= — the new scenario: a note records its day and time (D1).
+- [X] =list-past-meetings= — the Meetings view: meetings newest first, open threads per meeting, undated notes, files
+  without notes, not in the offline file (D2).
+- [X] =show-meeting-analysis= — one meeting: the way each note went, Open / No change / Done, keys, another review
+  file (D3, D4).
+- [X] =make-decision-from-note= — =d=: a TODO decision in the current review, title from the first line, no second
+  decision, pop-up, only locally (D4, D5).
+- [X] =ask-question-from-note= — =q=: an OPEN question in the current review (D4, D5).
+- [X] =send-note-to-agent= — =p=: a new screened note for the agent; held or flagged notes cannot be sent (D4).
+- [X] =close-note= — =x=: closed with a reason in the note's own file (D4).
+
+* Open questions
+
+** DECIDED Q1 Where should a decision made from an old note go?
+D5 writes it into the current review. The alternative is the note's own review file: everything about a meeting stays
+in one file, but an approved review becomes NEEDS REVIEW again until the new decision is decided. Agent
+recommendation: the current review (D5).
+*** Answer
+D5
+
+** DECIDED Q2 What about the notes written before notes had a date?
+Every note made so far has only a time. Option A: they form one undated meeting per review file ("before notes had a
+date"). Option B: guess the day from the consent lines and from the time going backwards (a note at 09:10 after one
+at 16:40 starts a new day). Option B is right for most files but can be wrong without saying so. Agent recommendation:
+A; your existing review files have few notes, so one undated group per file is readable.
+*** Answer
+guess
+
+** DECIDED Q3 Is a meeting one day, or should two meetings on one day be split?
+D2 counts a day of one review file as one meeting. Two meetings on one day (morning and afternoon) would show as one.
+They could be split at a gap of, for example, two hours without notes. Agent recommendation: one meeting per day for
+now; a split by gap is easy to add once it is needed.
+*** Answer
+no problem
+
+** DECIDED Q4 Does sending an old note to the agent need today's consent line?
+A note in a meeting needs today's consent line (the participants were told that their words go to an AI agent). A
+note sent from the analysis already went to the agent on its meeting day, under that day's consent; the host sends it
+again alone, after the meeting. Agent recommendation: no new consent line is needed for =p=, and the note records
+which meeting it came from.
+*** Answer
+no
+
+** DECIDED Q5 Should the agent also summarise a meeting?
+A button "Summarise" could ask the agent for a short summary of the meeting: what was decided, what is still open,
+what to bring to the next meeting, written into the review file under the meeting's day. Agent recommendation: not in
+this review; first see whether the grouped list (D3) already answers "what is still open".
+*** Answer
+yes

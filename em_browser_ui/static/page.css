@@ -30,7 +30,7 @@ header .views, header .model-nav, header .panels { display: inline-flex; gap: 4p
 header .views { padding-right: 8px; border-right: 1px solid var(--border); }
 main { display: grid; grid-template-columns: minmax(0, 1fr) 440px; min-height: 0; }
 main.nopanel { grid-template-columns: minmax(0, 1fr) 0; }
-#canvas, #requirements-view, #diagrams-view { overflow: auto; min-height: 0; position: relative; }
+#canvas, #requirements-view, #diagrams-view, #meetings-view { overflow: auto; min-height: 0; position: relative; }
 #side { overflow: auto; background: var(--card); border-left: 1px solid var(--border); padding: 0 16px 12px; }
 main.nopanel #side { display: none; }
 /* side panel tabs: Card | Review | Meeting, always on top of the panel */
@@ -381,3 +381,21 @@ main.board .board-col .meeting-note, main.board .board-col .board-item { backgro
 
 .card .done-badge rect { fill: #166534; stroke: none; }
 .card .done-badge text { fill: #fff; font-size: 10px; font-weight: 700; text-anchor: middle; }
+
+/* Looking back at meetings (review 2026-12-16, meeting analysis): the Meetings view and a meeting's page */
+#meetings-view { padding: 16px; max-width: 1100px; }
+#meetings-view h2 { margin: 0 0 8px; } #meetings-view h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em;
+  color: var(--muted-foreground); margin: 18px 0 6px; display: flex; align-items: center; gap: 8px; }
+.meetings-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.meetings-table th, .meetings-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+#meetings-view a:not(.btn) { color: var(--primary); }
+.an-note { cursor: pointer; }
+.an-note.an-selected { outline: 2px solid var(--primary); outline-offset: 1px; }
+.an-note.an-open { border-left-color: var(--warn); } .an-note.an-done { border-left-color: var(--ok); }
+.an-note.an-no-change { border-left-color: var(--muted-foreground); }
+.an-outcomes { font-size: 12.5px; margin-top: 4px; display: grid; gap: 2px; } .an-then { margin-left: 14px; }
+.an-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.an-form { display: flex; gap: 6px; align-items: center; margin-top: 6px; } .an-form .input { flex: 1; height: 28px; }
+.an-summary-head { display: flex; align-items: center; gap: 10px; } .an-summary-head h3 { margin: 0; }
+.an-summary-text { color: var(--foreground); font-size: 13.5px; }
+.an-keys { margin-top: 16px; }
