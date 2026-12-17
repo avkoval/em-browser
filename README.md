@@ -12,8 +12,9 @@ Instructions for AI agents writing models and review files: [AGENTS.md](AGENTS.m
 ## What the page shows
 
 - **Index:** a chapter map (how chapters read each other's events, with the number of events; links under
-  `chapter_map_min_events` show on hover) in three layouts: a Graphviz graph (the default in the live reviewer when
-  `dot` is installed, drawn only when shown), arcs beside the chapters table (the default elsewhere) and a row of boxes;
+  `chapter_map_min_events` show on hover) in three layouts: a Graphviz graph (the default wherever `dot` is installed:
+  drawn on the first click in the live reviewer, drawn once into the offline page when it is generated), arcs beside the
+  chapters table (the default without Graphviz) and a row of boxes;
   a layout picked with the buttons is remembered in the browser. Then the chapters with counts of slices by type and
   scenarios, and the model's glossary.
 - **One timeline per chapter**, in the usual Event Modeling lanes: screens, commands / automations / translations, read

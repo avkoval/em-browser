@@ -1,0 +1,43 @@
+#+title: em-browser — the chapter graph in the offline page, drawn once at generation
+#+date: 2026-12-17
+#+language: en
+#+TODO: TODO COMMENTED | ACCEPTED REJECTED
+#+TODO: OPEN | DECIDED
+
+Model: [[file:event-model.yaml][event-model.yaml]], chapter =model-browsing=, slice =switch-chapter-map-layout=: the
+offline scenario split in three.
+
+Why (the user, 2026-12-17): an offline page sent with an estimate
+(=event-model-three-tasks.html=) showed only the graph's source under /Граф/ — "I thought we can generate graphs once
+during export?". The review of 2026-12-14 (chapter map beside the table, D5) decided that the offline page shows the
+source because it has no server to run Graphviz. But screen mockups and attached diagrams are already drawn when the
+page is generated and embedded as SVG; only the chapter graph was left out. Whoever generates the page usually has
+Graphviz.
+
+This replaces the offline part of D5 of review 2026-12-14; the live reviewer is unchanged (drawn on the first click,
+cached).
+
+* Decisions
+
+** ACCEPTED D1 Generating the offline page draws the chapter graph when Graphviz is installed
+=em-browser event-model.yaml= (and =-o file.html=) runs =dot= once, like the mockups and diagrams, and embeds the SVG
+under /Graph/, with the source folded below it. The page stays one self-contained file that needs no network and no
+server. Without Graphviz on the generating computer, the page shows the source and the note, as now.
+
+** ACCEPTED D2 An offline page with the graph drawn opens on the graph
+D5 made the graph the default wherever it can be drawn; an offline page with an embedded graph is such a place. A
+layout the viewer picked with the buttons is still remembered and wins, as in the live reviewer.
+
+* Slices to review [0/1]
+
+- [X] =switch-chapter-map-layout= — the graph drawn at generation, the offline default, the fallback without Graphviz
+  (D1, D2).
+
+* Open questions
+
+** DECIDED Q1 Should generating the page say when the graph could not be drawn?
+Without Graphviz the page silently falls back to the source. The generating command could print a line, e.g.
+=chapter graph: not drawn (Graphviz dot not found); the page shows its source=, so the one sending the file knows before
+the recipient does. Agent recommendation: yes, one line on the terminal; the page itself stays as now.
+*** Answer
+yes agree one line

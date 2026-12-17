@@ -105,6 +105,9 @@
     {% if v.editable %}<div id="chapter-graph-body"
       data-effect="$_maplayout == 'graph' && !el.dataset.asked && (el.dataset.asked = '1', @get('/fragments/chapter-graph'))">
       <span class="meta">{{ v.L.graph_rendering }}</span></div>
+    {% elif v.data.chapterGraphSvg %}{#- drawn once when the offline page was generated (review 2026-12-17, D1) -#}
+    <div id="chapter-graph-body">{{ Markup(v.data.chapterGraphSvg) }}</div>
+    <details><summary class="meta">{{ v.L.diagram_source }}</summary><pre>{{ v.chapter_graph_source() }}</pre></details>
     {% else %}<p class="meta">{{ v.L.graph_offline }}</p>
     <details><summary class="meta">{{ v.L.diagram_source }}</summary><pre>{{ v.chapter_graph_source() }}</pre></details>
     {% endif %}

@@ -210,9 +210,11 @@ class View:
         self.chapters = data["chapters"]
         self.chapter_ids = [c["id"] for c in self.chapters]
         self.default_chapter = self.chapter_ids[0] if len(self.chapter_ids) == 1 else ""
-        # the graph when the live reviewer can draw it, else the arcs beside the table (review 2026-12-14, D5);
-        # a layout the viewer picked is remembered in the browser and wins
-        self.default_map_layout = "graph" if editable and graphviz_available() else "side"
+        # the graph where it can be shown: the live reviewer with Graphviz, or an offline page that carries the graph
+        # drawn at generation (review 2026-12-17, D2); else the arcs beside the table (review 2026-12-14, D5).
+        # A layout the viewer picked is remembered in the browser and wins.
+        self.default_map_layout = ("graph" if (editable and graphviz_available()) or data.get("chapterGraphSvg")
+                                   else "side")
         self.requirement_slices = {code: [] for code in data.get("reqs", {})}
         for sid, slice_ in self.slices.items():
             for code in dict.fromkeys(slice_.get("_req") or []):

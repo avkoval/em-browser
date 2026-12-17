@@ -31,7 +31,7 @@ try:
 except ImportError:
     sys.exit("em-browser needs PyYAML (Arch: pacman -S python-yaml; elsewhere: pip install pyyaml)")
 
-__version__ = "0.22.0"
+__version__ = "0.22.1"
 COMMANDS_HELP = """commands (each has its own --help, e.g. `em-browser review --help`):
   em-browser [MODEL]                write the offline HTML browser (this command; options above)
   em-browser review [MODEL] [--review R]   live reviewer: decide, comment, approve; --verbose, --background,
@@ -606,6 +606,21 @@ def page_data(model_data, review, diagram, root=None, meeting_state=None):
             "meetingState": meeting_state, "version": __version__}
 
 
+def offline_chapter_graph(data, root, lang):
+    """The chapter graph for the offline page, drawn once when the page is generated (review 2026-12-17, graph in the
+    offline page, D1); None without Graphviz, and the command says so in one line (Q1)."""
+    import diagrams
+    from em_browser_ui import chapter_graph_dot, graphviz_available
+    if graphviz_available():
+        shown = diagrams.render("graphviz", chapter_graph_dot(data, lang), root)
+        if shown["svg"]:
+            return shown["svg"]
+        print(f"chapter graph: not drawn ({shown['error']}); the page shows its source", file=sys.stderr)
+        return None
+    print("chapter graph: not drawn (Graphviz dot not found); the page shows its source", file=sys.stderr)
+    return None
+
+
 def build(model_path, cfg, base, lang, review_path=None, diagram_path=None, review_editable=False, *, model_data=None,
           review_list=None):
     if model_data is None:
@@ -624,6 +639,8 @@ def build(model_path, cfg, base, lang, review_path=None, diagram_path=None, revi
     if editable:            # the meeting panel needs the review server: notes are posted to it
         meeting_view, meeting_state = meeting_panel(model_data, review_file, root, lang, review, cfg)
     data = page_data(model_data, review, diagram, root, meeting_state)
+    if not editable and len(data["chapters"]) > 1:
+        data["chapterGraphSvg"] = offline_chapter_graph(data, root, lang)
     page = render_page(data, review, lang=lang, editable=editable, meeting=meeting_view,
                        stream_url=(f"/api/review/stream?model_revision={data['modelRevision']}"
                                    f"&requirements_revision={data['requirementsRevision']}") if editable else "")

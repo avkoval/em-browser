@@ -330,7 +330,7 @@ slices:
         then: {chapter_map: none, chapters_table: shown}
       # Review 2026-12-14 (chapter map beside the table) D1-D3: chapters top to bottom, the arcs in a strip to the left
       # of the chapters table, one row per chapter; the row of boxes above stays as the other layout.
-      - name: without Graphviz or in the offline page the arcs are drawn beside the chapters table by default
+      - name: without Graphviz or in an offline page generated without it the arcs are drawn beside the chapters table by default
         given: [{type: model/viewer-generated, output: viewer.html}]
         params: {chapters: [presale, documents, plan],
                  reads: {plan: {presale: [presale/opened, presale/renamed], documents: [document/uploaded]}}}
@@ -395,10 +395,20 @@ slices:
         params: {chapters: [presale, plan], reads: {plan: {presale: [presale/opened]}, presale: {plan: [plan/approved]}}}
         then: {edges: [{from: presale, to: plan, ranks: true}, {from: plan, to: presale, dashed: true, ranks: false}],
                nodes_link_to: ['#presale', '#plan']}
-      - name: the offline page shows the graph source and says the live reviewer draws it
-        given: [{type: model/viewer-generated, output: viewer.html}]
+      # Review 2026-12-17 (graph in the offline page) D1-D2: drawn once, when the page is generated.
+      - name: with Graphviz installed the offline page carries the graph drawn when it was generated
+        given: [{type: model/viewer-generated, output: viewer.html, dot_installed: true}]
         params: {page: offline, clicked: Graph}
-        then: {graph: none, source: shown, note: 'The graph is drawn by Graphviz in the live reviewer (em-browser review); this offline page shows its source.'}
+        then: {graph: svg, drawn_by: dot at generation, server_requests: 0, source: folded under the graph}
+      - name: an offline page with the graph drawn opens on the graph
+        given: [{type: model/viewer-generated, output: viewer.html, dot_installed: true}]
+        params: {page: offline, stored: {}}
+        then: {layout: graph}
+      - name: without Graphviz at generation the offline page shows the graph source and says the live reviewer draws it
+        given: [{type: model/viewer-generated, output: viewer.html, dot_installed: false}]
+        params: {page: offline, clicked: Graph}
+        then: {graph: none, source: shown, layout: beside-table,
+               note: 'The graph is drawn by Graphviz in the live reviewer (em-browser review); this offline page shows its source.'}
       - name: without Graphviz the graph layout says what is missing and shows the source
         given: [{type: model/viewer-generated, output: viewer.html}]
         params: {page: live reviewer, dot_installed: false, clicked: Graph}

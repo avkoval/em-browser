@@ -194,7 +194,8 @@ class ShowAttachedDiagram(unittest.TestCase):
         d = attached(model)["board"]
         self.assertEqual((d["image"], d["rendered"], d["kind"]), ("https://miro.com/app/board/x", None, "other"))
         self.assertIn('<a href="https://miro.com/app/board/x" target="_blank" rel="noopener">', page_of(model))
-        drawn = [c for c in fakes.calls() if c[1] not in ("--version", "-version", "-V")]
+        drawn = [c for c in fakes.calls() if c[1] not in ("--version", "-version", "-V")
+                 and c != ["dot", "-Tsvg"]]           # the chapter graph of the offline page (review 2026-12-17, D1)
         self.assertEqual(drawn, [])                                                         # never fetched or drawn
 
     def test_a_diagram_can_be_written_inline_in_the_model_instead_of_a_file(self):

@@ -1,11 +1,14 @@
 """The chapter map beside the chapters table, the layout switch and the Graphviz graph (review 2026-12-14, chapter map
 beside the table)."""
 
+import io
 import shutil
+from contextlib import redirect_stderr
 import unittest
 from unittest import mock
 
 import diagrams
+import em_browser
 import em_browser_ui
 from em_browser_ui import View, chapter_graph_dot, render_chapter_graph, render_page
 from test_large_chapters import build, producer, reader, thin_model, three_chapters
@@ -30,7 +33,7 @@ BACKWARD = [reader("show-presale", "plan/approved", chapter="presale"),
 
 # --- show-chapter-map: beside the table (D1-D3) ----------------------------------------------------------------------
 
-def test_without_graphviz_or_in_the_offline_page_the_arcs_are_drawn_beside_the_chapters_table_by_default():
+def test_without_graphviz_or_in_an_offline_page_generated_without_it_the_arcs_are_drawn_beside_the_chapters_table_by_default():
     for html in (page(three_chapters()), page(three_chapters(), live=True, dot=False)):
         assert "localStorage.getItem('em-chapter-layout') || 'side'" in init(html)
     m = side_map(three_chapters())
@@ -144,11 +147,39 @@ def test_in_the_graph_producers_rank_above_their_readers_and_a_read_from_an_earl
     assert 'URL="#presale"' in dot and 'URL="#plan"' in dot
 
 
-def test_the_offline_page_shows_the_graph_source_and_says_the_live_reviewer_draws_it():
-    html = page(three_chapters())
+# Review 2026-12-17 (graph in the offline page): drawn once, when the page is generated.
+
+def offline(slices, *, dot=True):
+    """An offline page as `em-browser model.yaml` generates it, with or without Graphviz; and what it printed."""
+    data, err = build(slices), io.StringIO()
+    with mock.patch.object(em_browser_ui, "graphviz_available", return_value=dot), redirect_stderr(err):
+        data["chapterGraphSvg"] = em_browser.offline_chapter_graph(data, None, "en")
+        html = render_page(data, None, lang="en", editable=False)
+    return html, err.getvalue()
+
+
+@unittest.skipUnless(shutil.which("dot"), "needs Graphviz")
+def test_with_graphviz_installed_the_offline_page_carries_the_graph_drawn_when_it_was_generated():
+    html, err = offline(three_chapters())
+    graph = html.split('id="chapter-graph"', 1)[1].split("</details>", 1)[0]
+    assert '<div id="chapter-graph-body"><svg' in graph and "@get" not in graph       # no server needed
+    assert "digraph chapters" in graph                                                # the source, folded below
+    assert "The graph is drawn by Graphviz in the live reviewer" not in graph and err == ""
+
+
+@unittest.skipUnless(shutil.which("dot"), "needs Graphviz")
+def test_an_offline_page_with_the_graph_drawn_opens_on_the_graph():
+    html, _ = offline(three_chapters())
+    assert "localStorage.getItem('em-chapter-layout') || 'graph'" in init(html)
+
+
+def test_without_graphviz_at_generation_the_offline_page_shows_the_graph_source_and_says_the_live_reviewer_draws_it():
+    html, err = offline(three_chapters(), dot=False)
     graph = html.split('id="chapter-graph"', 1)[1].split("</details>", 1)[0]
     assert "The graph is drawn by Graphviz in the live reviewer (em-browser review)" in graph
     assert "digraph chapters" in graph and "@get" not in graph and "<svg" not in graph
+    assert "localStorage.getItem('em-chapter-layout') || 'side'" in init(html)
+    assert err == "chapter graph: not drawn (Graphviz dot not found); the page shows its source\n"     # Q1
 
 
 def test_without_graphviz_the_graph_layout_says_what_is_missing_and_shows_the_source():
