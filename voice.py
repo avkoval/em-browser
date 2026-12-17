@@ -590,9 +590,12 @@ def skill_source() -> str:
         encoding="utf-8")
 
 
-def skill_targets(root: Path | None, user_home: Path | None) -> list[Path]:
+def skill_targets(root: Path | None, user_home: Path | None, allowed=("claude", "codex")) -> list[Path]:
+    """Where the skill goes: .claude/skills for Claude Code, .agents/skills for Codex — only for the agents the project
+    allows (review 2026-12-16, allowed agents, D5)."""
     base = user_home if user_home is not None else root
-    return [base / ".claude" / "skills" / SKILL / "SKILL.md", base / ".agents" / "skills" / SKILL / "SKILL.md"]
+    return [base / folder / "skills" / SKILL / "SKILL.md"
+            for agent, folder in (("claude", ".claude"), ("codex", ".agents")) if agent in allowed]
 
 
 def install_skill(targets: list[Path], *, version: str, force: bool = False) -> list[dict]:
@@ -739,6 +742,15 @@ def cli(argv: list[str]) -> int:
         files = meeting._files(a)
         root = files.root or files.review.parent
         if a.status:
+            import agent_runner
+            cfg = em_browser.load_config(files.model, getattr(a, "config", None), files.root)[0]
+            try:
+                allowed = agent_runner.in_force(cfg)["allowed"]
+            except agent_runner.AgentError as exc:
+                raise MeetingError(exc.category, str(exc).split(": ", 1)[1])
+            if a.agent in agent_runner.AGENTS and a.agent not in allowed:      # allowed agents, D5
+                raise MeetingError("forbidden", f"{a.agent} is not allowed in this project "
+                                                f"(agent.allowed: {', '.join(allowed)}); stop that agent")
             event = report_status(a.status, a.source, a.agent, now=now)
             status_file(root, files.review).write_text(json.dumps(event), encoding="utf-8")
             events = [event]
@@ -792,7 +804,15 @@ def skill_cli(argv: list[str]) -> int:
     else:
         model = Path(a.model).expanduser().resolve()
         root = em_browser.project_root(model if model.exists() else Path.cwd() / "x", a.root)
-        targets = skill_targets(root, None)
+        allowed = ("claude", "codex")
+        if model.exists():
+            import agent_runner
+            try:
+                allowed = agent_runner.in_force(em_browser.load_config(model, None, a.root)[0])["allowed"]
+            except agent_runner.AgentError as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                return 1
+        targets = skill_targets(root, None, allowed)
     try:
         events = install_skill(targets, version=em_browser.__version__, force=a.force)
     except MeetingError as exc:

@@ -146,6 +146,8 @@
 <div class="meeting-notice" role="note"><span class="meeting-notice-mark" aria-hidden="true">ⓘ</span>{{ L.notice }}</div>
 {% if m.agent %}
 <form class="meeting-agent" data-on:submit__prevent="@post('/api/meeting/agent', {contentType: 'form'})">
+  {% if m.agent.name %}<span class="meta" title="{{ m.agent.restriction }}">{{ m.agent.name }}{% if m.agent.restriction %} · {{ m.agent.restriction }}{% endif %}</span>{% endif %}
+  {% if m.agent.config_error %}<span class="meeting-error-text" role="alert">{{ m.agent.config_error }}</span>{% endif %}
   <span class="meta">{{ L.agent }}: <b class="agent-{{ m.agent.state|replace(' ', '-') }}">{% if m.agent.spinner %}<span class="spinner" aria-hidden="true"></span>{% endif %}{{ m.agent.text }}</b></span>
   {% if m.agent.elsewhere %}<span class="meta">({{ L.agent_elsewhere.format(files=m.agent.elsewhere|join(', ')) }})</span>{% endif %}
   {% if 'stop' in m.agent.buttons %}<input type="hidden" name="do" value="stop">

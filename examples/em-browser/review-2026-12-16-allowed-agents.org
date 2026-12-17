@@ -1,0 +1,102 @@
+#+title: em-browser — allowed agents: a project that may use only its own models never reaches Claude
+#+date: 2026-12-16
+#+language: en
+#+TODO: TODO COMMENTED | ACCEPTED REJECTED
+#+TODO: OPEN | DECIDED
+
+Model: [[file:event-model.yaml][event-model.yaml]], chapter =agent=: new slice =resolve-agent-in-force=; new scenarios in
+=start-agent=, =run-agent-on-inbox=, =show-agent-status= (chapter =agent=), =start-review-server= (=server=),
+=install-agent-skill= and =report-voice-status= (=voice=).
+
+Why: some projects are closed source and allow only their own in-house models. For them the guarantee matters, not
+the default: nothing em-browser does may send the model, the notes or the review to Claude. Today the meeting agent
+runs Claude Code unless =em-browser.yaml= says =agent: {cli: codex}=. A missing or mistyped setting silently means
+Claude, and nothing in the reviewer says which agent is in force. arch-meeting made the same change (0.12.0, 0.12.1);
+this review adapts it to em-browser.
+
+What runs an agent in em-browser today, from a search of the code: only the meeting agent (=agent_runner.py=). It is
+started by the Meeting panel's /Start agent/, by /Start listening/, and by =em-browser review --agent= or
+=em-browser agent --start=. em-browser never runs Claude for anything else: no summaries, setup helpers or second
+opinions. The voice agent is run by the user, in Claude Code or Codex. The skill installer only writes files, into
+=.claude/skills= and =.agents/skills=.
+
+Approved 2026-12-17
+
+* Decisions
+
+** ACCEPTED D1 The project states its allowed agents: =agent: {allowed: [codex]}= in =em-browser.yaml=
+One rule, in one place: =allowed= lists the agents the project lets see its model and notes, =claude= and / or
+=codex=; without it both are allowed, as now. The agent in force is =agent.cli= when it is allowed, else the first
+allowed agent; nothing falls back to Claude. Every place that starts or reports an agent asks this rule.
+
+The restriction is per project: =em-browser.yaml= is committed with the project, so it holds for everyone who works on
+it, on every computer. =cli: codex= alone stays a choice, not a restriction (Q1).
+
+** ACCEPTED D2 Codex runs the in-house model through its own configuration: =profile= and =model=
+
+Web review comment: yes, when configured - in-house, if not configured - standard models
+A company's in-house model is reached through Codex's configuration (=~/.codex/config.toml=: a =model_provider= with
+the company's endpoint, in a profile). em-browser passes =agent.profile= as =codex exec --profile <name>= and
+=agent.model= as =--model=, and keeps the run read-only (=--sandbox read-only=) and without a saved session
+(=--ephemeral=). em-browser itself holds no endpoint or key.
+
+** ACCEPTED D3 Choosing an agent the project does not allow is refused, and a failed Codex start never becomes Claude
+- =agent: {allowed: [codex], cli: claude}= is refused as forbidden, with the reason, when the reviewer starts and when
+  the agent starts.
+- When Codex is missing, or its reads outside the project are not accepted (=reads_outside_project=, Q2), the start
+  is refused and says that Claude is not used instead.
+- An unknown name in =allowed= is refused as invalid, so a typo cannot open the project to everything.
+
+** ACCEPTED D4 The reviewer says which agent is in force
+- The start line: =em-browser 0.21.0 · agent: Codex (codex), profile inhouse (this project allows only Codex)=, under
+  the address line.
+- The Meeting panel's agent line names the agent and the restriction.
+- =em-browser agent --status= prints the same.
+
+** ACCEPTED D5 Nothing else offers Claude in such a project
+- =em-browser skill --install= writes the voice skill for Codex only (=.agents/skills=), not into =.claude/skills=.
+- =em-browser voice --status … --agent claude= (the voice agent reporting) is refused as forbidden, so a Claude Code
+  session started by mistake is noticed at its first report.
+- The meeting agent's documentation (=AGENTS.md=, the user guide) shows how to set =allowed= and a Codex profile.
+
+** ACCEPTED D6 The guarantee is tested with fake programs
+The tests put fake =claude= and =codex= programs in place (=EM_BROWSER_CLAUDE=, =EM_BROWSER_CODEX=, as the agent tests
+do now). The fake =claude= records every call. In a project that allows only Codex, starting the agent, a run on notes
+and a summary request, /Start listening/ and a refused Codex start all leave that record empty.
+
+* Slices to review [0/7]
+
+- [X] =resolve-agent-in-force= — the rule: allowed list, agent in force, refused choices, the Codex profile (D1-D3);
+  the scenario "choosing only Codex without restricting the project still allows Claude" stays or goes with Q1.
+- [X] =start-agent= — a refused Codex start never becomes Claude; Start listening starts Codex (D3, D6).
+- [X] =run-agent-on-inbox= — every run is a Codex run with the profile; Claude is never started (D2, D6).
+- [X] =show-agent-status= — the panel names the agent and the restriction (D4).
+- [X] =start-review-server= — the start line names the version and the agent in force (D4).
+- [X] =install-agent-skill= — the skill for Codex only (D5).
+- [X] =report-voice-status= — a voice agent the project does not allow is refused (D5).
+
+* Open questions
+
+** DECIDED Q1 Should =cli: codex= alone also forbid Claude, as in arch-meeting?
+arch-meeting reads =agent.provider: codex= as "Claude is not allowed". em-browser could do the same with =cli: codex=,
+with no new key. D1 proposes an explicit =allowed= list instead: a project that only prefers Codex keeps Claude
+available, and a project that forbids Claude says so in a line that a reader of =em-browser.yaml= understands without
+knowing this rule. Agent recommendation: the explicit =allowed= list (D1).
+*** Answer
+explicit allowed list
+
+** DECIDED Q2 Should a project that allows only Codex still have to accept Codex's reads outside the project?
+=codex exec= cannot be limited to the project folder, so em-browser refuses Codex until
+=reads_outside_project: allowed= is set (agent runner review, D9). For a closed-source project this gate still says
+something true: Codex runs as you and can read your other files, and those reach the in-house model too. Agent
+recommendation: keep the gate; the refusal says what to set and that Claude is not used instead.
+*** Answer
+keep the gate
+
+** DECIDED Q3 Should one computer be able to restrict itself, beyond the project?
+arch-meeting also reads a per-computer file (=.arch-meeting-settings.local.yaml=) that may choose the agent, for a
+computer where Claude is not allowed whatever the project says. In em-browser that would be
+=em-browser.local.yaml=, kept out of git, which could only narrow =allowed=, never widen it. Agent recommendation: not
+in this round; you described the restriction as per project, and D1 covers that.
+*** Answer
+not in this round

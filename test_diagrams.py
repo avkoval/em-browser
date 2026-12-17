@@ -386,7 +386,8 @@ class ListDiagramTools(unittest.TestCase):
             em_browser.serve_review([str(model), "--review", str(review), "--verbose", "--port", str(port)])
         lines = out.getvalue().splitlines()
         at = next(i for i, line in enumerate(lines) if line.startswith("em-browser review: http://"))
-        self.assertEqual(lines[at + 1], "diagrams: plantuml, graphviz, mermaid, drawio; missing: d2")
+        # under the address line, after the version and agent line (review 2026-12-16, allowed agents, D4)
+        self.assertIn("diagrams: plantuml, graphviz, mermaid, drawio; missing: d2", lines[at + 1:at + 3])
 
     def test_the_diagrams_view_and_the_meeting_agent_see_the_same_list(self):
         Fakes(self, missing=("d2",))

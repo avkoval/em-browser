@@ -54,6 +54,49 @@ def settings(cfg: dict) -> dict:
     return {**DEFAULTS, **(cfg.get("agent") or {})}
 
 
+AGENTS = ("claude", "codex")
+NAMES = {"claude": "Claude Code (claude)", "codex": "Codex (codex)"}
+LABELS = {"claude": "Claude Code", "codex": "Codex"}
+
+
+def in_force(cfg: dict) -> dict:
+    """resolve-agent-in-force: the agent settings with the agent that runs and the agents the project allows (review
+    2026-12-16, allowed agents, D1-D3). ``agent.allowed`` lists the agents that may see the project; without it both
+    may. The agent in force is ``agent.cli`` when allowed, else the first allowed one; nothing falls back to Claude.
+    Raises AgentError: ``invalid`` for an unknown name in ``allowed``, ``forbidden`` for a ``cli`` it does not allow."""
+    conf = settings(cfg)
+    explicit = (cfg.get("agent") or {}).get("cli")
+    allowed = conf.get("allowed")
+    if allowed is None:
+        allowed = list(AGENTS)
+    elif not isinstance(allowed, list) or not allowed or not all(isinstance(a, str) for a in allowed):
+        raise AgentError("invalid", "agent.allowed is a list of agents: claude, codex")
+    unknown = [a for a in allowed if a not in AGENTS]
+    if unknown:
+        raise AgentError("invalid", f"agent.allowed lists claude and codex only, not {', '.join(unknown)}")
+    if explicit and explicit in AGENTS and explicit not in allowed:
+        raise AgentError("forbidden", f"agent cli {explicit} is not allowed in this project "
+                                      f"(agent.allowed: {', '.join(allowed)})")
+    cli = explicit or ("claude" if "claude" in allowed else allowed[0])
+    restricted = set(allowed) != set(AGENTS)
+    label = NAMES.get(cli, cli)
+    if cli == "codex" and conf.get("profile"):
+        label += f", profile {conf['profile']}"
+    if conf.get("model"):
+        label += f", model {conf['model']}"
+    said = f"this project allows only {' and '.join(LABELS[a] for a in allowed)}" if restricted else ""
+    return {**conf, "cli": cli, "allowed": allowed, "restricted": restricted, "label": label, "said": said}
+
+
+def agent_line(cfg: dict) -> str:
+    """The agent in force in one line, for the start line, the Meeting panel and --status (D4)."""
+    try:
+        conf = in_force(cfg)
+    except AgentError as exc:
+        return f"agent: error: {str(exc).split(': ', 1)[1]}"
+    return f"agent: {conf['label']}" + (f" ({conf['said']})" if conf["said"] else "")
+
+
 def executable(cli: str) -> str | None:
     return os.environ.get(f"EM_BROWSER_{cli.upper()}") or shutil.which(cli)
 
@@ -74,15 +117,17 @@ def check_can_start(conf: dict, state: dict, today: datetime.date, box: dict | N
     cli = conf["cli"]
     if cli not in ("claude", "codex"):
         raise AgentError("invalid", f"agent cli is claude or codex, not {cli}")
+    only = conf.get("restricted") and "claude" not in conf.get("allowed", AGENTS)
+    instead = "; this project allows only Codex, so Claude is not used instead" if only else ""
     exe = executable(cli)
     if not exe:
         raise AgentError("not-found", "Claude Code (claude) not found; install it or start the agent yourself "
                                       "(AGENTS.md, meeting mode)" if cli == "claude" else
-                         "Codex CLI (codex) not found; install it or choose agent: {cli: claude}")
+                         "Codex CLI (codex) not found" + (instead or "; install it or choose agent: {cli: claude}"))
     if cli == "codex" and conf.get("reads_outside_project") != "allowed":
         raise AgentError("invalid", "Codex can read files outside the project and `codex exec` cannot limit that; "
                                     "set agent: {cli: codex, reads_outside_project: allowed} in em-browser.yaml to "
-                                    "accept it (agent runner review, D9 and Q4)")
+                                    "accept it (agent runner review, D9 and Q4)" + instead)
     import analysis
     after_meeting = box is not None and items_of(box) and analysis.only_analysis_items(box)
     if not meeting.today_consent(state, today) and not after_meeting:
@@ -121,8 +166,9 @@ def command(conf: dict, exe: str, root: Path, schema: Path | None = None, out: P
                 "--settings", json.dumps(SETTINGS), "--strict-mcp-config", "--mcp-config", '{"mcpServers": {}}',
                 "--no-session-persistence", "--max-budget-usd", f"{float(conf['run_budget_usd']):.2f}",
                 "--append-system-prompt", INSTRUCTIONS.read_text(encoding="utf-8"), *model]
+    profile = ["--profile", conf["profile"]] if conf.get("profile") else []      # an in-house model (allowed agents, D2)
     return [exe, "exec", "--sandbox", "read-only", "--ephemeral", "--skip-git-repo-check", "-C", str(root),
-            "--output-schema", str(schema), "-o", str(out), *model, "-"]
+            "--output-schema", str(schema), "-o", str(out), *profile, *model, "-"]
 
 
 def apply_actions(files: meeting.MeetingFiles, actions: list[dict]) -> list[str]:
@@ -220,6 +266,8 @@ class Runner:
         return {**outcome, "answered": [i for i in pending if i not in still], "unanswered": unanswered}
 
     def _run(self, box: dict, pending: list[str]) -> dict:
+        if self.conf["cli"] not in self.conf.get("allowed", AGENTS):     # the guarantee (allowed agents, D3)
+            return {"type": "agent/run-failed", "reason": f"{self.conf['cli']} is not allowed in this project"}
         exe = executable(self.conf["cli"])
         if not exe:
             return {"type": "agent/run-failed", "reason": f"{self.conf['cli']} not found"}
@@ -330,7 +378,7 @@ def start(model: Path, review: Path, cfg: dict, root: Path, *, today: datetime.d
 
 
 def _start(model: Path, review: Path, cfg: dict, root: Path, *, today: datetime.date | None = None) -> dict:
-    conf = settings(cfg)
+    conf = in_force(cfg)
     if running(root, review):
         raise AgentError("conflict", f"an agent is already running for {review.name}")
     check_can_start(conf, meeting.parse(review.read_text(encoding="utf-8")), today or datetime.date.today(),
@@ -373,8 +421,20 @@ def _stop(root: Path, review: Path) -> dict:
     return record
 
 
-def view(root: Path, review: Path) -> dict:
-    """show-agent-status: what the Meeting panel and ``--status`` show."""
+def view(root: Path, review: Path, cfg: dict | None = None) -> dict:
+    """show-agent-status: what the Meeting panel and ``--status`` show; with ``cfg``, also the agent in force and the
+    project's restriction (allowed agents, D4)."""
+    shown = _shown(root, review)
+    if cfg is not None:
+        try:
+            conf = in_force(cfg)
+            shown.update(name=conf["label"], restriction=conf["said"])
+        except AgentError as exc:
+            shown.update(name=None, restriction="", config_error=str(exc).split(": ", 1)[1])
+    return shown
+
+
+def _shown(root: Path, review: Path) -> dict:
     action = server_control.action_state(root, action_name(review))
     if action and not action.get("error"):          # starting… / stopping…: a spinner, no button (D2)
         return {"state": action["action"], "text": f"{action['action']}…", "buttons": [], "spinner": True}
@@ -427,7 +487,7 @@ def cli(argv: list[str]) -> int:
         root = cfg["_root"]
         if a.run:
             files = meeting.MeetingFiles(review, model, root)
-            Runner(files, review, model, root, settings(cfg)).loop()
+            Runner(files, review, model, root, in_force(cfg)).loop()
             return 0
         if a.start:
             record = start(model, review, cfg, root)
@@ -437,6 +497,7 @@ def cli(argv: list[str]) -> int:
             print(f"agent stopped (pid {record['pid']})")
         else:
             v = view(root, review)
+            print(agent_line(cfg))
             print(f"agent: {v['text']}" + (f"  pid {v['pid']}  {v['cli']}  runs today {v['runs_today']}  log "
                                             f"{server_control.rel(Path(v['log']), root)}" if v.get("pid") else ""))
         return 0

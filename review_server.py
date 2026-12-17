@@ -157,7 +157,7 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
 
     def meeting_view(data=None):
         data = data or preview_proposals(model_path, cfg, base, lang, current_model(), review_path)
-        return meeting_panel(data, review_path, root, lang)[0]
+        return meeting_panel(data, review_path, root, lang, cfg=cfg)[0]
 
     def in_background(work, name: str, label: str) -> None:
         """Run a start or stop off the request; mark it at once, so the answer already shows the spinner."""

@@ -58,6 +58,9 @@ glossary:
   preview id: SHA-256 of a heard change together with the model and review revisions it was previewed against; the
     write must quote it, so what is written is exactly what the human saw
   voice log: the "Voice log" heading of the review file; one line per confirmed heard change
+  allowed agents: the agents a project lets see its model and notes (agent.allowed in em-browser.yaml); a closed-source
+    project that may use only its in-house model allows only Codex, configured for that model, and em-browser never
+    runs Claude there (review 2026-12-16, allowed agents)
   agent skill: em-browser-voice, the instructions (SKILL.md) that tell Claude Code or Codex how to listen, ask and write;
     shipped with em-browser and installed into a project's .claude/skills and .agents/skills
 chapters:
@@ -1894,6 +1897,13 @@ slices:
           - {type: server/started, mode: foreground, url: 'http://127.0.0.1:8765/',
              console: ['em-browser review: http://127.0.0.1:8765/ (Ctrl+C stops)'], request_lines: 0,
              browser_output: discarded}
+      # Review 2026-12-16 (allowed agents) D4.
+      - name: the start line names the version and the agent in force
+        given: []
+        when: {type: server/start, config: {agent: {allowed: [codex], profile: inhouse}}}
+        then:
+          - {type: server/started, console: ['em-browser review: http://127.0.0.1:8765/ (Ctrl+C stops)',
+                                             'em-browser 0.21.0 · agent: Codex (codex), profile inhouse (this project allows only Codex)']}
       - name: with verbose every request is logged too
         given: []
         when: {type: server/start, model: model/event-model.yaml, review: model/review.org, verbose: true}
@@ -2226,6 +2236,33 @@ slices:
 
 
   # Agent runner (review-2026-11-30-agent-runner.org): em-browser starts the meeting agent itself.
+  # Review 2026-12-16 (allowed agents): which agent runs, and which agents a project allows, decided in one place.
+  - id: resolve-agent-in-force
+    chapter: agent
+    type: state-view
+    screen: terminal
+    read_model: agent-in-force
+    events: [config/read]
+    gt:
+      - name: without agent settings the agent is Claude Code and both agents are allowed
+        given: [{type: config/read, config: {}}]
+        then: {agent: claude, allowed: [claude, codex], restricted: false}
+      - name: a project that allows only Codex runs Codex and never Claude
+        given: [{type: config/read, config: {agent: {allowed: [codex], reads_outside_project: allowed}}}]
+        then: {agent: codex, allowed: [codex], restricted: true, said: 'this project allows only Codex'}
+      - name: choosing an agent the project does not allow is refused
+        given: [{type: config/read, config: {agent: {allowed: [codex], cli: claude}}}]
+        then: {error: forbidden, said: 'agent cli claude is not allowed in this project (agent.allowed: codex)'}
+      - name: an unknown agent in the allowed list is refused
+        given: [{type: config/read, config: {agent: {allowed: [codex, gemini]}}}]
+        then: {error: invalid, said: 'agent.allowed lists claude and codex only, not gemini'}
+      - name: Codex runs with the projects profile for an in-house model
+        given: [{type: config/read, config: {agent: {allowed: [codex], profile: inhouse, reads_outside_project: allowed}}}]
+        then: {agent: codex, command_has: ['--profile', inhouse], said: 'Codex (codex), profile inhouse'}
+      - name: choosing only Codex without restricting the project still allows Claude
+        given: [{type: config/read, config: {agent: {cli: codex, reads_outside_project: allowed}}}]
+        then: {agent: codex, allowed: [claude, codex], restricted: false}
+
   - id: start-agent
     chapter: agent
     type: state-change
@@ -2269,6 +2306,15 @@ slices:
         given: [{type: meeting/consent-recorded, date: '2026-12-01'}]
         when: {type: agent/start, config: {agent: {cli: codex}}}
         then: [{type: agent/started, cli: codex, codex_version: 0.172.0}]
+      # Review 2026-12-16 (allowed agents).
+      - name: in a project that allows only Codex a refused Codex start never falls back to Claude
+        given: [{type: meeting/consent-recorded, date: '2026-12-01'}]
+        when: {type: agent/start, config: {agent: {allowed: [codex]}}, codex_installed: false}
+        then_error: 'Codex CLI (codex) not found; this project allows only Codex, so Claude is not used instead'
+      - name: Start listening in a project that allows only Codex starts Codex
+        given: [{type: meeting/consent-recorded, date: '2026-12-01'}]
+        when: {type: voice/start-listening, config: {agent: {allowed: [codex], reads_outside_project: allowed}}}
+        then: [{type: voice/listening-started}, {type: agent/started, cli: codex, claude_invoked: 0}]
       - name: without the chosen CLI the start is refused
         given: [{type: meeting/consent-recorded, date: '2026-12-01'}]
         when: {type: agent/start, config: {agent: {cli: codex}}, codex: missing}
@@ -2479,6 +2525,15 @@ slices:
           - {type: review/decision-changed, decision: D7, state: COMMENTED, origin: comment}
         when: {type: agent/run, items: [D7]}
         then: [{type: agent/run-started, commented_proposals: [D7]}]
+      # Review 2026-12-16 (allowed agents): the guarantee, checked with fake claude and codex programs.
+      - name: in a project that allows only Codex every run is a Codex run and Claude is never started
+        given:
+          - {type: agent/started, pid: 51230, cli: codex}
+          - {type: meeting/note-added, note: N1}
+          - {type: analysis/summary-requested, summary: S1}
+        when: {type: agent/run, items: [N1, S1], config: {agent: {allowed: [codex], profile: inhouse}}}
+        then: [{type: agent/run-started, cli: codex, argv_has: ['exec', '--sandbox', 'read-only', '--ephemeral',
+                                                               '--profile', inhouse], claude_invoked: 0}]
 
   - id: show-agent-status
     chapter: agent
@@ -2487,6 +2542,10 @@ slices:
     read_model: agent-status
     events: [agent/started, agent/stopped, agent/run-started, agent/run-finished, agent/run-failed]
     gt:
+      # Review 2026-12-16 (allowed agents) D4.
+      - name: the Meeting panel names the agent in force and the projects restriction
+        given: [{type: config/read, config: {agent: {allowed: [codex], profile: inhouse}}}]
+        then: {agent: {name: 'Codex (codex), profile inhouse', restriction: this project allows only Codex}}
       - name: the Meeting panel shows whether the agent is listening or working
         given:
           - {type: agent/started, pid: 51230}
@@ -2682,6 +2741,11 @@ slices:
         then:
           - {type: skill/installed, skill: em-browser-voice, version: 0.4.0,
              paths: ['~/.claude/skills/em-browser-voice/SKILL.md', '~/.agents/skills/em-browser-voice/SKILL.md']}
+      # Review 2026-12-16 (allowed agents) D5.
+      - name: in a project that allows only Codex the skill is installed for Codex only
+        given: [{type: config/read, config: {agent: {allowed: [codex]}}}]
+        when: {type: skill/install}
+        then: [{type: skill/installed, paths: [.agents/skills/em-browser-voice/SKILL.md]}]
 
   # Review 2026-12-02 (voice) Q4 / D13.
   - id: report-voice-status
@@ -2706,6 +2770,11 @@ slices:
         given: []
         when: {type: voice/report-status, status: dancing}
         then_error: invalid
+      # Review 2026-12-16 (allowed agents) D5.
+      - name: a voice agent the project does not allow is refused when it reports
+        given: [{type: config/read, config: {agent: {allowed: [codex]}}}]
+        when: {type: voice/report-status, status: listening, source: meeting, agent: claude}
+        then_error: forbidden
 
   - id: show-voice-agent
     chapter: voice

@@ -31,7 +31,7 @@ try:
 except ImportError:
     sys.exit("em-browser needs PyYAML (Arch: pacman -S python-yaml; elsewhere: pip install pyyaml)")
 
-__version__ = "0.20.1"
+__version__ = "0.21.0"
 COMMANDS_HELP = """commands (each has its own --help, e.g. `em-browser review --help`):
   em-browser [MODEL]                write the offline HTML browser (this command; options above)
   em-browser review [MODEL] [--review R]   live reviewer: decide, comment, approve; --verbose, --background,
@@ -553,7 +553,7 @@ def diagram_info(diagram_file):
             "exists": diagram_file.exists()}
 
 
-def meeting_panel(model_data, review_file, root, lang, review=None):
+def meeting_panel(model_data, review_file, root, lang, review=None, cfg=None):
     """The Meeting panel's view and the meeting state, for the first page and every patch: notes, the agent and voice
     status, and the meeting board (review 2026-12-16): proposals, changes, unanswered notes, questions, voice log."""
     import datetime
@@ -567,7 +567,7 @@ def meeting_panel(model_data, review_file, root, lang, review=None):
     view = meeting.discussion(state, datetime.date.today(), places)
     view["agent"] = None
     if root:
-        view["agent"] = agent_runner.view(root, review_file)
+        view["agent"] = agent_runner.view(root, review_file, cfg)
         view["agent"]["elsewhere"] = agent_runner.running_elsewhere(root, review_file)
     view["voice"] = voice.panel(root, review_file, lang)
     board = meeting.board(state, places, card_places(model_data, proposed=True))
@@ -622,7 +622,7 @@ def build(model_path, cfg, base, lang, review_path=None, diagram_path=None, revi
     editable = review_editable and bool(review and review.get("exists"))
     meeting_view = meeting_state = None
     if editable:            # the meeting panel needs the review server: notes are posted to it
-        meeting_view, meeting_state = meeting_panel(model_data, review_file, root, lang, review)
+        meeting_view, meeting_state = meeting_panel(model_data, review_file, root, lang, review, cfg)
     data = page_data(model_data, review, diagram, root, meeting_state)
     page = render_page(data, review, lang=lang, editable=editable, meeting=meeting_view,
                        stream_url=(f"/api/review/stream?model_revision={data['modelRevision']}"
@@ -668,6 +668,11 @@ def serve_review(argv):
     try:
         cfg, base = load_config(model_path, a.config, a.root)
         lang = a.lang or cfg.get("lang") or "en"
+        import agent_runner     # an agent the project does not allow is refused at start (allowed agents, D3)
+        try:
+            agent_runner.in_force(cfg)
+        except agent_runner.AgentError as exc:
+            sys.exit(f"error: {exc}")
         # CLI paths are relative to the current directory; em-browser.yaml paths to the model's directory.
         review_path = cli_or_config_path(a.review, cfg.get("review"), base)
         if review_path is None:     # the newest unapproved review file next to the model (review 2026-12-02, Q4)
@@ -722,6 +727,8 @@ def serve_review(argv):
         except agent_runner.AgentError as exc:
             print(f"warning: the agent was not started: {exc}", file=sys.stderr, flush=True)
     print(f"em-browser review: {url} (Ctrl+C stops)", flush=True)
+    import agent_runner     # the version and the agent in force (review 2026-12-16, allowed agents, D4)
+    print(f"em-browser {__version__} · {agent_runner.agent_line(cfg)}", flush=True)
     if a.verbose:           # which diagram formats render here (diagrams review D12)
         import diagrams
         print(diagrams.summary_line(), flush=True)

@@ -321,12 +321,23 @@ chapter_map_min_events: 3          # chapter-map arcs with fewer events are show
 review: review-2026-11-27.org             # optional Org review, relative to this config file
 agent:                                    # optional: the meeting agent run by em-browser
   cli: claude                             # claude (default) or codex (needs reads_outside_project: allowed)
+  allowed: [claude, codex]                # the agents this project lets see it; [codex] = never Claude (below)
+  profile: null                           # Codex: a profile in ~/.codex/config.toml, e.g. for an in-house model
   model: null                             # the CLI's own default model unless set
   run_seconds: 180                        # limits per run and per hour
   run_budget_usd: 0.5
   runs_per_hour: 30
 diagram: mkdocs-sync.svg                  # optional diagram/source path shown in the review panel
 ```
+
+**Projects that may use only their own models.** `agent: {allowed: [codex], profile: inhouse, reads_outside_project:
+allowed}` makes Codex the only agent em-browser runs for the project: the meeting agent, *Start listening* and
+`review --agent` start Codex (`codex exec --profile inhouse`, read-only, no saved session), never Claude; a `cli:
+claude` is refused, and a failed Codex start says that Claude is not used instead. The in-house endpoint lives in
+Codex's own configuration (a `model_provider` in the profile), not in em-browser. The start line and the Meeting panel
+name the agent in force (`em-browser 0.21.0 · agent: Codex (codex), profile inhouse (this project allows only
+Codex)`), the voice skill is installed for Codex only, and a voice agent that reports as `claude` is refused. Because
+`em-browser.yaml` is committed, the rule holds on every computer that works on the project.
 
 The review parser understands headings using the standard states `TODO`, `COMMENTED`, `ACCEPTED`, and `REJECTED`,
 checklist entries such as `- [ ] =slice-id= — description`, `OPEN`/`DECIDED` question sub-headings under
