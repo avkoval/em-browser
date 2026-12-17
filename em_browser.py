@@ -31,7 +31,7 @@ try:
 except ImportError:
     sys.exit("em-browser needs PyYAML (Arch: pacman -S python-yaml; elsewhere: pip install pyyaml)")
 
-__version__ = "0.20.0"
+__version__ = "0.20.1"
 COMMANDS_HELP = """commands (each has its own --help, e.g. `em-browser review --help`):
   em-browser [MODEL]                write the offline HTML browser (this command; options above)
   em-browser review [MODEL] [--review R]   live reviewer: decide, comment, approve; --verbose, --background,
@@ -671,10 +671,9 @@ def serve_review(argv):
         # CLI paths are relative to the current directory; em-browser.yaml paths to the model's directory.
         review_path = cli_or_config_path(a.review, cfg.get("review"), base)
         if review_path is None:     # the newest unapproved review file next to the model (review 2026-12-02, Q4)
-            files = review_files(model_path.parent)
-            if not files:
+            review_path = default_review(review_files(model_path.parent))
+            if review_path is None:
                 sys.exit("no review file next to the model; give --review or `review` in em-browser.yaml")
-            review_path = next((f for f in files if not f["approved"]), files[0])["path"]
         review_path = confine(review_path, cfg["_root"])
         if a.export_xlsx is not None:
             from review_export import workbook_bytes
@@ -763,6 +762,12 @@ REVIEW_DATE = re.compile(r"^#\+date:\s*(\d{4}-\d{2}-\d{2})", re.IGNORECASE | re.
 REVIEW_MARK = re.compile(r"^(?:\*\s+Decisions\b|\*+\s+(?:TODO|COMMENTED|ACCEPTED|REJECTED)\s+\S)", re.MULTILINE)
 
 
+def default_review(files: list[dict]):
+    """The review file opened (or checked) when none is given: the newest unapproved one, else the newest; None when
+    there is none. `em-browser review` and `em-browser check` choose the same (review 2026-12-17, D1)."""
+    return next((f for f in files if not f["approved"]), files[0])["path"] if files else None
+
+
 def review_files(folder) -> list[dict]:
     """The review files in a folder: Org files with a top-level ``* Decisions…`` heading (any trailing words) or at least
     one decision heading (``** TODO D1 …`` under any heading), newest first (their ``#+date:``, then the file time),
@@ -822,11 +827,15 @@ def check(argv):
                   later=[f"{sid} ({s['_later']})" for sid, s in data["slices"].items() if s.get("_later")],
                   model_warnings=data["modelWarnings"])
     review_path = cli_or_config_path(a.review, cfg.get("review"), base)
+    files = review_files(model_path.parent)
+    if review_path is None:         # the review `em-browser review` would open (review 2026-12-17, D1, D3)
+        review_path = default_review(files)
     if review_path is None:
-        result["ok"] = True
+        result.update(ok=True, review=None, note="no review file next to the model: only the model was checked")
         return _report(result, a.json, 0)
     try:
-        review = load_review(confine(review_path, cfg["_root"]), data["slices"])
+        review_path = confine(review_path, cfg["_root"])
+        review = load_review(review_path, data["slices"])
     except OutsideProject as exc:
         result["error"] = str(exc)
         return _report(result, a.json, 2)
@@ -837,7 +846,9 @@ def check(argv):
                   blockers=[{k: b[k] for k in ("cause", "item", "text", "way_out")} for b in review["blockers"]],
                   open={"decisions": [d["id"] for d in review["decisions"] if d["state"] in ("TODO", "COMMENTED")],
                         "slices": [s["id"] for s in review["slice_checks"] if not s["checked"]],
-                        "questions": [q["number"] for q in review["open_questions"] if not q["decided"]]})
+                        "questions": [q["number"] for q in review["open_questions"] if not q["decided"]]},
+                  # other unapproved review files are named, the exit code stays this review's (review 2026-12-17, D2)
+                  also_open=[f["file"] for f in files if not f["approved"] and f["path"] != review_path.resolve()])
     if not review["exists"] or review["status"] == "BLOCKED":
         return _report(result, a.json, 2)
     result["ok"] = review["status"] == "READY" and review["approved"]
@@ -858,6 +869,8 @@ def _report(result, as_json, code):
                 print(f"for later, do not implement: {', '.join(result['later'])}")
             for warning in result.get("model_warnings") or []:
                 print(f"warning: {warning}")
+            if result.get("note"):
+                print(result["note"])
         if "status" in result:
             s = result["summary"]
             print(f"review: {result['review']}: {result['status']}"
@@ -877,6 +890,8 @@ def _report(result, as_json, code):
                     print(f"  open {kind}: {', '.join(ids)}")
             for warning in result["warnings"]:
                 print(f"  warning: {warning}")
+            for name in result.get("also_open") or []:
+                print(f"  also open: {name} (not checked here)")
     return code
 
 

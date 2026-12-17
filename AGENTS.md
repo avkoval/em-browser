@@ -178,7 +178,9 @@ The question, with the options if there are any.
 2. Check the model and the gate: `em-browser check event-model.yaml --review review-….org` (add `--json` for
    machine-readable output). Exit code 0: the model loads and the review is READY and approved, implementation may
    start; 1: decisions, slices or questions are still open, or approval is missing (they are listed); 2: BLOCKED
-   (e.g. a checklist slice missing from the model) or the model cannot be loaded.
+   (e.g. a checklist slice missing from the model) or the model cannot be loaded. Without `--review` it checks the
+   newest unapproved review next to the model, as the reviewer opens it; `also open: …` names other open reviews,
+   which do not change the exit code but may hold a pending proposal for what you are about to build.
 3. Hand over: the human reviews in Emacs, in the generated page, or with `em-browser review … --open`.
 4. On the next turn, re-read both files and apply what changed.
 

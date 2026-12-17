@@ -686,6 +686,30 @@ slices:
           - {type: review/gate-checked, status: READY, approved: true, exit_code: 0,
              later: ['cancel-reservation (after the pilot)'],
              line: 'for later, do not implement: cancel-reservation (after the pilot)'}
+      # Review 2026-12-17 (check picks the review): without --review the check reads the review `review` would open.
+      - name: without --review the newest unapproved review file next to the model is checked
+        given: []
+        when: {type: review/check-gate, model: event-model.yaml,
+               review_files: [review-2026-12-02-lending.org (approved), review-2026-12-16-reservations.org (open)]}
+        then: [{type: review/gate-checked, review: review-2026-12-16-reservations.org, status: NEEDS REVIEW,
+                exit_code: 1, line: 'review: …/review-2026-12-16-reservations.org: NEEDS REVIEW, not approved'}]
+      - name: when every review file is approved the newest one is checked
+        given: []
+        when: {type: review/check-gate, model: event-model.yaml,
+               review_files: [review-2026-12-02-lending.org (approved), review-2026-12-10-fines.org (approved)]}
+        then: [{type: review/gate-checked, review: review-2026-12-10-fines.org, approved: true, exit_code: 0}]
+      - name: other open review files are named but do not change the exit code
+        given: []
+        when: {type: review/check-gate, model: event-model.yaml, review: review-2026-12-02-lending.org,
+               review_files: [review-2026-12-02-lending.org (approved), review-2026-12-16-title-rules.org (open)]}
+        then: [{type: review/gate-checked, review: review-2026-12-02-lending.org, exit_code: 0,
+                also_open: [review-2026-12-16-title-rules.org],
+                line: '  also open: review-2026-12-16-title-rules.org (not checked here)'}]
+      - name: without any review file only the model is checked and the check says so
+        given: []
+        when: {type: review/check-gate, model: event-model.yaml, review_files: []}
+        then: [{type: review/gate-checked, review: null, exit_code: 0,
+                line: 'no review file next to the model: only the model was checked'}]
 
   # Review 2026-12-02 (slices for later), round 2: set or remove the later mark from the slice panel.
   - id: set-slice-later

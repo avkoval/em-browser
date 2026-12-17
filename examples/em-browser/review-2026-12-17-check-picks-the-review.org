@@ -1,0 +1,54 @@
+#+title: em-browser — the check reads the review the reviewer would open
+#+date: 2026-12-17
+#+language: en
+#+TODO: TODO COMMENTED | ACCEPTED REJECTED
+#+TODO: OPEN | DECIDED
+
+Model: [[file:event-model.yaml][event-model.yaml]], chapter =review=, slice =check-review-gate= (four new scenarios).
+
+Why: =em-browser check= without =--review= (and without =review:= in =em-browser.yaml=) checks only that the model
+loads, and exits 0 — "implementation may start" — even while every review file next to the model is still open. Its
+help says otherwise ("R defaults to the newest unapproved review file next to the model"), and =em-browser review=
+does pick that file. Two agents testing the es-slice skill (2026-12-16) found it independently: a plain =check= passed
+on a project whose only review was unapproved. They also found that a new review file proposing a change does not show
+up when the approved review is checked, so nothing tells the agent that something is still pending.
+
+Approved 2026-12-17
+
+* Decisions
+
+** ACCEPTED D1 Without =--review=, the check reads the review =em-browser review= would open
+The same choice as the reviewer: =review:= in =em-browser.yaml=, else the newest unapproved review file next to the
+model, else the newest one (when all are approved). The output names the file it checked, as now. So a plain
+=em-browser check= fails (exit 1) while a review is open, and passes only when the newest review is approved.
+
+** ACCEPTED D2 Other open review files are named, without changing the exit code
+After the result, the check lists the other unapproved review files next to the model:
+=also open: review-2026-12-16-title-rules.org (not checked here)=; in =--json=, =also_open=. The exit code stays the
+checked review's: an open review about another feature must not block implementing an approved one (Q1), but an agent
+sees that something is pending.
+
+** ACCEPTED D3 Without any review file, only the model is checked, and the check says so
+No review file next to the model and none configured: exit 0 as now (a model can be used without reviews), with the
+line =no review file next to the model: only the model was checked=, so nobody reads the 0 as an approval (Q2).
+
+* Slices to review [0/1]
+
+- [X] =check-review-gate= — four new scenarios: the newest unapproved review is checked, the newest approved one when
+  all are approved, other open reviews named, no review file (D1-D3).
+
+* Open questions
+
+** DECIDED Q1 Should any open review file make the check fail?
+D2 names other open reviews but keeps the exit code of the checked one. The stricter choice: exit 1 while any review
+next to the model is open. It would stop the case the agents found (a pending proposal next to an approved review), but
+also block implementing an approved feature while an unrelated one is in review. Agent recommendation: D2 as written;
+the skills already name the review they check, and the listing makes the pending one visible.
+*** Answer
+D2
+
+** DECIDED Q2 Should a model without any review file exit 0?
+D3 keeps exit 0. The stricter choice: exit 1 ("nothing approved"). It would break using =check= in CI to validate a
+model that has no review workflow. Agent recommendation: keep 0 with the explicit line.
+*** Answer
+0

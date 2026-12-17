@@ -73,7 +73,8 @@ agent to) to record that implementation may start.
 
 From a terminal, in CI, or for an agent: `em-browser check model/event-model.yaml --review model/review-….org` prints
 the gate and what is still open, and exits 0 only when the review is READY and approved (1: still open, 2: blocked
-or the model does not load).
+or the model does not load). Without `--review` it checks the review the reviewer would open (the newest unapproved
+one next to the model), and it names other open review files without failing on them.
 
 ### Screens
 
