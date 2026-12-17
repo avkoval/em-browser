@@ -59,7 +59,8 @@ This starts a local server (only on `127.0.0.1`) that shows the same page, but t
 - **Decisions**: pick TODO, COMMENTED, ACCEPTED or REJECTED with one click. Typing a comment on a TODO decision
   marks it COMMENTED; you can still change it afterwards.
 - **Slices**: tick a slice when you have reviewed its behaviour and scenarios, in the checklist or in the slice's own
-  panel.
+  panel. Modelling alone, *Tick all slices* above the checklist ticks every unticked slice at once (after asking); with
+  a customer or a BA, go through them one by one. A checklist line whose slice is not in the model is never ticked.
 - **Questions**: type an answer under **Open questions** to save it to Org and move the question to **Closed questions**.
   Click a question reference such as **Q2** to open its tab and jump to the question. You can share the resulting URL.
 - Text is saved 3 seconds after you stop typing; the field turns green when it is saved.

@@ -110,6 +110,16 @@
 </div>
 
 <div class="review-tab-panel" data-show="$_reviewtab == 'slices'"><h3>{{ L.checklist }}</h3>
+{#- Tick all slices (review 2026-12-17, D1, D2): every unticked slice that is in the model, in one save, after the
+    browser's own question; a line whose slice is not in the model is left and keeps blocking. -#}
+{% set unticked = review.slice_checks|selectattr('known')|rejectattr('checked')|list %}
+{% if editable and unticked %}
+<form class="review-tick-all" data-indicator:_saving>{{ sha() }}
+  {% for item in unticked %}<input type="hidden" name="slice:{{ item.id }}" value="true">{% endfor %}
+  <button type="button" class="btn" data-variant="outline" data-size="xs"
+    data-on:click='confirm({{ L.tick_all_confirm.format(n=unticked|length)|js }}) && @post("/api/review", {contentType: "form"})'>{{ L.tick_all }}</button>
+</form>
+{% endif %}
 {% for item in review.slice_checks %}
 <div class="review-slice {{ 'checked' if item.checked else 'unchecked' }}" id="check-{{ item.id }}"
   data-effect='{{ ("!review/check-" ~ item.id)|js }} == $route && setTimeout(() => el.scrollIntoView({block: "center"}), 50)'>

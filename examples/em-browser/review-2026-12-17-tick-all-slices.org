@@ -1,0 +1,55 @@
+#+title: em-browser — tick all slices at once
+#+date: 2026-12-17
+#+language: en
+#+TODO: TODO COMMENTED | ACCEPTED REJECTED
+#+TODO: OPEN | DECIDED
+
+Model: [[file:event-model.yaml][event-model.yaml]], chapter =review=, new slice =check-all-review-slices=.
+
+Why (the user, 2026-12-17): "When working on the event model alone I am not reviewing slices most of the time, so a
+'check/accept all' checkbox must be available for that situation. Slices review is for a customer / BA review
+together, very useful; then we will review individually."
+
+Today the gate needs every slice ticked one by one. Modelling alone, the slices were seen while they were written, so
+the ticks are busywork between the decisions and the approval. With a customer or a BA, ticking slice by slice is the
+point, and stays as it is.
+
+Approved 2026-12-17
+
+* Decisions
+
+** ACCEPTED D1 A "Tick all slices" button in the Slices tab
+Above the checklist, next to its count: /Tick all slices/. One click asks "Tick all N unticked slices?" (the browser's
+own question) and, when confirmed, ticks every unticked slice in one save: one backup, one revision, every open page
+updated. It is shown only while some slice is unticked, and only in the live reviewer (the offline page has none).
+The individual ticks stay; the button is the shortcut for reviewing alone.
+
+** ACCEPTED D2 A slice missing from the model is not ticked
+A checklist line whose =id= is not a slice in the model is left unticked: it blocks the gate (BLOCKED) as before, and
+ticking it would hide that. The answer to the save says which ones were left.
+
+** ACCEPTED D3 No "untick all"
+Unticking all is rare and easy to do by mistake; a slice is unticked one by one, as now, or in Emacs. Agent
+recommendation: no untick-all button.
+
+* Slices to review [0/1]
+
+- [X] =check-all-review-slices= — the button, the question, one save, slices missing from the model left, a stale file
+  refused, hidden when all are ticked, not offline (D1-D3).
+
+* Open questions
+
+** DECIDED Q1 Should ticking all be visible in the review file afterwards?
+The ticks alone look the same as ticks given one by one. The file could also record it, e.g. a line
+=#+slices-ticked-together: 2026-12-17= under the checklist heading, so a later reader (a customer, a BA) can tell that
+the slices were not reviewed individually. Agent recommendation: no extra line; the review file's history in git shows
+it, and the ticks mean "the human accepts these slices" either way.
+*** Answer
+no need
+
+** DECIDED Q2 Also in the Meeting board or on the command line?
+The button is in Review → Slices. It could also be offered as =em-browser review --tick-all= (for a terminal or an
+agent asked to do it). Agent recommendation: the button only; an agent must not tick slices (the human's answer), so a
+command an agent could call would invite exactly that.
+*** Answer
+ok fine

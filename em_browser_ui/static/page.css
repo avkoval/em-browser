@@ -152,6 +152,7 @@ svg text { fill: var(--foreground); pointer-events: none; }
 .review-decision, .review-slice, .review-question { border: 1px solid var(--border); border-radius: 7px; padding: 8px 10px; margin: 6px 0; }
 .review-decision.todo, .review-decision.commented, .review-slice.unchecked { border-left: 4px solid var(--warn); }
 .review-decision.accepted, .review-slice.checked { border-left: 4px solid var(--ok); }
+.review-tick-all { margin: 4px 0 8px; }   /* review 2026-12-17, tick all slices */
 .review-decision.rejected { border-left: 4px solid var(--hi); }
 .review-answer { margin-top: 5px; padding: 4px 8px; border-left: 3px solid var(--ok); background: var(--muted); }
 .review-controls { display: grid; gap: 6px; margin-top: 8px; }

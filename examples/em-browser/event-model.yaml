@@ -909,6 +909,42 @@ slices:
           - {type: review/slice-check-changed, slice_id: check-review-slice, checked: true, revision: hash-b,
              unchecked_slices: 1, backup_created: true}
 
+  # Review 2026-12-17 (tick all slices): modelling alone, the slices are seen while they are written.
+  - id: check-all-review-slices
+    chapter: review
+    type: state-change
+    screen: review-slices
+    command: review/check-all-slices
+    events: [review/slices-checked]
+    gwt:
+      - name: one click ticks every unticked slice of the checklist in one save
+        given: [{type: review/snapshot-read, revision: hash-a, checklist: {borrow-copy: false, return-copy: true,
+                                                                            remind-overdue: false}}]
+        when: {type: review/check-all-slices, expected_revision: hash-a, confirmed: 'Tick all 2 unticked slices?'}
+        then:
+          - {type: review/slices-checked, slices: [borrow-copy, remind-overdue], revision: hash-b, backup_created: true,
+             unchecked_slices: 0}
+      - name: a checklist slice missing from the model is left unticked and keeps blocking
+        given: [{type: review/snapshot-read, revision: hash-a, checklist: {borrow-copy: false, no-such-slice: false}}]
+        when: {type: review/check-all-slices, expected_revision: hash-a}
+        then: [{type: review/slices-checked, slices: [borrow-copy], left: [no-such-slice], status: BLOCKED}]
+      - name: the button asks first and does nothing when the question is declined
+        given: [{type: review/snapshot-read, revision: hash-a, checklist: {borrow-copy: false}}]
+        when: {type: review/check-all-slices, expected_revision: hash-a, confirmed: false}
+        then: []
+      - name: a review file changed meanwhile is refused like any save
+        given: [{type: review/snapshot-read, revision: hash-b}]
+        when: {type: review/check-all-slices, expected_revision: hash-a}
+        then_error: review file changed
+      - name: with every slice ticked the button is not offered
+        given: [{type: review/snapshot-read, revision: hash-a, checklist: {borrow-copy: true}}]
+        when: {type: review/check-all-slices, expected_revision: hash-a, button: hidden}
+        then: []
+      - name: the offline page has no button
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        when: {type: review/check-all-slices, page: offline, button: absent}
+        then: []
+
   - id: autosave-review-text
     chapter: review
     type: automation
