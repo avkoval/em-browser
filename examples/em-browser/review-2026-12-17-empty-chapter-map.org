@@ -1,0 +1,26 @@
+#+title: em-browser — an empty chapter map says why it is empty
+#+date: 2026-12-17
+#+language: en
+#+TODO: TODO COMMENTED | ACCEPTED REJECTED
+#+TODO: OPEN | DECIDED
+
+Model: [[file:event-model.yaml][event-model.yaml]], chapter =model-browsing=, slice =show-chapter-map= (one new
+scenario).
+
+Why: the offline page of a model with three independent chapters (=model-three-tasks=) showed three unconnected boxes
+under /Граф/. The user took it for a graph that had not been drawn ("is this expected this way? no graph"); it was right:
+no chapter reads events of another. Decided in chat on 2026-12-17 ("add the empty graph warning message, that is OK for
+the minor release .2").
+
+* Decisions
+
+** ACCEPTED D1 When no chapter reads events of another, the map says so in one line
+Above the map, in every layout: "No chapter reads events of another chapter, so the map has no links." (Ukrainian:
+"Розділи не читають подій один одного, тож на мапі немає звʼязків."). The boxes and the table stay as they are.
+Decided in chat.
+
+* Slices to review [0/1]
+
+- [ ] =show-chapter-map= — the new scenario: the map says when no chapter reads another's events (D1).
+
+* Open questions

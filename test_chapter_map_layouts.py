@@ -188,5 +188,16 @@ def test_without_graphviz_the_graph_layout_says_what_is_missing_and_shows_the_so
     assert "Graphviz needs dot, not found here" in html and "digraph chapters" in html and "<svg" not in html
 
 
+
+# Review 2026-12-17 (empty chapter map).
+
+def test_when_no_chapter_reads_events_of_another_the_map_says_so():
+    alone = [producer("open-presale", "presale/opened", chapter="presale"),
+             producer("approve-plan", "plan/approved", chapter="plan")]
+    html = page(alone)
+    assert "No chapter reads events of another chapter, so the map has no links." in html
+    assert 'class="meta chapter-map-empty"' in html and "data-show" not in html.split("chapter-map-empty", 1)[0][-60:]
+    assert "No chapter reads events of another chapter" not in page(three_chapters())   # a map with links says nothing
+
 if __name__ == "__main__":
     unittest.main()

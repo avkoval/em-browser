@@ -551,7 +551,8 @@ class View:
                          "lx": (xa + xb) / 2, "ly": (y + 3 * cy) / 4 + (-4 if above else 12),
                          "width": round(1.2 + min(7.0, n ** 0.5 * 1.4), 1)})
         return {"boxes": boxes, "arcs": arcs, "w": left * 2 + (len(boxes) - 1) * pitch + w, "h": top + h + low + 20,
-                "min_events": min_events, "thin": sum(1 for x in arcs if x["thin"]), "side": self.side_map(links, pos)}
+                "min_events": min_events, "thin": sum(1 for x in arcs if x["thin"]), "side": self.side_map(links, pos),
+                "no_links": not links}      # said above the map (review 2026-12-17, empty chapter map)
 
     SIDE_ROW, SIDE_WIDTH, SIDE_BOW = 32, 200, 180
 

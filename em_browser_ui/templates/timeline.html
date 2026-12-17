@@ -79,6 +79,7 @@
       data-attr:aria-pressed="$_maplayout == '{{ key }}' ? 'true' : 'false'">{{ label }}</button>
     {% endfor %}
   </div>
+  {% if m.no_links %}<p class="meta chapter-map-empty">{{ v.L.no_chapter_links }}</p>{% endif %}
   {#- Review 2026-12-08 (large chapters) D3: arcs above go to a later chapter, below to an earlier one. -#}
   <div class="chapter-map" data-show="$_maplayout == 'row'"><svg viewBox="0 0 {{ m.w }} {{ m.h }}" width="{{ m.w }}" height="{{ m.h }}" role="img"
        aria-label="{{ v.L.chapter_map }}">

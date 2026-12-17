@@ -356,6 +356,11 @@ slices:
         given: [{type: model/viewer-generated, output: viewer.html}]
         params: {layout: beside-table, hovered_arc: {from: presale, to: plan}}
         then: {hover: ['presale/opened: open-presale → show-plan', 'presale/renamed: rename-presale → show-plan']}
+      # Review 2026-12-17 (empty chapter map): unconnected boxes looked like a graph that failed to load.
+      - name: when no chapter reads events of another the map says so
+        given: [{type: model/viewer-generated, output: viewer.html}]
+        params: {chapters: [dashboards, assistant, learning], reads: {}}
+        then: {note: 'No chapter reads events of another chapter, so the map has no links.', layouts: [graph, beside-table, row]}
 
   # Review 2026-12-14 (chapter map beside the table) D4: the viewer switches between the two layouts.
   - id: switch-chapter-map-layout
