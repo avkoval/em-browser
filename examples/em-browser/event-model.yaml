@@ -644,6 +644,15 @@ slices:
         params: {tabs: [Overview, Decisions, Slices, Questions]}
         then: {button: Approve, placed: next to the Review title, visible_on_every_tab: true,
                after_approval: Withdraw approval}
+      # Review 2026-12-17 (checklist section), reported from another project: sub-items of a decision blocked the gate.
+      - name: checkboxes inside a decision are not slice checklist items
+        given:
+          - {type: review/snapshot-read, slices_to_review: {borrow-copy: false},
+             decision_body: {D7: ['- [X] =loan/start= {copy}: …', '- [ ] =library init <folder>= …']}}
+        then: {slices: [borrow-copy], unknown_slices: [], status: NEEDS REVIEW}
+      - name: a review file without a Slices to review heading reads its checklist anywhere as before
+        given: [{type: review/snapshot-read, slices_to_review: null, lines: ['- [ ] =borrow-copy= — lending']}]
+        then: {slices: [borrow-copy]}
 
   - id: check-review-gate
     chapter: review
@@ -923,6 +932,13 @@ slices:
         then:
           - {type: review/slice-check-changed, slice_id: check-review-slice, checked: true, revision: hash-b,
              unchecked_slices: 1, backup_created: true}
+      # Review 2026-12-17 (checklist section).
+      - name: ticking a slice changes its line under Slices to review and not a same-named sub-item of a decision
+        given: [{type: review/snapshot-read, revision: hash-a, decision_body: {D1: ['- [ ] =borrow-copy= in D1']},
+                 slices_to_review: {borrow-copy: false}}]
+        when: {type: review/set-slice-check, slice_id: borrow-copy, checked: true, expected_revision: hash-a}
+        then: [{type: review/slice-check-changed, slice_id: borrow-copy, checked: true, line: under Slices to review,
+                decision_sub_item: unchanged}]
 
   # Review 2026-12-17 (tick all slices): modelling alone, the slices are seen while they are written.
   - id: check-all-review-slices

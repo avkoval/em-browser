@@ -20,6 +20,20 @@ QUESTION_LINE = re.compile(r"^(\s*)(\d+)([.)]\s+)(.*?)(\r?\n)?$")
 
 
 QUESTIONS_SECTION = re.compile(r"^(\*+)\s+Open questions\b", re.IGNORECASE)
+SLICES_SECTION = re.compile(r"^(\*+)\s+Slices to review\b", re.IGNORECASE)
+
+
+def checklist_scope(lines: list[str]) -> range:
+    """The lines whose ``- [ ] =id=`` items are the slice checklist: the ``Slices to review`` section (with its
+    sub-headings), so checkboxes inside a decision are that decision's sub-items. A file without the heading keeps the
+    old reading: the whole file (review 2026-12-17, checklist section)."""
+    for index, line in enumerate(lines):
+        if match := SLICES_SECTION.match(line):
+            level = len(match.group(1))
+            end = next((j for j in range(index + 1, len(lines))
+                        if (h := ANY_HEADING.match(lines[j])) and len(h.group(1)) <= level), len(lines))
+            return range(index + 1, end)
+    return range(len(lines))
 QUESTION_HEADING = re.compile(r"^(\*+\s+)(OPEN|DECIDED)(\s+)(\S+)\s+(.*?)[ \t]*(\r?\n)?$", re.IGNORECASE)
 ANSWER_HEADING = re.compile(r"^(\*+)\s+Answer\s*$", re.IGNORECASE)
 ANY_HEADING = re.compile(r"^(\*+)\s")
@@ -291,10 +305,10 @@ class ReviewEditor:
     @staticmethod
     def _checklist_lines(lines: list[str]) -> dict[str, int]:
         result = {}
-        for number, line in enumerate(lines):
-            match = CHECKLIST_LINE.match(line)
+        for number in checklist_scope(lines):
+            match = CHECKLIST_LINE.match(lines[number])
             if match:
-                result[match.group(4).strip()] = number
+                result.setdefault(match.group(4).strip(), number)
         return result
 
     @staticmethod

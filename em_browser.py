@@ -24,14 +24,14 @@ import webbrowser
 
 from em_browser_ui import render_page
 from em_browser_ui.labels import blocker_text
-from review_editor import parse_questions
+from review_editor import checklist_scope, parse_questions
 
 try:
     import yaml
 except ImportError:
     sys.exit("em-browser needs PyYAML (Arch: pacman -S python-yaml; elsewhere: pip install pyyaml)")
 
-__version__ = "0.22.2"
+__version__ = "0.22.3"
 COMMANDS_HELP = """commands (each has its own --help, e.g. `em-browser review --help`):
   em-browser [MODEL]                write the offline HTML browser (this command; options above)
   em-browser review [MODEL] [--review R]   live reviewer: decide, comment, approve; --verbose, --background,
@@ -251,7 +251,7 @@ def load_review(review_path, model_slice_ids):
 
     checklist = re.compile(r"^\s*-\s+\[([ Xx])\]\s+=([^=]+)=\s*(?:—|-)?\s*(.*)$")
     current = None
-    for line in lines:
+    for line in (lines[i] for i in checklist_scope(lines)):     # only under "Slices to review" (checklist section)
         match = checklist.match(line)
         if match:
             current = {"id": match.group(2).strip(), "checked": match.group(1).upper() == "X", "text": match.group(3).strip()}
