@@ -116,6 +116,22 @@ def file_sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def atomic_write(path: Path, text: str) -> None:
+    """Replace a file in one step, so a reader (or a crash) never sees half of it."""
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", newline="", dir=path.parent,
+                                         prefix=f".{path.name}.", suffix=".tmp", delete=False) as file:
+            temporary = Path(file.name)
+            file.write(text)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(temporary, path)
+    finally:
+        if temporary and temporary.exists():
+            temporary.unlink()
+
+
 @contextmanager
 def file_lock(path: Path):
     """Serialize local saves using a stable sidecar lock file on Unix."""
@@ -161,7 +177,7 @@ class ReviewEditor:
             if updated == original:
                 return {"changed": False, "sha256": current_hash, "backup": None}
             backup = self._backup()
-            self._atomic_write(updated)
+            atomic_write(self.path, updated)
             revision = file_sha256(self.path)
             self.own_revisions |= {current_hash, revision}
             return {"changed": True, "sha256": revision, "backup": str(backup)}
@@ -344,17 +360,3 @@ class ReviewEditor:
         for old in versions[:max(0, len(versions) + 1 - KEPT_BACKUPS)]:
             self.path.with_name(f"{self.path.name}.~{old}~").unlink(missing_ok=True)
         return backup
-
-    def _atomic_write(self, text: str) -> None:
-        temporary = None
-        try:
-            with tempfile.NamedTemporaryFile("w", encoding="utf-8", newline="", dir=self.path.parent,
-                                             prefix=f".{self.path.name}.", suffix=".tmp", delete=False) as file:
-                temporary = Path(file.name)
-                file.write(text)
-                file.flush()
-                os.fsync(file.fileno())
-            os.replace(temporary, self.path)
-        finally:
-            if temporary and temporary.exists():
-                temporary.unlink()

@@ -71,6 +71,35 @@ class StaticPageInBrowser(unittest.TestCase):
         self.assertEqual(page.evaluate("location.hash"), "#lending/cmd-borrow-copy")
         self.assertEqual(self.errors, [])
 
+    def test_a_tester_walks_from_requirement_to_test_case_to_card_and_back(self):
+        """The QA hand-over in the offline file (review 2026-12-23): table, filter, previous / next, links both ways."""
+        page = self.open("library", "#!requirements/R-04")
+        page.locator('tr[id="!requirements/R-04"]').get_by_role("link", name="TC-1").click()
+        case = page.locator("#test-TC-1")
+        case.wait_for()
+        self.assertFalse(page.locator("#tests-table").is_visible())
+        self.assertFalse(page.locator("#canvas").is_visible())
+        self.assertFalse(page.locator("#requirements-view").is_visible())
+        case.get_by_title("previous test case").click()
+        page.locator("#test-TC-2").wait_for()
+        self.assertFalse(case.is_visible())
+        page.keyboard.press("Escape")
+        page.locator("#tests-table").wait_for()
+        rows = page.locator("#tests-table table").first.locator("tbody tr:visible")
+        self.assertEqual(rows.count(), 2)
+        page.locator("#tests-table select").select_option("catalogue")
+        page.wait_for_timeout(150)
+        self.assertEqual(rows.count(), 2)       # TC-1 also checks a card of the catalogue
+        page.locator("#tests-table select").select_option("lending")
+        page.wait_for_timeout(150)
+        self.assertEqual(rows.count(), 1)
+        rows.get_by_role("link", name="borrow-copy").click()
+        self.assertEqual(self.visible_detail(page), ["borrow-copy"])
+        page.locator("#side .detail:visible").get_by_role("link", name="TC-1").first.click()
+        case.wait_for()
+        self.assertEqual(page.evaluate("location.hash"), "#!tests/TC-1")
+        self.assertEqual(self.errors, [])
+
     def test_a_card_links_directly_to_its_requirement_in_the_register(self):
         page = self.open("library", "#lending/s:borrow-copy")
         page.locator("#side .req a:visible", has_text="R-04").click()

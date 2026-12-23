@@ -252,6 +252,15 @@ class View:
         node = next((n for n in chapter["nodes"] if n["slice"] == sid and not n["ghost"]), None)
         return node["id"] if node else f"s:{sid}"
 
+    def requirement_tests(self, code: str) -> list[str]:
+        return [case["id"] for case in self.data["tests"]["cases"] if code in case["requirements"]]
+
+    def untested(self, *, code: str | None = None, scenario: tuple[str, str] | None = None) -> str:
+        """What to say where a requirement or a scenario has no test case: missing, or automated only on purpose."""
+        found = [c for c in self.data["tests"]["coverage"]
+                 if code in c["req"] or (c["slice"], c["scenario"]) == scenario]
+        return self.L["tests_automated" if found and all(c["reason"] for c in found) else "tests_none"]
+
     def slice_href(self, sid: str) -> str:
         return f"#{self.slices[sid]['_chapter']}/{self.slice_target(sid)}"
 
@@ -707,9 +716,11 @@ def render_model_fragments(data: dict, review: dict | None, *, lang: str, editab
     view = View(data, review, editable=editable, lang=lang)
     timeline = env.get_template("timeline.html").module
     requirements = env.get_template("requirements.html").module
+    tests = env.get_template("tests.html").module
     return [str(timeline.canvas(view)), str(timeline.index(view)), str(timeline.search(view)),
             str(timeline.chapter_select(view)), str(timeline.arrows_switch(view)), str(env.get_template("screens.html").module.all(view)),
-            str(requirements.toolbar(view)), str(requirements.panel(view))]
+            str(requirements.toolbar(view)), str(requirements.panel(view)),
+            str(tests.toolbar(view)), str(tests.panel(view))]
 
 
 def render_chapter_graph(data: dict, root, lang: str) -> str:

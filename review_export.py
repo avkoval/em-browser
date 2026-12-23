@@ -1,4 +1,4 @@
-"""Excel snapshot of a saved Org review, shared by the CLI and the review server."""
+"""Excel workbooks shared by the CLI and the review server: a saved Org review, and the test cases for QA."""
 
 import io
 import re
@@ -74,4 +74,38 @@ def workbook_bytes(review, lang):
                             (10, 44, 16, 92), decisions, heading, cell)
         if decisions:
             sheet.data_validation(1, 2, len(decisions), 2, {"validate": "list", "source": list(DECISION_STATUSES)})
+    return output.getvalue()
+
+
+def tests_workbook_bytes(data, lang):
+    """Test cases for QA, one row per step, and the coverage of every requirement, card and scenario (review
+    2026-12-23, D11). ``data`` is the page's model data with ``tests``."""
+    labels = LABELS.get(lang, LABELS["en"])
+    steps, coverage = [], []
+    for case in data["tests"]["cases"]:
+        for n, step in enumerate(case["steps"], 1):
+            cards = list(step.get("checks") or {})
+            codes = dict.fromkeys(code for sid in cards if sid in data["slices"] for code in data["slices"][sid]["_req"])
+            steps.append((case["id"], case["title"], "\n".join(case["before"]) if n == 1 else "", str(n), step["do"],
+                          step["expect"], ", ".join(cards), ", ".join(codes), "", ""))
+    for item in data["tests"]["coverage"]:
+        shown = (", ".join(item["cases"]) or (f"{labels['tests_automated']}: {item['reason']}" if item["reason"]
+                                              else labels["tests_none"]))
+        coverage += [(code, item["slice"], item["scenario"], shown) for code in item["req"] or [""]]
+    coverage += [(code, labels["requirement_unlinked"], "", "")
+                 for code in data["tests"]["gaps"]["requirements_without_cards"]]
+    coverage.sort(key=lambda row: (row[0] == "", row[0]))
+
+    output = io.BytesIO()
+    with Workbook(output, {"in_memory": True}) as workbook:
+        workbook.set_properties({"title": f"{data['title']}: {labels['tests']}"})
+        heading = workbook.add_format({"bold": True, "bg_color": "#E8EEF7", "valign": "vcenter"})
+        cell = workbook.add_format({"text_wrap": True, "valign": "top"})
+        write_sheet(workbook, labels["tests"],
+                    [labels[key] for key in ("test_case", "test_title", "test_before", "test_step", "test_do",
+                                             "test_expect", "test_card", "requirement_text", "test_result", "test_bug")],
+                    (10, 32, 32, 7, 46, 46, 24, 16, 14, 16), steps, heading, cell)
+        write_sheet(workbook, labels["tests_coverage"],
+                    [labels[key] for key in ("requirement_text", "test_card", "test_scenario", "tests")],
+                    (16, 32, 70, 40), coverage, heading, cell)
     return output.getvalue()

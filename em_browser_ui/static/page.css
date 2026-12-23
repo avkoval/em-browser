@@ -22,7 +22,7 @@ header { display: flex; gap: 8px; align-items: center; padding: 8px 16px; backgr
   border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 header h1 { font-size: 16px; margin: 0 8px 0 0; }
 header h1 a { color: var(--foreground); text-decoration: none; }
-header select, header input { font: inherit; font-size: 13px; height: 32px; padding: 0 8px; border: 1px solid var(--border);
+header select, header input, .tests-tools select { font: inherit; font-size: 13px; height: 32px; padding: 0 8px; border: 1px solid var(--border);
   border-radius: var(--radius, 6px); background: var(--background); color: var(--foreground); }
 header input { width: 260px; }
 header .zoom { font-size: 12.5px; color: var(--muted-foreground); min-width: 40px; text-align: center; }
@@ -30,7 +30,7 @@ header .views, header .model-nav, header .panels { display: inline-flex; gap: 4p
 header .views { padding-right: 8px; border-right: 1px solid var(--border); }
 main { display: grid; grid-template-columns: minmax(0, 1fr) 440px; min-height: 0; }
 main.nopanel { grid-template-columns: minmax(0, 1fr) 0; }
-#canvas, #requirements-view, #diagrams-view, #meetings-view { overflow: auto; min-height: 0; position: relative; }
+#canvas, #requirements-view, #tests-view, #diagrams-view, #meetings-view { overflow: auto; min-height: 0; position: relative; }
 #side { overflow: auto; background: var(--card); border-left: 1px solid var(--border); padding: 0 16px 12px; }
 main.nopanel #side { display: none; }
 /* side panel tabs: Card | Review | Meeting, always on top of the panel */
@@ -332,8 +332,11 @@ main.board .board-col .meeting-note, main.board .board-col .board-item { backgro
 .screen-later { margin-top: 8px; display: grid; gap: 4px; }
 .screen-later-slice { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 
-#requirements-view { padding: 1rem; overflow: auto; }
-#requirements-view h2 { margin: 0 0 1rem; }
+#requirements-view, #tests-view { padding: 1rem; overflow: auto; }
+#requirements-view h2, #tests-view h2 { margin: 0 0 1rem; }
+#tests-view h3 { margin: 1.25rem 0 .5rem; }
+#tests-view ul { margin: 0 0 1rem; padding-inline-start: 1.25rem; list-style: disc; }
+.tests-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 1rem; }
 .requirements-scroll { overflow-x: auto; }
 .requirements-scroll table { width: 100%; border-collapse: collapse; }
 .requirements-scroll th, .requirements-scroll td {
@@ -343,7 +346,7 @@ main.board .board-col .meeting-note, main.board .board-col .board-item { backgro
   vertical-align: top;
 }
 .requirements-scroll thead th { background: var(--muted); }
-.requirements-scroll a, .req a { text-decoration: underline; }
+.requirements-scroll a:not(.btn), .req a { text-decoration: underline; }
 .requirements-scroll tbody th { white-space: nowrap; }
 .requirements-scroll tr.selected { background: var(--accent); }
 

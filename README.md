@@ -123,7 +123,8 @@ em-browser revise | ask | ack | flag …
 # voice in a meeting: em-browser records (voice-to-clip), speech becomes meeting notes for the agent
 em-browser voice model/event-model.yaml --review model/review.org --start     # or --stop, --status; also in the panel
 # voice: an agent listens (voice-to-clip), you confirm each change (see AGENTS.md → Voice)
-em-browser skill --install                       # the em-browser-voice skill for Claude Code and Codex; --user
+em-browser tests MODEL --todo                    # test cases for QA: what is missing; --write FILE, --export-xlsx [FILE]
+em-browser skill --install                       # the em-browser skills (voice, qa) for Claude Code and Codex; --user
 em-browser heard model/event-model.yaml --review model/review.org --preview --source listen \
   --heard "[03:10] Me: D3 is fine" --decision D3 --state ACCEPTED
 em-browser heard model/event-model.yaml --review model/review.org --apply pv-… --confirmed-by terminal
@@ -252,6 +253,36 @@ applies it to the model, or proposes it to the group. Export to Event Modelers w
 `status: Planned` with the reason on its main element; import reads it back. A `later` without a reason is a model
 warning.
 Full examples: [lending library](examples/library/event-model.yaml) and [Em Browser's own workflow](examples/em-browser/event-model.yaml).
+
+## Test cases for QA
+
+`test-cases.yaml` next to the model connects business requirement ↔ card and scenario ↔ test case. An agent writes it
+(the `em-browser-qa` skill, installed by `em-browser skill --install`); a tester follows it in the page or in Excel.
+
+```sh
+em-browser tests model/event-model.yaml --todo             # gaps: scenarios without a test case, outdated ones, …; --json
+em-browser tests model/event-model.yaml --write cases.yaml # write test cases (- reads stdin); em-browser gives the numbers
+em-browser model/event-model.yaml                          # the offline page for QA, with the test cases and all links
+em-browser tests model/event-model.yaml --export-xlsx      # test-cases.xlsx: one row per step, and the coverage
+```
+
+A test case is a natural flow; each step can name the scenarios it checks, also of several cards:
+
+```yaml
+cases:
+  - title: Borrow a book and return it            # id: TC-4 rewrites an existing test case
+    before: [Ann and Bob are members, one copy is free]
+    steps:
+      - do: As Ann, press Borrow
+        expect: The due date is 21 days from today
+        checks: {borrow-copy: [an available copy is lent for 21 days]}
+remove: [TC-7]                                    # its number is never used again
+automated_only: [{slice: remind-overdue, scenario: one reminder per overdue loan per day, reason: runs at night}]
+```
+
+em-browser keeps a fingerprint of every scenario a test case checks, so a test case is marked *outdated* when the model
+changes. Slices with `later:` need no test cases. Test cases do not affect the review gate. Example:
+[library](examples/library/test-cases.yaml).
 
 ## Diagrams
 

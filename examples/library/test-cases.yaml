@@ -1,0 +1,64 @@
+# Test cases for QA. Written by `em-browser tests MODEL --write`, which gives the numbers and fingerprints.
+next: 3
+cases:
+- id: TC-1
+  title: Borrow the only copy of a book and return it
+  before:
+  - Ann and Bob are members
+  - The Pragmatic Programmer is in the catalogue with one free copy
+  steps:
+  - do: As Ann, find The Pragmatic Programmer in the catalogue and press Borrow
+    expect: The loan is confirmed; the due date is 21 days from today
+    checks:
+      borrow-copy:
+      - an available copy is lent for 21 days
+  - do: Open the catalogue again
+    expect: The book shows 1 copy, 0 available
+    checks:
+      catalogue-view:
+      - a title with one copy out shows zero available
+  - do: As Bob, try to borrow the same copy
+    expect: The loan is refused because the copy is already out
+    checks:
+      borrow-copy:
+      - a copy already out is a conflict
+  - do: At the desk, record the return of Ann's copy
+    expect: The loan is closed and the catalogue shows 1 available
+    checks:
+      return-copy:
+      - a returned copy closes the loan
+  fingerprints:
+    borrow-copy:
+      an available copy is lent for 21 days: 0ea02cee9002
+      a copy already out is a conflict: 27492949ba75
+    catalogue-view:
+      a title with one copy out shows zero available: 22092d211ae3
+    return-copy:
+      a returned copy closes the loan: 0805e3c376be
+- id: TC-2
+  title: Add a copy to the shelf
+  before:
+  - You are signed in as staff
+  - The Pragmatic Programmer is in the catalogue
+  steps:
+  - do: On the shelf page, add a copy with the ISBN of The Pragmatic Programmer
+    expect: The copy is added and the catalogue shows one more copy
+    checks:
+      add-copy:
+      - a copy of a known title is added
+  - do: Add another copy with the ISBN 000-0-00-000000-0
+    expect: The copy is refused because the title is unknown
+    checks:
+      add-copy:
+      - a copy of an unknown title is rejected
+  fingerprints:
+    add-copy:
+      a copy of a known title is added: 04a374447b04
+      a copy of an unknown title is rejected: 16adf3743b5d
+automated_only:
+- slice: import-title
+  scenario: a title from the publisher feed enters the catalogue
+  reason: the publisher feed has no screen
+- slice: remind-overdue
+  scenario: one reminder per overdue loan per day
+  reason: runs once a night

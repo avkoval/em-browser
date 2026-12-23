@@ -63,6 +63,14 @@ glossary:
     runs Claude there (review 2026-12-16, allowed agents)
   agent skill: em-browser-voice, the instructions (SKILL.md) that tell Claude Code or Codex how to listen, ask and write;
     shipped with em-browser and installed into a project's .claude/skills and .agents/skills
+  test case: a natural flow a tester follows on the screens (before, steps, expected results), numbered TC-1, TC-2 …; its
+    steps name the scenarios they check, so one test case can cover several scenarios of several cards; written by an
+    agent, kept in test-cases.yaml next to the model
+  outdated test case: a test case that checks a scenario which changed in the model after the case was written (its
+    fingerprint differs); it stays usable but is marked until the agent rewrites it
+  automated only: a scenario no tester can check by hand, with the reason
+  test run: one pass of a tester through the test cases against one build (for later)
+  traceability gap: a missing link between a requirement, a card and a test case
 chapters:
   - {id: model-browsing, title: Model browsing}
   - {id: review, title: Review workflow}
@@ -74,10 +82,56 @@ chapters:
   - {id: voice, title: Voice-confirmed changes}
   - {id: diagrams, title: Diagrams}
   - {id: analysis, title: Looking back at meetings}
+  - {id: testing, title: Testing by QA}
 
 # Review 2026-12-02 (screen sketches) D1: the agent's commands are a terminal screen.
 screens:
   agent-cli: {kind: terminal}
+  # Review 2026-12-23 (QA test cases) D4, D9; the test run page is for later (D10).
+  test-cases-view:
+    mockup: |
+      @startsalt
+      {+
+        {* Event model | Business requirements | <b>Test cases</b> | Diagrams }
+        { Chapter | ^All chapters^ | [Export XLSX] }
+        {#
+          Test case | Requirements | Cards
+          TC-1 Borrow a book and return it | R-04, R-05 | borrow-copy, return-copy
+          TC-2 Add a copy (outdated) | R-02 | add-copy
+        }
+        <b>No test case yet
+        {#
+          Card | Scenario
+          overdue-loans | a loan past its due date is overdue
+        }
+      }
+      @endsalt
+  test-case-page:
+    mockup: |
+      @startsalt
+      {+
+        { [All test cases] | [< TC-1] | [TC-3 >] | 2 of 7 }
+        <b>TC-2 Borrow a book and return it</b>
+        Before: Ann is signed in, one copy is free
+        {#
+          Step | Do | Expected | Checks
+          1 | Press Borrow | Due date is 21 days from today | <u>borrow-copy</u>
+          2 | Press Borrow again as Bob | The book is refused | <u>borrow-copy</u>
+          3 | Return the copy at the desk | Available shows 1 | <u>return-copy</u>
+        }
+        Requirements: <u>R-04</u>, <u>R-05</u>
+      }
+      @endsalt
+  test-run-page:
+    mockup: |
+      @startsalt
+      {+
+        { Build | "1.4.0-rc2   " | Tester | "Dana   " | [Start test run] | 1 passed, 1 failed, 5 left }
+        <b>TC-2 Borrow a book and return it</b>
+        { Comment | "                              " | Issue | "LIB-231  " }
+        { [Passed] | [Failed] | [Blocked] | [Skipped] }
+      }
+      @endsalt
 
 slices:
   - id: generate-model-view
@@ -114,7 +168,7 @@ slices:
     type: state-view
     screen: model-timeline
     read_model: model-slices
-    events: [model/viewer-generated, model/snapshot-read]
+    events: [model/viewer-generated, model/snapshot-read, test/case-written]
     gt:
       - name: slice details show the model's scenario and linked requirements
         given: [{type: model/viewer-generated, output: viewer.html}]
@@ -210,13 +264,22 @@ slices:
         given: [{type: model/viewer-generated, output: viewer.html}]
         params: {os_theme: dark, picked_theme: light, reopened: true, network: false}
         then: {theme: light}
+      # Review 2026-12-23 (QA test cases) D4.
+      - name: a card shows for each scenario the test cases that check it
+        given:
+          - {type: model/snapshot-read, revision: model-a}
+          - {type: test/case-written, case: TC-1, checks: {borrow-copy: [an available copy is lent for 21 days]}}
+        params: {selected_slice: borrow-copy}
+        then: {screen: slice-detail,
+               scenarios: [{name: an available copy is lent for 21 days, test_cases: [TC-1], link: '#!tests/TC-1'},
+                           {name: a copy already out is a conflict, test_cases: [], label: no test case yet}]}
 
   - id: browse-business-requirements
     chapter: model-browsing
     type: state-view
     screen: business-requirements-mapping
     read_model: requirements-with-linked-slices
-    events: [model/viewer-generated, model/snapshot-read]
+    events: [model/viewer-generated, model/snapshot-read, test/case-written]
     gt:
       - name: the register shows every requirement with links to its model slices
         given: [{type: model/viewer-generated, output: viewer.html}]
@@ -235,6 +298,18 @@ slices:
         given: [{type: model/snapshot-read, revision: model-a}]
         params: {mode: review-server, changed_file: requirements.csv}
         then: {updated_views: [business-requirements-mapping, slice-detail], model_revision: model-a}
+      # Review 2026-12-23 (QA test cases) D4.
+      - name: a requirement shows the test cases that check its cards
+        given:
+          - {type: model/snapshot-read, revision: model-a}
+          - {type: test/case-written, case: TC-1, checks: {borrow-copy: [an available copy is lent for 21 days]}}
+        params: {route: '#!requirements/R-04', slice_references: {borrow-copy: [R-04], return-copy: [R-05]}}
+        then: {rows: [{code: R-04, slices: [borrow-copy], test_cases: [TC-1]},
+                      {code: R-05, slices: [return-copy], test_cases: []}]}
+      - name: without test cases the register has no test column
+        given: [{type: model/snapshot-read, revision: model-a}]
+        params: {route: '#!requirements', test_cases_file: null}
+        then: {columns: [Code, Requirement, Linked slices]}
 
   # Review 2026-12-08 (large chapters): a long arrow inside a chapter becomes a reference card under its reader.
   - id: show-distant-events-as-reference-cards
@@ -2813,6 +2888,14 @@ slices:
         given: [{type: config/read, config: {agent: {allowed: [codex]}}}]
         when: {type: skill/install}
         then: [{type: skill/installed, paths: [.agents/skills/em-browser-voice/SKILL.md]}]
+      # Review 2026-12-23 (QA test cases) D7.
+      - name: the test case skill is installed together with the voice skill
+        given: []
+        when: {type: skill/install, cli: 'em-browser skill --install', project_root: /work/library}
+        then:
+          - {type: skill/installed, skill: em-browser-voice, version: 0.23.0}
+          - {type: skill/installed, skill: em-browser-qa, version: 0.23.0,
+             paths: [.claude/skills/em-browser-qa/SKILL.md, .agents/skills/em-browser-qa/SKILL.md]}
 
   # Review 2026-12-02 (voice) Q4 / D13.
   - id: report-voice-status
@@ -3332,3 +3415,347 @@ slices:
         given: [{type: analysis/summary-requested, summary: S1}]
         when: {type: analysis/write-summary, summary: S1, text: 'token ghp_0123456789abcdefghijABCDEFGHIJ'}
         then_error: invalid
+
+  # Review 2026-12-23 (QA test cases): requirement ↔ card ↔ test case, written by the agent, followed by QA.
+  - id: list-traceability-gaps
+    chapter: testing
+    type: state-view
+    screen: agent-cli
+    read_model: traceability-gaps
+    events: [model/snapshot-read, test/case-written, test/scenario-marked-automated-only]
+    gt:
+      - name: a scenario no test case checks is listed for the agent
+        given:
+          - {type: model/snapshot-read, slices: {borrow-copy: [an available copy is lent for 21 days,
+                                                              a copy already out is a conflict]}}
+          - {type: test/case-written, case: TC-1, checks: {borrow-copy: [an available copy is lent for 21 days]}}
+        params: {cli: em-browser tests model/event-model.yaml --todo --json}
+        then: {not_covered: [{slice: borrow-copy, scenario: a copy already out is a conflict, req: [R-04]}]}
+      - name: a scenario changed after its test case was written makes the case outdated
+        given:
+          - {type: test/case-written, case: TC-1, checks: {borrow-copy: [an available copy is lent for 21 days]}}
+          - {type: model/snapshot-read, slice: borrow-copy, scenario: an available copy is lent for 21 days,
+             changed: 'due: 2026-12-15 → 2026-12-08'}
+        then: {outdated: [{case: TC-1, slice: borrow-copy, scenario: an available copy is lent for 21 days}]}
+      - name: a test case whose scenario is gone or renamed is listed and not deleted
+        given:
+          - {type: test/case-written, case: TC-1, checks: {borrow-copy: [a copy already out is a conflict]}}
+          - {type: model/snapshot-read, slices: {borrow-copy: [an available copy is lent for 21 days]}}
+        then: {scenario_missing: [{case: TC-1, slice: borrow-copy, scenario: a copy already out is a conflict}]}
+      - name: a scenario checked by several test cases is listed as repeated
+        given:
+          - {type: test/case-written, case: TC-1, checks: {borrow-copy: [an available copy is lent for 21 days]}}
+          - {type: test/case-written, case: TC-2, checks: {borrow-copy: [an available copy is lent for 21 days]}}
+        then: {repeated: [{slice: borrow-copy, scenario: an available copy is lent for 21 days, cases: [TC-1, TC-2]}]}
+      - name: requirements without a card and cards without a requirement are listed too
+        given: [{type: model/snapshot-read, register_codes: [R-04, R-07],
+                 slice_references: {borrow-copy: [R-04], overdue-loans: []}}]
+        then: {requirements_without_cards: [R-07], cards_without_requirement: [overdue-loans]}
+      - name: without a requirements register only the test case gaps are listed
+        given: [{type: model/snapshot-read, register_codes: null, slices: {overdue-loans: [a late loan is overdue]}}]
+        then: {not_covered: [{slice: overdue-loans, scenario: a late loan is overdue, req: []}],
+               requirements_without_cards: [], cards_without_requirement: []}
+      - name: a slice for later needs no test cases yet
+        given: [{type: model/snapshot-read, slice: cancel-reservation, later: after the pilot}]
+        then: {not_covered: []}
+
+  - id: write-test-cases
+    chapter: testing
+    type: state-change
+    screen: agent-cli
+    command: test/write-cases
+    events: [test/case-written, test/case-removed, test/scenario-marked-automated-only]
+    gwt:
+      - name: the agent writes one flow that checks scenarios of several cards
+        given: [{type: model/snapshot-read, slices: {borrow-copy: [an available copy is lent for 21 days,
+                 a copy already out is a conflict], return-copy: [a returned copy closes the loan]}}]
+        when:
+          type: test/write-cases
+          cli: em-browser tests model/event-model.yaml --write cases.yaml
+          cases:
+            - title: Borrow a book and return it
+              before: [Ann and Bob are members, The Pragmatic Programmer has one free copy]
+              steps:
+                - {do: As Ann press Borrow, expect: The due date is 21 days from today,
+                   checks: {borrow-copy: [an available copy is lent for 21 days]}}
+                - {do: As Bob press Borrow for the same copy, expect: The loan is refused,
+                   checks: {borrow-copy: [a copy already out is a conflict]}}
+                - {do: Return the copy at the desk, expect: The loan is closed,
+                   checks: {return-copy: [a returned copy closes the loan]}}
+        then: [{type: test/case-written, case: TC-1, file: model/test-cases.yaml}]
+      - name: rewriting an outdated test case keeps its number
+        given:
+          - {type: test/case-written, case: TC-1, outdated: true}
+        when: {type: test/write-cases, cases: [{id: TC-1, title: Borrow a book,
+               steps: [{do: Press Borrow, expect: The due date is 14 days from today,
+                        checks: {borrow-copy: [an available copy is lent for 21 days]}}]}]}
+        then: [{type: test/case-written, case: TC-1, replaced: true, outdated: false}]
+      - name: a removed test case's number is not used again
+        given: [{type: test/case-written, case: TC-1}, {type: test/case-written, case: TC-2}]
+        when: {type: test/write-cases, remove: [TC-2], cases: [{title: Borrow and return,
+               steps: [{do: Return the copy, expect: The loan is closed,
+                        checks: {return-copy: [a returned copy closes the loan]}}]}]}
+        then: [{type: test/case-removed, case: TC-2}, {type: test/case-written, case: TC-3}]
+      - name: a scenario no tester can check by hand is recorded as automated only with a reason
+        given: [{type: model/snapshot-read, slice: remind-overdue, scenario: one reminder per overdue loan per day}]
+        when: {type: test/write-cases, automated_only: [{slice: remind-overdue,
+               scenario: one reminder per overdue loan per day, reason: runs at night}]}
+        then: [{type: test/scenario-marked-automated-only, slice: remind-overdue,
+                scenario: one reminder per overdue loan per day, reason: runs at night}]
+      - name: a test case for a scenario the model does not have is refused and nothing is written
+        given: [{type: model/snapshot-read, slices: {borrow-copy: [an available copy is lent for 21 days]}}]
+        when: {type: test/write-cases, cases: [{title: Two copies, steps: [{do: Press Borrow twice, expect: Two loans,
+               checks: {borrow-copy: [Ann borrows two copies]}}]}]}
+        then_error: not-found
+      - name: a step without an expected result is refused
+        given: [{type: model/snapshot-read, slice: borrow-copy, scenario: an available copy is lent for 21 days}]
+        when: {type: test/write-cases, cases: [{title: Borrow, steps: [{do: Press Borrow,
+               checks: {borrow-copy: [an available copy is lent for 21 days]}}]}]}
+        then_error: 'invalid: Borrow, step 1 has no expected result'
+      - name: a test case that checks no scenario is refused
+        given: [{type: model/snapshot-read, slice: borrow-copy, scenario: an available copy is lent for 21 days}]
+        when: {type: test/write-cases, cases: [{title: Look around, steps: [{do: Open the page, expect: It opens}]}]}
+        then_error: 'invalid: Look around checks no scenario'
+      - name: a test case with a secret in it is refused
+        given: [{type: model/snapshot-read, slice: borrow-copy, scenario: an available copy is lent for 21 days}]
+        when: {type: test/write-cases, cases: [{title: Borrow, before: ['token ghp_0123456789abcdefghijABCDEFGHIJ'],
+               steps: [{do: Press Borrow, expect: A loan starts,
+                        checks: {borrow-copy: [an available copy is lent for 21 days]}}]}]}
+        then_error: secret
+
+  - id: browse-test-cases
+    chapter: testing
+    type: state-view
+    screen: test-cases-view
+    read_model: test-case-table
+    events: [model/snapshot-read, model/viewer-generated, test/case-written, test/scenario-marked-automated-only]
+    gt:
+      - name: the table shows each test case with its requirements and cards in the order of the model
+        given:
+          - {type: model/snapshot-read, slice_references: {add-copy: [R-02], borrow-copy: [R-04], return-copy: [R-05]}}
+          - {type: test/case-written, case: TC-1, title: Borrow a book and return it, cards: [borrow-copy, return-copy]}
+          - {type: test/case-written, case: TC-2, title: Add a copy, cards: [add-copy]}
+        params: {route: '#!tests'}
+        then:
+          rows:
+            - {case: TC-2, title: Add a copy, requirements: [R-02], cards: [add-copy]}
+            - {case: TC-1, title: Borrow a book and return it, requirements: [R-04, R-05],
+               cards: [borrow-copy, return-copy]}
+      - name: a scenario without a test case is listed under the table and not hidden
+        given: [{type: model/snapshot-read, slices: {overdue-loans: [a late loan is overdue]}}]
+        then: {not_covered: [{card: overdue-loans, scenario: a late loan is overdue}]}
+      - name: an automated only scenario is listed with its reason
+        given: [{type: test/scenario-marked-automated-only, slice: remind-overdue,
+                 scenario: one reminder per overdue loan per day, reason: runs at night}]
+        then: {automated_only: [{card: remind-overdue, scenario: one reminder per overdue loan per day,
+                                 reason: runs at night}], not_covered: []}
+      - name: a card without a requirement has a test case with no requirement
+        given:
+          - {type: model/snapshot-read, slice_references: {overdue-loans: []}}
+          - {type: test/case-written, case: TC-3, cards: [overdue-loans]}
+        then: {rows: [{case: TC-3, requirements: [], cards: [overdue-loans]}]}
+      - name: the table can be narrowed to one chapter
+        given:
+          - {type: test/case-written, case: TC-1, cards: [borrow-copy], chapters: [lending]}
+          - {type: test/case-written, case: TC-2, cards: [add-copy], chapters: [catalogue]}
+        params: {chapter: lending}
+        then: {rows: [{case: TC-1}]}
+      - name: the offline file has the test cases and all their links
+        given:
+          - {type: model/viewer-generated, output: viewer.html}
+          - {type: test/case-written, case: TC-1, cards: [borrow-copy]}
+        params: {server: false}
+        then: {rows: [{case: TC-1}], server_required: false}
+      - name: without a test cases file the header has no Test cases view
+        given: [{type: model/snapshot-read, test_cases_file: null}]
+        then: {test_cases_view: null}
+      - name: a test cases file that cannot be read is a model warning and the model is still shown
+        given: [{type: model/snapshot-read, test_cases_file: 'cases: [oops'}]
+        then: {warning: 'test-cases.yaml cannot be read', test_cases_view: null, timeline: shown}
+      - name: a saved test cases file refreshes the open page
+        given: [{type: model/snapshot-read, revision: model-a}]
+        params: {mode: review-server, changed_file: test-cases.yaml}
+        then: {updated_views: [test-cases-view, business-requirements-mapping, slice-detail], model_revision: model-a}
+
+  - id: show-test-case
+    chapter: testing
+    type: state-view
+    screen: test-case-page
+    read_model: test-case-details
+    events: [model/snapshot-read, test/case-written]
+    gt:
+      - name: every step links to the card it checks and the case to its requirements
+        given:
+          - {type: model/snapshot-read, slice_references: {borrow-copy: [R-04]},
+             requirements: {R-04: A member borrows an available copy for 21 days.}}
+          - {type: test/case-written, case: TC-1, before: [Ann is a member],
+             steps: [{do: Press Borrow, expect: The due date is 21 days from today,
+                      checks: {borrow-copy: [an available copy is lent for 21 days]}}]}
+        params: {route: '#!tests/TC-1'}
+        then: {case: TC-1, before: [Ann is a member],
+               steps: [{n: 1, do: Press Borrow, expect: The due date is 21 days from today,
+                        checks: [{card: borrow-copy, scenario: an available copy is lent for 21 days,
+                                  link: '#lending/s:borrow-copy'}]}],
+               requirements: [{code: R-04, text: A member borrows an available copy for 21 days.,
+                               link: '#!requirements/R-04'}]}
+      - name: forward and backward go through the test cases in the order of the table
+        given:
+          - {type: test/case-written, case: TC-2, cards: [add-copy]}
+          - {type: test/case-written, case: TC-1, cards: [borrow-copy]}
+          - {type: test/case-written, case: TC-3, cards: [return-copy]}
+        params: {route: '#!tests/TC-1'}
+        then: {previous: TC-2, next: TC-3, position: 2 of 3}
+      - name: an outdated test case says which scenario changed
+        given:
+          - {type: test/case-written, case: TC-1, checks: {borrow-copy: [an available copy is lent for 21 days]}}
+          - {type: model/snapshot-read, slice: borrow-copy, scenario: an available copy is lent for 21 days,
+             changed: true}
+        params: {route: '#!tests/TC-1'}
+        then: {warning: 'changed after this test case was written: borrow-copy, an available copy is lent for 21 days',
+               steps_shown: true}
+
+  - id: export-test-cases
+    chapter: testing
+    type: state-change
+    screen: test-cases-view
+    command: test/export-xlsx
+    events: [test/workbook-exported]
+    gwt:
+      - name: the workbook has one row per step with empty result and bug columns for QA
+        given:
+          - {type: model/snapshot-read, slice_references: {borrow-copy: [R-04]}}
+          - {type: test/case-written, case: TC-1, title: Borrow a book, before: [Ann is a member],
+             steps: [{do: Press Borrow, expect: The due date is 21 days from today, checks: {borrow-copy: [lent]}}]}
+        when: {type: test/export-xlsx, via: page, language: en}
+        then:
+          - {type: test/workbook-exported, filename: library-test-cases.xlsx, sheets: [Test cases, Coverage],
+             columns: [Test case, Title, Before, Step, Do, Expected, Card, Requirement, Result, Bug],
+             row: [TC-1, Borrow a book, Ann is a member, '1', Press Borrow, The due date is 21 days from today,
+                   borrow-copy, R-04, '', '']}
+      - name: the coverage sheet lists every requirement, card and scenario with its test cases
+        given:
+          - {type: model/snapshot-read, register_codes: [R-04, R-07], slice_references: {borrow-copy: [R-04]}}
+          - {type: test/case-written, case: TC-1, checks: {borrow-copy: [an available copy is lent for 21 days]}}
+        when: {type: test/export-xlsx, via: page, language: en}
+        then:
+          - {type: test/workbook-exported, sheet: Coverage,
+             rows: [[R-04, borrow-copy, an available copy is lent for 21 days, TC-1],
+                    [R-04, borrow-copy, a copy already out is a conflict, no test case yet],
+                    [R-07, No linked cards, '', '']]}
+      - name: the tests command writes the workbook next to the model without a server
+        given: [{type: test/case-written, case: TC-1}]
+        when: {type: test/export-xlsx, via: cli, cli: em-browser tests model/event-model.yaml --export-xlsx}
+        then: [{type: test/workbook-exported, output: model/test-cases.xlsx, server_started: false}]
+      - name: the tests command refuses a workbook path outside the project
+        given: [{type: test/case-written, case: TC-1}]
+        when: {type: test/export-xlsx, via: cli, output: ../qa.xlsx}
+        then_error: outside-project
+      - name: without test cases there is nothing to export
+        given: [{type: model/snapshot-read, test_cases_file: null}]
+        when: {type: test/export-xlsx, via: cli}
+        then_error: not-found
+
+  - id: start-test-run
+    chapter: testing
+    type: state-change
+    later: until QA wants to record results here; bugs go to the tracker for now
+    screen: test-run-page
+    command: test/start-run
+    events: [test/run-started]
+    gwt:
+      - name: a tester starts a run for a build with every test case untested
+        given:
+          - {type: test/case-written, case: TC-4, slice: borrow-copy}
+          - {type: test/case-written, case: TC-5, slice: borrow-copy}
+        when: {type: test/start-run, build: 1.4.0-rc2, tester: Dana, now: '2026-12-23 14:00'}
+        then:
+          - {type: test/run-started, run: test-run-2026-12-23-1.4.0-rc2.org, build: 1.4.0-rc2, tester: Dana,
+             cases: [TC-4, TC-5], org_lines: ['#+TODO: UNTESTED BLOCKED | PASSED FAILED SKIPPED', '#+build: 1.4.0-rc2',
+                                             '** UNTESTED TC-4 Borrow an available book']}
+      - name: a run can cover only some chapters
+        given:
+          - {type: test/case-written, case: TC-1, slice: add-copy, chapter: catalogue}
+          - {type: test/case-written, case: TC-4, slice: borrow-copy, chapter: lending}
+        when: {type: test/start-run, build: 1.4.0-rc2, tester: Dana, chapters: [lending]}
+        then: [{type: test/run-started, cases: [TC-4]}]
+      - name: a run needs a build and a tester
+        given: [{type: test/case-written, case: TC-4, slice: borrow-copy}]
+        when: {type: test/start-run, build: '', tester: Dana}
+        then_error: invalid
+      - name: a second run of the same build on the same day is a conflict
+        given: [{type: test/run-started, run: test-run-2026-12-23-1.4.0-rc2.org}]
+        when: {type: test/start-run, build: 1.4.0-rc2, tester: Dana, now: '2026-12-23 18:00'}
+        then_error: conflict
+      - name: an unsafe build name cannot leave the model's folder
+        given: [{type: test/case-written, case: TC-4, slice: borrow-copy}]
+        when: {type: test/start-run, build: ../../etc/x, tester: Dana, now: '2026-12-23 14:00'}
+        then: [{type: test/run-started, run: test-run-2026-12-23-etc-x.org, build: ../../etc/x}]
+
+  - id: record-test-result
+    chapter: testing
+    type: state-change
+    later: until QA wants to record results here; bugs go to the tracker for now
+    screen: test-run-page
+    command: test/record-result
+    events: [test/result-recorded]
+    gwt:
+      - name: a passed test case is saved and the next untested one opens
+        given:
+          - {type: test/run-started, run: test-run-2026-12-23-1.4.0-rc2.org, revision: hash-a, cases: [TC-4, TC-5]}
+        when: {type: test/record-result, case: TC-4, result: PASSED, by: Dana, now: '2026-12-23 14:05',
+               expected_revision: hash-a}
+        then:
+          - {type: test/result-recorded, case: TC-4, result: PASSED, by: Dana, at: '2026-12-23 14:05',
+             scenario_hash: hash-s, revision: hash-b, org_line: '** PASSED TC-4 Borrow an available book',
+             opens: '#!tests/TC-5'}
+      - name: a failed test case keeps what the tester saw and the issue
+        given: [{type: test/run-started, revision: hash-a, cases: [TC-5]}]
+        when: {type: test/record-result, case: TC-5, result: FAILED, by: Dana, comment: A second loan was created,
+               issue: LIB-231, expected_revision: hash-a}
+        then: [{type: test/result-recorded, case: TC-5, result: FAILED, comment: A second loan was created,
+                issue: LIB-231}]
+      - name: failed, blocked and skipped need a comment
+        given: [{type: test/run-started, revision: hash-a, cases: [TC-5]}]
+        when: {type: test/record-result, case: TC-5, result: FAILED, by: Dana, comment: '', expected_revision: hash-a}
+        then_error: invalid
+      - name: a retest adds a result and keeps the earlier one
+        given:
+          - {type: test/run-started, cases: [TC-5]}
+          - {type: test/result-recorded, case: TC-5, result: FAILED, at: '2026-12-23 14:10', issue: LIB-231,
+             revision: hash-b}
+        when: {type: test/record-result, case: TC-5, result: PASSED, by: Dana, now: '2026-12-23 17:40',
+               expected_revision: hash-b}
+        then: [{type: test/result-recorded, case: TC-5, result: PASSED, at: '2026-12-23 17:40', results_kept: 2}]
+      - name: a result saved over a run file that changed meanwhile is refused
+        given: [{type: test/run-started, revision: hash-b, cases: [TC-4]}]
+        when: {type: test/record-result, case: TC-4, result: PASSED, by: Dana, expected_revision: hash-a}
+        then_error: conflict
+      - name: a test case that is not in the run cannot get a result
+        given: [{type: test/run-started, revision: hash-a, cases: [TC-4]}]
+        when: {type: test/record-result, case: TC-99, result: PASSED, by: Dana, expected_revision: hash-a}
+        then_error: not-found
+
+  - id: show-test-results
+    chapter: testing
+    type: state-view
+    later: until QA wants to record results here; bugs go to the tracker for now
+    screen: test-run-page
+    read_model: test-run-progress
+    events: [test/case-written, test/run-started, test/result-recorded, model/snapshot-read]
+    gt:
+      - name: the run shows how many test cases passed, failed and are left
+        given:
+          - {type: test/run-started, run: test-run-2026-12-23-1.4.0-rc2.org, cases: [TC-1, TC-2]}
+          - {type: test/result-recorded, case: TC-1, result: PASSED}
+        then: {progress: {passed: 1, failed: 0, blocked: 0, skipped: 0, untested: 1}}
+      - name: every earlier result of the case in this run is shown, newest first
+        given:
+          - {type: test/result-recorded, case: TC-2, result: FAILED, by: Dana, at: '2026-12-23 14:10', issue: LIB-231}
+          - {type: test/result-recorded, case: TC-2, result: PASSED, by: Dana, at: '2026-12-23 17:40'}
+        then: {result: PASSED, history: [{result: PASSED, at: '2026-12-23 17:40'},
+                                         {result: FAILED, at: '2026-12-23 14:10', issue: LIB-231}]}
+      - name: a result recorded before the card changed is marked to be tested again
+        given:
+          - {type: test/result-recorded, case: TC-1, result: PASSED, at: '2026-12-23 14:05'}
+          - {type: model/snapshot-read, slice: borrow-copy, changed: true}
+        then: {rows: [{case: TC-1, result: PASSED, mark: 'card changed since; test again'}]}

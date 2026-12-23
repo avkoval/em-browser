@@ -271,6 +271,23 @@ ask the agent to "follow the meeting and change the model" or "listen to me and 
 - In a meeting, today's consent line is needed first, as for meeting notes. The quoted words are screened, the agent's
   text is checked for secrets, and em-browser never reads the transcript itself.
 
+## 4d. Hand over to QA: test cases
+
+Ask your agent to "prepare this for QA" (it needs the `em-browser-qa` skill: `em-browser skill --install`). It links
+business requirements to cards, and writes test cases that go through the screens as a person would. You review them in
+the page and tell the agent what to change.
+
+- **Test cases** in the header lists every test case with its requirements and cards. Under the table are the
+  scenarios no test case checks yet, and those only an automated test can check, with the reason.
+- A test case shows what must be true before, the steps, and the expected results. Each step links to the card it
+  checks, and the test case to its requirements. ‹ and › go to the previous and next one.
+- A card shows the test cases of each scenario; **Business requirements** shows the test cases of each requirement.
+- When a card changes, its test cases are marked *outdated* until the agent rewrites them.
+
+For QA, write the offline page with `em-browser model/event-model.yaml` and send the HTML file: it needs no
+installation. For Excel, use **Export XLSX** in the live reviewer or `em-browser tests MODEL --export-xlsx`: one row per
+step, empty Result and Bug columns, and a Coverage sheet. Bugs go to your tracker.
+
 ## 5. Exchange with EM-Studio
 
 To work with someone who draws in EM-Studio (Martin Dilger's tool), em-browser exports and imports its JSON format.

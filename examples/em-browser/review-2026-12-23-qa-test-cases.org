@@ -1,0 +1,180 @@
+#+title: em-browser — test cases for QA: requirement ↔ card ↔ test case
+#+date: 2026-12-23
+#+language: en
+#+TODO: TODO COMMENTED | ACCEPTED REJECTED
+#+TODO: OPEN | DECIDED
+
+Model: [[file:event-model.yaml][event-model.yaml]], new chapter =testing= (Testing by QA): slices =list-traceability-gaps=, =write-test-cases=,
+=browse-test-cases=, =show-test-case=, =start-test-run=, =record-test-result=; new scenarios in =browse-model=,
+=browse-business-requirements= and =install-agent-skill=.
+
+Why: a tester should be able to test everything the cards describe, and go from a test case back to its card and to
+the business requirement behind it, and forward again. An agent prepares all three parts; the tester follows the test
+cases and records what happened.
+
+What is already there: business requirements (CSV registers) linked to cards in both directions, and scenarios on
+every card that say what can and what cannot be done. What is missing: scenarios are written as events and commands,
+which a tester cannot follow on a screen; and there is nowhere to record a test result.
+
+#+begin_example
+business requirement  <->  card (slice) + scenario  <->  test case  <->  result in a test run
+R-04                       borrow-copy                   TC-4            PASSED, build 1.4.0-rc2
+requirements.csv           event-model.yaml              test-cases.yaml test-run-2026-12-23-1.4.0-rc2.org
+#+end_example
+
+Review the decisions, check the slices, answer the questions, then add an =Approved= line. Nothing is implemented yet.
+
+Approved 2026-12-23
+
+* Decisions
+
+** ACCEPTED D1 One test case per scenario, not per card
+A card usually has several scenarios: the normal path and every refusal. Each gets its own test case, so "what cannot
+be done" is tested too, and a failed test points at one exact rule. A card therefore has as many test cases as
+scenarios. The requirement is not repeated in the test case: it comes from the card's =req:=, so the two can never
+disagree. A card without a requirement still gets test cases; its chain starts at the card.
+
+Alternative: one test case per card with all scenarios as steps. Fewer test cases, but one failed step fails them all.
+
+** ACCEPTED D2 Test cases are plain words in =test-cases.yaml=, next to the model
+A test case has a number (=TC-4=), a title, what must be true before, and steps with an expected result each:
+
+#+begin_src yaml
+cases:
+  - id: TC-4
+    slice: borrow-copy
+    scenario: an available copy is lent for 21 days
+    title: Borrow an available book
+    before: [Ann is signed in, The Pragmatic Programmer has one free copy]
+    steps:
+      - {do: Find The Pragmatic Programmer in the catalogue, expect: Available shows 1}
+      - {do: Press Borrow, expect: The due date is 21 days from today}
+#+end_src
+
+The number never changes, so it can be quoted in an issue. The text is written in the language of the project's
+=lang= setting.
+
+Alternatives: inside =event-model.yaml= (it would grow a lot, and every wording fix would change the model); or drawn
+automatically from the scenario without an agent (always current, but it would read like events, not like a screen).
+
+** ACCEPTED D3 em-browser notices when a card changed after its test case was written
+Each test case remembers a fingerprint of its scenario. When the scenario changes, the test case is marked *outdated*
+and the agent is asked to rewrite it. A result recorded before the change is marked "test again". A test case whose
+scenario was removed or renamed is reported, never deleted.
+
+** ACCEPTED D4 A Test cases view, and links in both directions everywhere
+- *Test cases* in the header (=#!tests=): a table of requirement, card, test case and result, with filters by result
+  and chapter. A scenario without a test case is a visible row, so gaps cannot hide.
+- One test case (=#!tests/TC-4=): the steps, links to its card and its requirement, *previous* and *next*.
+- The card's panel shows the test case and last result of each scenario.
+- *Business requirements* shows each requirement's test cases and how many passed.
+
+The offline file shows all of this too, without buttons. Both screens have a mockup in the model.
+
+** ACCEPTED D5 A test run is one Org file per build: =test-run-DATE-BUILD.org=
+The tester presses *Start test run*, enters the build and their name, and chooses all chapters or some. For each test
+case they press *Passed*, *Failed*, *Blocked* or *Skipped*; the next untested one opens. Everything except Passed
+needs a comment; an issue number can be added. A retest adds a result and keeps the earlier one.
+
+Org for the same reasons as the review files: readable, editable in Emacs, kept in git. The file contains the tester's
+name, so in a public repository a short name or a role is the better choice.
+
+** ACCEPTED D6 A scenario that cannot be tested by hand says why
+Night jobs or concurrent saves often cannot be checked on a screen. Their test case holds =automated_only: <reason>=
+instead of steps. It is shown in the table and not counted as left to test, so nothing is skipped silently.
+
+** ACCEPTED D7 The agent does all three parts, through one list of gaps and a new skill
+- =em-browser tests MODEL --todo --json= lists what is missing: requirements without a card, cards without a
+  requirement, scenarios without a test case, outdated test cases.
+- =em-browser tests MODEL --write FILE= saves test cases. em-browser gives the numbers and refuses a case for an
+  unknown scenario, a step without an expected result, or a text with a secret.
+- A new skill =em-browser-qa= tells Claude Code or Codex how to work through the list. =em-browser skill --install=
+  installs it with the voice skill.
+
+Requirements and cards are still changed through the model review. The agent never records a test result: only a
+person says that something passed.
+
+** ACCEPTED D8 Test cases and results do not affect the review gate
+=em-browser check= answers "may we implement?", which comes before testing. Test progress has its own view. Slices
+marked =later= need no test cases until they are built.
+
+* Decisions after the answers
+
+D9, D10 and D11 follow from the answers to Q1, Q3 and Q4. The reviewer confirmed all three on 2026-12-23, before the
+implementation, and asked to record them and build; they are recorded as accepted for that reason.
+
+** ACCEPTED D9 A test case is a natural flow; its steps name the scenarios they check
+Replaces D1, and the one-scenario format of D2. A test case goes through the screens the way a person works (borrow,
+try to borrow the same copy again, return), across cards where that is natural. Each step can name the scenarios it
+checks, so the test case links to all its cards and, through them, to their requirements. A step that only leads to
+the next one names none.
+
+Every scenario must be checked by at least one test case, or be recorded as automated only with a reason (D6; this is
+now a list of scenarios, not a kind of test case). =--todo= lists scenarios nobody checks, and scenarios checked more
+than once, so the agent can remove repetition. When test cases are merged, a removed number is never used again.
+
+** ACCEPTED D10 Test runs and results are for later
+QA records bugs in the tracker, so =start-test-run= and =record-test-result= keep their approved design but are marked
+=later=. Everything that showed results moves into a third slice for later, =show-test-results=. The first version is
+the hand-over: the page, the links, the agent's part and the workbook.
+
+** ACCEPTED D11 Test cases export to Excel with their cards and requirements
+=em-browser tests MODEL --export-xlsx [FILE]=, and an *Export XLSX* link in the live reviewer. Two sheets:
+
+- *Test cases*: one row per step, with the card and requirement it checks, and empty Result and Bug columns for QA;
+- *Coverage*: requirement, card, scenario and the test cases that check it, with gaps written out.
+
+The page itself is handed over as the offline HTML file, which has the test cases and every link.
+
+* Scenarios changed after the answers
+
+- =write-test-cases=, =list-traceability-gaps=, =browse-test-cases=, =show-test-case=, =browse-model=,
+  =browse-business-requirements=: the scenarios follow D9; those about results moved to =show-test-results= (D10).
+- New slice =export-test-cases= (D11), and =show-test-results= for later (D10).
+- =browse-test-cases=: two scenarios added, for a file that cannot be read and for the refresh of an open page.
+
+* Slices to review [0/9]
+
+- [X] =list-traceability-gaps= — what the agent is told is missing or outdated (D3, D7).
+- [X] =write-test-cases= — a test case for one scenario, its number, automated only, the refusals (D1, D2, D6).
+- [X] =browse-test-cases= — the table: gaps as rows, filters, progress, offline file; the mockup (D4).
+- [X] =show-test-case= — one test case: links back to card and requirement, previous / next, history; the mockup (D4).
+- [X] =start-test-run= — build, tester, chapters, the run file (D5).
+- [X] =record-test-result= — the four results, required comment, retest (D5).
+- [X] =browse-business-requirements= — the two new scenarios: test cases per requirement (D4).
+- [X] =browse-model= — the new scenario: a card lists its test cases and results (D4).
+- [X] =install-agent-skill= — the new scenario: the QA skill is installed too (D7).
+
+* Open questions
+
+** DECIDED Q1 Where do your testers open em-browser?
+Today the reviewer runs on one computer, without sign-in. Options:
+- A: each tester has the project's git repository and runs em-browser; results are committed like any file;
+- B: em-browser runs on one shared computer in the office network or VPN and testers open its address; the tester's
+  name is typed, not verified, and everyone who can reach the address can also open the review;
+- C: a hosted version with accounts, which would be a separate, much larger feature.
+Agent recommendation: A for the first version. If your testers do not use git, choose B: the page then needs a
+testers-only mode, which I would add to this model before implementation.
+*** Answer
+A and actually I just want to handoff properly the implementation, not really interested in the results of testing - if there are issues, QA will submit a bug. So, even export of test cases works in XLSX but better along with our event model and relations to requirements . I am not sure that QA will use the software as-is, they need the HTML mostlly, but keeping the ability to reflect the results of QA - we might keep this, but I am not sure that we will always use it, probably not so often. Most often I need a tool for the QA to map the requirements,cards and test the cases
+
+** DECIDED Q2 Does somebody approve test cases before QA uses them?
+An agent writes them, so some will be wrong. Options: no approval, the tester records Blocked with a comment such as
+"step 2 is wrong"; or each test case is a draft until a person confirms it.
+Agent recommendation: no approval. The tester reads every step anyway, and the cards were already reviewed.
+*** Answer
+No need for a manual gate, but I will always review and make a comments to an agent preparing this if something is not expected
+
+** DECIDED Q3 What happens after Failed?
+Options: the tester creates the issue in the tracker and enters its number; or em-browser creates it, with the steps,
+card and requirement filled in, which needs access to the tracker.
+Agent recommendation: enter the number for now, with a *Copy for issue* button as a possible next step.
+*** Answer
+yes QA fills the bug
+
+** DECIDED Q4 Do you also need test cases that go through several cards?
+For example: borrow, then return, then borrow again. The model can already describe such journeys (=storylines=), but
+D1 covers single scenarios only.
+Agent recommendation: not in the first version; add them once single test cases are in use.
+*** Answer
+we might provide this as well and this must be connected to both requirements and cards - in general I expect that the test cases are useful and easy for the QA, they must cover all the functional but in the human way - e.g. no repetions where possible

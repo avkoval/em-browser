@@ -1,5 +1,6 @@
 {%- import 'later.html' as lt -%}
 {%- import 'diagrams.html' as dg -%}
+{%- import 'tests.html' as ts -%}
 {#- Detail panels. The static page pre-renders all of them; the review server renders one per request. -#}
 {% macro msg(m, cls) -%}
 {% if m is mapping %}<div class="msg {{ cls }}"><span class="t">{{ m.type or '' }}</span>
@@ -7,8 +8,8 @@
 {%- else %}<div class="msg {{ cls }}">{{ m }}</div>{% endif %}
 {%- endmacro %}
 
-{% macro scenario(v, sc, kind) %}
-<div class="sc"><div class="name">{{ sc.name }}</div><div class="gwt">
+{% macro scenario(v, sc, kind, sid='') %}
+<div class="sc"><div class="name">{{ sc.name }}</div>{% if sid %}{{ ts.of_scenario(v, sid, sc.name|string) }}{% endif %}<div class="gwt">
   <div class="k">Given</div><div>{% for e in sc.given or [] %}{{ msg(e, 'e') }}{% else %}<span class="none">{{ v.L.empty }}</span>{% endfor %}</div>
   {% if sc.params %}<div class="k">Params</div><div>{{ msg(sc.params, 'c') }}</div>{% endif %}
   {% if kind == 'gwt' %}
@@ -100,8 +101,8 @@
 <div class="slice-sequence" data-show="$_slicetab == 'sequence'">{{ dg.sequence(v, sid) }}</div>
 <div data-show="$_slicetab != 'sequence'">
 {% else %}<h3>{{ v.L.scenarios }} ({{ n }})</h3><div>{% endif %}
-{% for sc in s.gwt or [] %}{{ scenario(v, sc, 'gwt') }}{% endfor %}
-{% for sc in s.gt or [] %}{{ scenario(v, sc, 'gt') }}{% endfor %}
+{% for sc in s.gwt or [] %}{{ scenario(v, sc, 'gwt', sid) }}{% endfor %}
+{% for sc in s.gt or [] %}{{ scenario(v, sc, 'gt', sid) }}{% endfor %}
 {% if not n %}<span class="none">{{ v.L.none }}</span>{% endif %}
 </div>
 {% if not s._proposal or s._proposal.kind != 'proposed' %}{{ discuss(v, 'slice', sid) }}{% endif %}

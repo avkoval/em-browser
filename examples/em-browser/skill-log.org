@@ -1,0 +1,9 @@
+#+title: Skill log
+
+* 2026-12-23 es-slice: the gate was green, but the answers changed the approved design
+- Asked: implement the QA test cases review after "ok reviewed".
+- The skill says: exit 0 means go on; do not edit the approved scenarios; propose the rest in a new round.
+- What happened: the answers to Q1 and Q4 contradicted accepted D1 (one test case per scenario). Three short questions
+  were asked, the human confirmed the changes and asked to build at once; D9-D11 were recorded as accepted.
+- Suggestion: after a green gate, compare the answers with the accepted decisions; when they contradict, ask right away
+  and let the human choose between recording and building, or another round.

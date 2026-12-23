@@ -67,7 +67,7 @@ wheels = [
 
 [[package]]
 name = "em-browser"
-version = "0.22.3"
+version = "0.23.0"
 source = { editable = "." }
 dependencies = [
     { name = "jinja2" },

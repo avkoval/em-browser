@@ -1362,19 +1362,17 @@ class MeetingFiles:
 
     def update(self, command) -> list[dict]:
         """Run ``command(review_text, model_text) -> (review_text, model_text, events)`` under the review lock."""
-        from review_editor import ReviewEditor, file_lock
+        from review_editor import ReviewEditor, atomic_write, file_lock
         with file_lock(self.review), file_lock(self.model):
             review = self.review.read_text(encoding="utf-8")
             model = self.model.read_text(encoding="utf-8")
             new_review, new_model, events = command(review, model)
             if new_model != model:
-                editor = ReviewEditor(self.model)
-                editor._backup()
-                editor._atomic_write(new_model)
+                ReviewEditor(self.model)._backup()
+                atomic_write(self.model, new_model)
             if new_review != review:
-                editor = ReviewEditor(self.review)
-                editor._backup()
-                editor._atomic_write(new_review)
+                ReviewEditor(self.review)._backup()
+                atomic_write(self.review, new_review)
         return events
 
     def run(self, command) -> list[dict]:

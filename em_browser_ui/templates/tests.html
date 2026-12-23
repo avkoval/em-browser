@@ -1,0 +1,90 @@
+{#- Test cases for QA (review 2026-12-23): the table (#!tests), one test case (#!tests/TC-4), and the links other views
+    show. Everything is rendered into the page, so the offline file works for a tester without em-browser. -#}
+{% macro case_links(ids) %}{% for id in ids %}<a href="#!tests/{{ id|urlencode }}">{{ id }}</a>{{ ', ' if not loop.last }}{% endfor %}{% endmacro %}
+{% macro req_links(codes) %}{% for code in codes %}<a href="#!requirements/{{ code|urlencode }}">{{ code }}</a>{{ ', ' if not loop.last }}{% endfor %}{% endmacro %}
+{% macro card_link(v, sid) %}{% if sid in v.slices %}<a href="{{ v.slice_href(sid) }}">{{ sid }}</a>{% else %}{{ sid }}{% endif %}{% endmacro %}
+
+{% macro of_scenario(v, sid, name) -%}
+{% if v.data.tests %}<div class="meta">{{ v.L.tests }}: {% set ids = v.data.tests.by_scenario.get((sid, name)) %}
+{%- if ids %}{{ case_links(ids) }}{% else %}{{ v.untested(scenario=(sid, name)) }}{% endif %}</div>{% endif %}
+{%- endmacro %}
+
+{% macro toolbar(v) -%}
+<span id="tests-nav">
+  {% if v.data.tests %}
+  <a class="btn" data-size="sm" data-attr:data-variant="$_testsopen ? 'primary' : 'ghost'" href="#!tests">{{ v.L.tests }}</a>
+  {% endif %}
+</span>
+{%- endmacro %}
+
+{% macro scenario_table(v, rows, reason) %}
+<table>
+  <thead><tr><th scope="col">{{ v.L.test_card }}</th><th scope="col">{{ v.L.test_scenario }}</th>
+    {% if reason %}<th scope="col">{{ v.L.test_reason }}</th>{% endif %}</tr></thead>
+  <tbody>{% for row in rows %}
+    <tr data-show='!$_testchapter || $_testchapter == {{ row.chapter|js }}'>
+      <td>{{ card_link(v, row.slice) }}</td><td>{{ row.scenario }}</td>{% if reason %}<td>{{ row.reason }}</td>{% endif %}</tr>
+  {% endfor %}</tbody>
+</table>
+{% endmacro %}
+
+{% macro table(v, t) %}
+<div class="tests-tools">
+  <select class="select" aria-label="{{ v.L.tests_all_chapters }}" data-bind:_testchapter>
+    <option value="">{{ v.L.tests_all_chapters }}</option>
+    {% for c in v.chapters %}<option value="{{ c.id }}">{{ c.title }}</option>{% endfor %}
+  </select>
+  {% if v.editable %}<a class="btn" data-variant="outline" data-size="sm" href="/api/tests/export.xlsx" download>{{ v.L.tests_export }}</a>{% endif %}
+</div>
+{% if t.cases %}
+<table>
+  <thead><tr><th scope="col">{{ v.L.test_case }}</th><th scope="col">{{ v.L.test_title }}</th>
+    <th scope="col">{{ v.L.test_requirements }}</th><th scope="col">{{ v.L.test_cards }}</th></tr></thead>
+  <tbody>{% for case in t.cases %}
+    <tr data-show='!$_testchapter || {{ case.chapters|js }}.includes($_testchapter)'>
+      <th scope="row">{{ case_links([case.id]) }}</th>
+      <td><a href="#!tests/{{ case.id|urlencode }}">{{ case.title }}</a>{% if case.changed %} <span class="pill">{{ v.L.test_outdated }}</span>{% endif %}</td>
+      <td>{{ req_links(case.requirements) }}</td>
+      <td>{% for sid in case.cards %}<div>{{ card_link(v, sid) }}</div>{% endfor %}</td>
+    </tr>
+  {% endfor %}</tbody>
+</table>
+{% endif %}
+{% set open = t.coverage | rejectattr('cases') | rejectattr('reason') | list %}
+{% set automated = t.coverage | rejectattr('cases') | selectattr('reason') | list %}
+{% if open %}<h3>{{ v.L.tests_not_covered }} ({{ open|length }})</h3>{{ scenario_table(v, open, false) }}{% endif %}
+{% if automated %}<h3>{{ v.L.tests_automated }} ({{ automated|length }})</h3>{{ scenario_table(v, automated, true) }}{% endif %}
+{% endmacro %}
+
+{% macro one(v, case, before, after, n, total) %}
+<div class="tests-tools">
+  <a class="btn" data-variant="outline" data-size="sm" href="#!tests">{{ v.L.tests_all }}</a>
+  {% if before %}<a class="btn" data-variant="outline" data-size="sm" title="{{ v.L.test_prev }}" href="#!tests/{{ before.id|urlencode }}">‹ {{ before.id }}</a>{% endif %}
+  {% if after %}<a class="btn" data-variant="outline" data-size="sm" title="{{ v.L.test_next }}" href="#!tests/{{ after.id|urlencode }}">{{ after.id }} ›</a>{% endif %}
+  <span class="meta">{{ v.L.test_of.replace('{n}', n|string).replace('{total}', total|string) }}</span>
+</div>
+<h2>{{ case.id }} {{ case.title }}</h2>
+{% if case.changed %}<div class="alert" role="note"><section>{{ v.L.test_changed }}
+  <ul>{% for c in case.changed %}<li>{{ card_link(v, c.slice) }}, {{ c.scenario }}</li>{% endfor %}</ul></section></div>{% endif %}
+{% if case.before %}<h3>{{ v.L.test_before }}</h3><ul>{% for line in case.before %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
+<table>
+  <thead><tr><th scope="col">{{ v.L.test_step }}</th><th scope="col">{{ v.L.test_do }}</th>
+    <th scope="col">{{ v.L.test_expect }}</th><th scope="col">{{ v.L.test_checks }}</th></tr></thead>
+  <tbody>{% for step in case.steps %}
+    <tr><th scope="row">{{ loop.index }}</th><td>{{ step.do }}</td><td>{{ step.expect }}</td>
+      <td>{% for sid, names in (step.checks or {}).items() %}{% for name in names %}<div>{{ card_link(v, sid) }} <span class="meta">{{ name }}</span></div>{% endfor %}{% endfor %}</td></tr>
+  {% endfor %}</tbody>
+</table>
+{% if case.requirements %}<h3>{{ v.L.test_requirements }}</h3>
+{% for code in case.requirements %}<div class="req"><a href="#!requirements/{{ code|urlencode }}">{{ code }}</a> {{ (v.data.reqs.get(code) or {}).get('text', '') }}</div>{% endfor %}{% endif %}
+{% endmacro %}
+
+{% macro panel(v) -%}
+<section id="tests-view" class="requirements-scroll" data-show="$_testsopen" style="display:none" aria-label="{{ v.L.tests }}">
+  {% if v.data.tests %}{% set t = v.data.tests %}
+  <div id="tests-table" data-show="$route == '!tests'"><h2>{{ v.L.tests }}</h2>{{ table(v, t) }}</div>
+  {% for case in t.cases %}{% set route = '!tests/' ~ case.id %}
+  <article id="test-{{ case.id }}" data-show='$route == {{ route|js }}'>{{ one(v, case, loop.previtem, loop.nextitem, loop.index, loop.length) }}</article>
+  {% endfor %}{% endif %}
+</section>
+{%- endmacro %}

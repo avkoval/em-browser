@@ -1,3 +1,4 @@
+{%- import 'tests.html' as ts -%}
 {% macro toolbar(v) -%}
 <span id="requirements-nav">
   {% if v.requirement_slices %}
@@ -22,6 +23,7 @@
         {% if show_source %}<th scope="col">{{ v.L.source }}</th>{% endif %}
         {% if show_status %}<th scope="col">{{ v.L.requirement_status }}</th>{% endif %}
         <th scope="col">{{ v.L.linked_slices }}</th>
+        {% if v.data.tests %}<th scope="col">{{ v.L.tests }}</th>{% endif %}
       </tr></thead>
       <tbody>
         {% for code, sids in v.requirement_slices.items() %}
@@ -44,6 +46,7 @@
             <div><a href="{{ v.slice_href(sid) }}">{{ sid }}</a></div>
             {% else %}<strong>{{ v.L.requirement_unlinked }}</strong>{% endfor %}
           </td>
+          {% if v.data.tests %}<td>{{ ts.case_links(v.requirement_tests(code)) or v.untested(code=code) }}</td>{% endif %}
         </tr>
         {% endfor %}
       </tbody>

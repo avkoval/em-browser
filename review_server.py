@@ -26,6 +26,7 @@ from uvicorn import Config, Server
 from watchfiles import awatch
 
 import agent_runner
+import testcases
 import voice
 import meeting
 from em_browser import (
@@ -38,6 +39,7 @@ from em_browser import (
     diagram_info,
     load_requirements,
     load_review,
+    load_tests,
     not_ready,
     page_data,
     preview_proposals,
@@ -61,7 +63,7 @@ from em_browser_ui import (
     render_review_body,
 )
 from review_editor import ReviewEditError, ReviewEditor, file_sha256
-from review_export import WORKBOOK_MIME, workbook_bytes
+from review_export import WORKBOOK_MIME, tests_workbook_bytes, workbook_bytes
 
 # Notes, consent and held-note decisions are accepted only from this computer (review 2026-11-29 D10).
 LOCAL_HOSTS = {"127.0.0.1", "::1"}
@@ -98,7 +100,7 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
     last_model_attempt = (model["modelRevision"], model["requirementsRevision"])
     registers = requirement_paths(cfg, base)
     watch_paths = {model_path.parent, review_path.parent, *(path.parent for path in registers)}
-    watch_names = {model_path.name, review_path.name, *(path.name for path in registers)}
+    watch_names = {model_path.name, review_path.name, testcases.FILE_NAME, *(path.name for path in registers)}
     # the agent's and the voice agent's status show in the Meeting panel (voice review 2026-12-02, D13)
     voice_status = voice.status_file(root, review_path) if root else None
     for status_path in (agent_status, voice_status):
@@ -115,13 +117,15 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
         try:
             source = model_path.read_bytes()
             requirements = load_requirements(cfg, base)
+            tests = load_tests(model_path, cfg)
         except (OSError, ValueError):
             return model
-        revision = (hashlib.sha256(source).hexdigest(), requirements_revision(requirements))
+        revision = (hashlib.sha256(source).hexdigest(), requirements_revision(requirements, tests))
         if revision != last_model_attempt:
             last_model_attempt = revision
             try:
-                model = build_model_data(model_path, cfg, base, lang, source=source, requirements=requirements)
+                model = build_model_data(model_path, cfg, base, lang, source=source, requirements=requirements,
+                                         tests=tests)
             except (OSError, ValueError, TypeError, KeyError, AttributeError, yaml.YAMLError) as exc:
                 logger.warning("Keeping the previous model while %s cannot be loaded: %s", model_path, exc)
         return model
@@ -289,11 +293,14 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
             return JSONResponse({"error": "Review file unavailable"}, status_code=404)
         if not review["exists"]:
             return JSONResponse({"error": "Review file unavailable"}, status_code=404)
-        filename = path.with_suffix(".xlsx").name
-        encoded = quote(filename, safe="")
-        disposition = f'attachment; filename="{filename}"' if encoded == filename else f"attachment; filename*=UTF-8''{encoded}"
-        return Response(workbook_bytes(review, lang), media_type=WORKBOOK_MIME,
-                        headers={"Content-Disposition": disposition, "Cache-Control": "no-store"})
+        return _workbook(workbook_bytes(review, lang), path.with_suffix(".xlsx").name)
+
+    def export_tests(_request: Request):
+        """export-test-cases: the workbook QA works through (review 2026-12-23, D11)."""
+        data = current_model()
+        if data["tests"] is None:
+            return JSONResponse({"error": "No test cases"}, status_code=404)
+        return _workbook(tests_workbook_bytes(data, lang), f"{data['title']}-test-cases.xlsx")
 
     def meetings_html(route: str, error: str = "") -> str:
         """The Meetings view for a route (review 2026-12-16, meeting analysis)."""
@@ -553,6 +560,7 @@ def create_app(model_path: Path, cfg: dict, base: Path, lang: str, review_path: 
         Route("/fragments/chapter-graph", chapter_graph, methods=["GET"]),
         Route("/api/review", review_api, methods=["GET", "POST"]),
         Route("/api/review/export.xlsx", export_review, methods=["GET"]),
+        Route("/api/tests/export.xlsx", export_tests, methods=["GET"]),
         Route("/api/review/stream", review_stream, methods=["GET"]),
         Route("/api/review/questions", questions_api, methods=["GET"]),
         Route("/api/meeting/{action}", meeting_api, methods=["POST"]),
@@ -592,6 +600,13 @@ def popup_events(seen: dict, popped: set, known_files: set, items: dict, names: 
         patches.append(SSE.patch_elements(render_popup({"kind": "review-file", "id": "", "title": name}, lang=lang),
                                           selector="#popups", mode="prepend"))
     return patches, items, popped, set(names)
+
+
+def _workbook(content: bytes, filename: str) -> Response:
+    encoded = quote(filename, safe="")
+    disposition = f'attachment; filename="{filename}"' if encoded == filename else f"attachment; filename*=UTF-8''{encoded}"
+    return Response(content, media_type=WORKBOOK_MIME,
+                    headers={"Content-Disposition": disposition, "Cache-Control": "no-store"})
 
 
 async def _request_payload(request: Request) -> dict:

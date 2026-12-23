@@ -582,25 +582,27 @@ def voice_cli(argv: list[str]) -> int:
 # --- the agent skill (D9, D12) ------------------------------------------------------------------------------------
 
 SKILL = "em-browser-voice"
+SKILLS = (SKILL, "em-browser-qa")       # what `em-browser skill --install` installs (review 2026-12-23, D7)
 MARK = re.compile(r"\n<!-- installed by em-browser (\S+); sha256 ([0-9a-f]{64}) -->\n?$")
 
 
-def skill_source() -> str:
-    return (Path(__file__).resolve().parent / "em_browser_ui" / "skills" / SKILL / "SKILL.md").read_text(
+def skill_source(skill: str = SKILL) -> str:
+    return (Path(__file__).resolve().parent / "em_browser_ui" / "skills" / skill / "SKILL.md").read_text(
         encoding="utf-8")
 
 
-def skill_targets(root: Path | None, user_home: Path | None, allowed=("claude", "codex")) -> list[Path]:
+def skill_targets(root: Path | None, user_home: Path | None, allowed=("claude", "codex"),
+                  skill: str = SKILL) -> list[Path]:
     """Where the skill goes: .claude/skills for Claude Code, .agents/skills for Codex — only for the agents the project
     allows (review 2026-12-16, allowed agents, D5)."""
     base = user_home if user_home is not None else root
-    return [base / folder / "skills" / SKILL / "SKILL.md"
+    return [base / folder / "skills" / skill / "SKILL.md"
             for agent, folder in (("claude", ".claude"), ("codex", ".agents")) if agent in allowed]
 
 
-def install_skill(targets: list[Path], *, version: str, force: bool = False) -> list[dict]:
+def install_skill(targets: list[Path], *, version: str, force: bool = False, skill: str = SKILL) -> list[dict]:
     """install-agent-skill: copy the shipped skill; leave an up-to-date copy alone; never overwrite an edited one."""
-    body = skill_source().rstrip("\n") + "\n"
+    body = skill_source(skill).rstrip("\n") + "\n"
     stamped = body + f"\n<!-- installed by em-browser {version}; sha256 {revision(body)} -->\n"
     plan = []
     for target in targets:
@@ -620,7 +622,7 @@ def install_skill(targets: list[Path], *, version: str, force: bool = False) -> 
         target.write_text(stamped, encoding="utf-8")
     if not plan:
         return []
-    return [{"type": "skill/installed", "skill": SKILL, "version": version, "paths": [str(t) for t, _ in plan],
+    return [{"type": "skill/installed", "skill": skill, "version": version, "paths": [str(t) for t, _ in plan],
              "updated": any(updated for _, updated in plan)}]
 
 
@@ -787,10 +789,10 @@ def cli(argv: list[str]) -> int:
 
 
 def skill_cli(argv: list[str]) -> int:
-    """``em-browser skill --install [--user] [--force]``: the em-browser-voice skill for Claude Code and Codex."""
+    """``em-browser skill --install [--user] [--force]``: the em-browser skills (voice, qa) for Claude Code and Codex."""
     import em_browser
     ap = argparse.ArgumentParser(prog="em-browser skill",
-                                 description=f"Install the {SKILL} agent skill (Claude Code: .claude/skills, "
+                                 description=f"Install the agent skills {', '.join(SKILLS)} (Claude Code: .claude/skills, "
                                              "Codex: .agents/skills).")
     ap.add_argument("model", nargs="?", default="model/event-model.yaml",
                     help="a model in the project (finds the project root; default: model/event-model.yaml)")
@@ -800,7 +802,7 @@ def skill_cli(argv: list[str]) -> int:
     ap.add_argument("--root", help=em_browser.ROOT_HELP)
     a = ap.parse_args(argv[1:] if argv and argv[0] == "skill" else argv)
     if a.user:
-        targets = skill_targets(None, Path.home())
+        where = (None, Path.home())
     else:
         model = Path(a.model).expanduser().resolve()
         root = em_browser.project_root(model if model.exists() else Path.cwd() / "x", a.root)
@@ -812,14 +814,18 @@ def skill_cli(argv: list[str]) -> int:
             except agent_runner.AgentError as exc:
                 print(f"error: {exc}", file=sys.stderr)
                 return 1
-        targets = skill_targets(root, None, allowed)
-    try:
-        events = install_skill(targets, version=em_browser.__version__, force=a.force)
-    except MeetingError as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 1
-    if not events:
-        print(f"{SKILL} is up to date: " + ", ".join(str(t) for t in targets))
-    for e in events:
-        print(f"{SKILL} {e['version']} {'updated' if e['updated'] else 'installed'}: " + ", ".join(e["paths"]))
-    return 0
+        where = (root, None, allowed)
+    code = 0
+    for skill in SKILLS:        # an edited copy of one skill does not stop the other
+        targets = skill_targets(*where, skill=skill)
+        try:
+            events = install_skill(targets, version=em_browser.__version__, force=a.force, skill=skill)
+        except MeetingError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            code = 1
+            continue
+        if not events:
+            print(f"{skill} is up to date: " + ", ".join(str(t) for t in targets))
+        for e in events:
+            print(f"{skill} {e['version']} {'updated' if e['updated'] else 'installed'}: " + ", ".join(e["paths"]))
+    return code

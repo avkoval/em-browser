@@ -9,6 +9,8 @@ Two kinds of work happen here. Read the part that applies.
   em-browser's meeting commands only. Copy this part too if the project uses the meeting panel.
 - **V. Voice**: you listen to a meeting or to the user (voice-to-clip) and turn what is settled into model and review
   changes, each confirmed by the human. The instructions are the `em-browser-voice` skill.
+- **Q. QA hand-over**: you connect requirements, cards and test cases for a tester. The instructions are the
+  `em-browser-qa` skill.
 - **C. Developing em-browser itself**: changes to this repository.
 
 The human-facing overview is [docs/user-guide.md](docs/user-guide.md); the full review loop with examples is
@@ -276,6 +278,14 @@ In a meeting, the host can also start and stop listening in the Meeting panel or
 R --start|--stop|--status` (the same code). em-browser then records with voice-to-clip, turns each stretch of speech
 into a meeting note (`#+source: voice [12:40]-[12:41]`, screened like any note) and starts the agent runner; you answer
 those notes as in meeting mode (part B), not with the skill.
+
+## Q. Test cases for QA
+
+When the user asks for test cases or a QA hand-over, use the **`em-browser-qa` skill**
+([em_browser_ui/skills/em-browser-qa/SKILL.md](em_browser_ui/skills/em-browser-qa/SKILL.md)). In short: `em-browser tests MODEL
+--todo --json` lists the gaps between requirements, cards and test cases; close them with `em-browser tests MODEL --write
+FILE`; never edit `test-cases.yaml` by hand, and never say that something was tested. After changing scenarios of a
+model that has a `test-cases.yaml`, run `--todo` and rewrite the outdated test cases.
 
 ## C. Developing em-browser
 

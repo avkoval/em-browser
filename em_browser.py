@@ -31,7 +31,7 @@ try:
 except ImportError:
     sys.exit("em-browser needs PyYAML (Arch: pacman -S python-yaml; elsewhere: pip install pyyaml)")
 
-__version__ = "0.22.3"
+__version__ = "0.23.0"
 COMMANDS_HELP = """commands (each has its own --help, e.g. `em-browser review --help`):
   em-browser [MODEL]                write the offline HTML browser (this command; options above)
   em-browser review [MODEL] [--review R]   live reviewer: decide, comment, approve; --verbose, --background,
@@ -48,7 +48,9 @@ COMMANDS_HELP = """commands (each has its own --help, e.g. `em-browser review --
                                     the meeting agent's commands (AGENTS.md, meeting mode)
   em-browser heard MODEL --review R --preview|--apply ID|--status
                                     changes heard by voice, confirmed by you (the em-browser-voice skill)
-  em-browser skill --install [--user]  install the em-browser-voice skill for Claude Code and Codex
+  em-browser tests [MODEL] --todo|--write FILE|--export-xlsx [FILE]
+                                    test cases for QA: what is missing, write them, export to Excel
+  em-browser skill --install [--user]  install the em-browser skills (voice, qa) for Claude Code and Codex
   em-browser tools [--json]          which diagram formats render here (plantuml, d2, graphviz, mermaid, drawio)
   em-browser voice MODEL --review R --start|--stop|--status
                                     listen to the meeting (voice-to-clip); speech becomes meeting notes
@@ -159,8 +161,16 @@ def load_requirements(cfg, base):
     return reqs
 
 
-def requirements_revision(reqs):
-    return hashlib.sha256(json.dumps(reqs).encode()).hexdigest()
+def load_tests(model_path, cfg):
+    """The bytes of ``test-cases.yaml`` next to the model; None when there is none (review 2026-12-23, QA test cases)."""
+    import testcases
+    path = confine(testcases.file_of(model_path), cfg.get("_root"))
+    return path.read_bytes() if path.exists() else None
+
+
+def requirements_revision(reqs, tests=None):
+    """One revision for the files linked to the model: the requirement registers and the test cases."""
+    return hashlib.sha256(json.dumps(reqs).encode() + (tests or b"")).hexdigest()
 
 
 MODEL_NAMES = ("event-model.yaml", "model/event-model.yaml")
@@ -455,7 +465,8 @@ def with_proposals(slices, proposals):
     return slices
 
 
-def build_model_data(model_path, cfg, base, lang, *, source=None, proposals=None, requirements=None):
+def build_model_data(model_path, cfg, base, lang, *, source=None, proposals=None, requirements=None,
+                     tests=None):
     if source is None:
         source = model_path.read_bytes()
     text = source.decode()
@@ -497,13 +508,23 @@ def build_model_data(model_path, cfg, base, lang, *, source=None, proposals=None
         warnings.append("chapter_map_min_events: a whole number of events, at least 1")
         min_events = CHAPTER_MAP_MIN_EVENTS
     reqs = load_requirements(cfg, base) if requirements is None else requirements
+    tests = load_tests(model_path, cfg) if tests is None else tests
+    by_id = {s["id"]: s for s in slices}
+    test_view = None
+    if tests is not None:
+        import testcases
+        try:
+            test_view = testcases.view(testcases.parse(tests.decode("utf-8")), by_id, reqs)
+        except ValueError as exc:       # a hand-edited file with a mistake must not hide the model
+            warnings.append(f"{testcases.FILE_NAME} cannot be read: {exc}")
     return {
         "title": cfg.get("title") or model.get("model") or model_path.stem,
         "titles": {c: title_of(c) for c in chapters},
         "chapters": [layout(c, title_of, slices, producer_chapter, S, long_arrow) for c in chapters],
-        "slices": {s["id"]: s for s in slices},
+        "slices": by_id,
         "reqs": reqs,
-        "requirementsRevision": requirements_revision(reqs),
+        "tests": test_view,
+        "requirementsRevision": requirements_revision(reqs, tests),
         "taskUrl": cfg.get("task_url"),
         "model": model_path.name,
         "modelRevision": hashlib.sha256(source).hexdigest(),
@@ -943,6 +964,9 @@ def main(argv=None):
     if argv and argv[0] == "skill":
         import voice
         sys.exit(voice.skill_cli(argv))
+    if argv and argv[0] == "tests":
+        import testcases
+        sys.exit(testcases.cli(argv[1:]))
     if argv and argv[0] in ("inbox", "propose", "revise", "ack", "ask", "flag", "summarise"):
         import meeting
         sys.exit(meeting.cli(argv))
