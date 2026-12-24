@@ -335,6 +335,7 @@ main.board .board-col .meeting-note, main.board .board-col .board-item { backgro
 #requirements-view, #tests-view { padding: 1rem; overflow: auto; }
 #requirements-view h2, #tests-view h2 { margin: 0 0 1rem; }
 #tests-view h3 { margin: 1.25rem 0 .5rem; }
+#tests-view .test-basis { margin: 0 0 1rem; white-space: pre-line; }
 #tests-view ul { margin: 0 0 1rem; padding-inline-start: 1.25rem; list-style: disc; }
 .tests-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 1rem; }
 .requirements-scroll { overflow-x: auto; }

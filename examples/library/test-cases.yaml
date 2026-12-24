@@ -3,6 +3,10 @@ next: 3
 cases:
 - id: TC-1
   title: Borrow the only copy of a book and return it
+  basis:
+    why: The same copy must never be lent twice, and a return must free it again
+    source: R-04, R-05
+    question: May a member borrow again on the day of the return?
   before:
   - Ann and Bob are members
   - The Pragmatic Programmer is in the catalogue with one free copy

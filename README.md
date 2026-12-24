@@ -271,6 +271,7 @@ A test case is a natural flow; each step can name the scenarios it checks, also 
 ```yaml
 cases:
   - title: Borrow a book and return it            # id: TC-4 rewrites an existing test case
+    basis: {why: The due date was once a day short, source: R-04}   # optional; also question: an open BA question
     before: [Ann and Bob are members, one copy is free]
     steps:
       - do: As Ann, press Borrow
@@ -279,6 +280,10 @@ cases:
 remove: [TC-7]                                    # its number is never used again
 automated_only: [{slice: remind-overdue, scenario: one reminder per overdue loan per day, reason: runs at night}]
 ```
+
+`basis` (*Basis for testing*) says why this case exists: `why`, and optionally its `source` (a requirement clause,
+ticket, review decision or regression) and an open `question` for the business analyst. The page and the workbook show
+the same text, apart from the preconditions in `before`.
 
 em-browser keeps a fingerprint of every scenario a test case checks, so a test case is marked *outdated* when the model
 changes. Slices with `later:` need no test cases. Test cases do not affect the review gate. Example:

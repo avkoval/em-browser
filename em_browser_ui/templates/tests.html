@@ -66,6 +66,7 @@
 <h2>{{ case.id }} {{ case.title }}</h2>
 {% if case.changed %}<div class="alert" role="note"><section>{{ v.L.test_changed }}
   <ul>{% for c in case.changed %}<li>{{ card_link(v, c.slice) }}, {{ c.scenario }}</li>{% endfor %}</ul></section></div>{% endif %}
+{% if case.basis %}<h3>{{ v.L.test_basis }}</h3><p class="test-basis">{{ basis_text(case.basis, v.L) }}</p>{% endif %}
 {% if case.before %}<h3>{{ v.L.test_before }}</h3><ul>{% for line in case.before %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
 <table>
   <thead><tr><th scope="col">{{ v.L.test_step }}</th><th scope="col">{{ v.L.test_do }}</th>

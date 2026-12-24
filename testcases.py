@@ -69,9 +69,17 @@ def _checks(value, what: str) -> dict[str, list[str]]:
             for sid, names in (value or {}).items()}
 
 
+def _basis(value, what: str) -> dict[str, str]:
+    """Why one test case exists: its cards' requirements cannot say which of them justifies it."""
+    value = _fields(value, f"{what}: basis", ("why", "source", "question"))
+    return {"why": _text(value.get("why"), f"{what}: basis does not say why the test case exists"),
+            **{key: _text(value[key], f"{what}: basis.{key} is empty or not a text") for key in ("source", "question")
+               if value.get(key) is not None}}
+
+
 def _case(value) -> dict:
     """One test case as clean text, or MeetingError(invalid) naming what is wrong with it."""
-    value = _fields(value, "a test case", ("id", "title", "before", "steps", "fingerprints"))
+    value = _fields(value, "a test case", ("id", "title", "basis", "before", "steps", "fingerprints"))
     title = _text(value.get("title"), "a test case has no title")
     steps = []
     for n, raw in enumerate(_items(value.get("steps"), f"{title}: steps"), 1):
@@ -84,7 +92,10 @@ def _case(value) -> dict:
         steps.append(clean)
     case = {"id": str(value["id"])} if value.get("id") else {}
     before = [_text(b, f"{title}: before has an empty line") for b in _items(value.get("before"), f"{title}: before")]
-    case.update(title=title, before=before, steps=steps)
+    case["title"] = title
+    if value.get("basis") is not None:
+        case["basis"] = _basis(value["basis"], title)
+    case.update(before=before, steps=steps)
     if not checked(case):
         raise _invalid(f"{title} checks no scenario")
     if value.get("fingerprints") is not None:

@@ -281,6 +281,9 @@ the page and tell the agent what to change.
   scenarios no test case checks yet, and those only an automated test can check, with the reason.
 - A test case shows what must be true before, the steps, and the expected results. Each step links to the card it
   checks, and the test case to its requirements. ‹ and › go to the previous and next one.
+- **Basis for testing**, when the agent wrote one, says why this test case exists and where that comes from (a
+  requirement clause, a ticket, a review decision, a regression), and names a question the business analyst still has to
+  answer. In Excel it has its own column.
 - A card shows the test cases of each scenario; **Business requirements** shows the test cases of each requirement.
 - When a card changes, its test cases are marked *outdated* until the agent rewrites them.
 

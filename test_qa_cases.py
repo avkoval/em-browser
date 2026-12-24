@@ -1,6 +1,7 @@
 """Test cases for QA (review 2026-12-23; model chapter `testing`, and its scenarios on browse-model,
 browse-business-requirements and install-agent-skill). One test per scenario, named after it."""
 
+import html
 import io
 import json
 import re
@@ -202,6 +203,17 @@ class WriteTestCases(Project):
         self.assertEqual(testcases.parse(self.tests.read_text())["automated_only"], [])
         self.refused("conflict", automated_only=[entry])
 
+    def test_a_test_case_can_say_why_it_exists_with_its_source_and_an_open_question_for_the_ba(self):
+        self.write(case(basis=BASIS), case("Only why", basis={"why": "A regression"}))
+        self.assertEqual([c["basis"] for c in self.data()["tests"]["cases"]], [BASIS, {"why": "A regression"}])
+
+    def test_a_basis_that_does_not_say_why_the_test_case_exists_is_refused(self):
+        text = self.refused("invalid", case("Borrow", basis={"source": "R-04"}))
+        self.assertEqual(text, "invalid: Borrow: basis does not say why the test case exists")
+        for basis in ("R-04", {}, {"why": "x", "ticket": "LIB-42"}, {"why": "x", "source": ["R-04"]}):
+            with self.subTest(basis=basis):
+                self.refused("invalid", case(basis=basis))
+
     def test_a_test_case_for_a_scenario_the_model_does_not_have_is_refused_and_nothing_is_written(self):
         self.refused("not-found", case(), case("Two copies", {"borrow-copy": ["Ann borrows two copies"]}))
         self.refused("not-found", case("Unknown card", {"no-such-card": [LENT]}))
@@ -232,9 +244,16 @@ def section(page, element_id):
     return re.search(rf'<(\w+) id="{re.escape(element_id)}".*?</\1>', page, re.DOTALL).group()
 
 
+def basis_on(page):
+    return html.unescape(re.search(r'<p class="test-basis">(.*?)</p>', page, re.DOTALL).group(1))
+
+
 def table_of(page):
     """The Test cases table with the lists under it: everything before the first test case's own page."""
     return re.search(r'<div id="tests-table".*?(?=<article|</section>)', page, re.DOTALL).group()
+
+
+BASIS = {"why": "The due date was <wrong> once", "source": "R-04 & LIB-42", "question": "Do holidays extend the loan?"}
 
 
 class BrowseTestCases(Project):
@@ -339,6 +358,22 @@ class ShowTestCase(Project):
         self.assertRegex(page, r'title="next test case" href="#!tests/TC-3"')
         self.assertIn("2 of 3", page)
 
+    def test_the_basis_for_testing_is_shown_apart_from_the_preconditions(self):
+        self.write(case(basis=BASIS, before=["Ann is a member"]))
+        for lang, heading in (("en", "Basis for testing"), ("uk", "Підстава перевірки")):
+            with self.subTest(lang=lang):
+                page = section(generate(self.model, lang=lang), "test-TC-1")
+                self.assertIn(f"<h3>{heading}</h3>", page)
+                self.assertNotIn("Ann is a member", basis_on(page))
+                self.assertIn(BASIS["question"], basis_on(page))
+
+    def test_a_test_case_without_a_basis_has_no_basis_section(self):
+        self.write(case())
+        self.assertNotIn("basis", self.tests.read_text())
+        page = section(generate(self.model), "test-TC-1")
+        self.assertIn("Press Borrow", page)
+        self.assertNotIn("Basis for testing", page)
+
     def test_an_outdated_test_case_says_which_scenario_changed(self):
         self.write(case())
         self.assertNotIn("Changed after", section(generate(self.model), "test-TC-1"))
@@ -359,9 +394,20 @@ class ExportTestCases(Project):
         _, names, rows = self.workbook()
         self.assertEqual(names, ["Test cases", "Coverage"])
         self.assertEqual(rows[0], [
-            ["Test case", "Title", "Before", "Step", "Do", "Expected", "Card", "Requirement", "Result", "Bug"],
-            ["TC-1", "Borrow a book", "Ann is a member", "1", "Press Borrow", "The due date is 21 days from today",
+            ["Test case", "Title", "Basis for testing", "Before", "Step", "Do", "Expected", "Card", "Requirement", "Result", "Bug"],
+            ["TC-1", "Borrow a book", "", "Ann is a member", "1", "Press Borrow", "The due date is 21 days from today",
              "borrow-copy", "R-04", "", ""]])
+
+    def test_the_workbook_shows_the_same_basis_text_as_the_page(self):
+        flow = case(basis=BASIS)
+        self.write({**flow, "steps": flow["steps"] * 2})
+        for lang, heading, source in (("en", "Basis for testing", "Source"), ("uk", "Підстава перевірки", "Джерело")):
+            with self.subTest(lang=lang):
+                self.config(f"lang: {lang}\nrequirements: [reqs.csv]\n")
+                header, first, second = self.workbook()[2][0]
+                self.assertEqual((header[2], second[2]), (heading, ""))
+                self.assertEqual(first[2], basis_on(section(generate(self.model, lang=lang), "test-TC-1")))
+                self.assertIn(f"{BASIS['why']}\n{source}: {BASIS['source']}\n", first[2])
 
     def test_the_coverage_sheet_lists_every_requirement_card_and_scenario_with_its_test_cases(self):
         self.write(case())

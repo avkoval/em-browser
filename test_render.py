@@ -23,9 +23,9 @@ SCRIPT = re.compile(r"<script\b[^>]*>(.*?)</script>", re.DOTALL | re.IGNORECASE)
 INLINE_HANDLER = re.compile(r"<[^>]*\son[a-z]+\s*=", re.IGNORECASE)
 
 
-def generate(model, review=None, editable=False):
+def generate(model, review=None, editable=False, lang="en"):
     cfg, base = em_browser.load_config(model, None)
-    page, _, _ = em_browser.build(model, cfg, base, "en", str(review) if review else None, None, editable)
+    page, _, _ = em_browser.build(model, cfg, base, lang, str(review) if review else None, None, editable)
     return page
 
 

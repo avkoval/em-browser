@@ -162,6 +162,15 @@ def diagram_dimensions(svg: str) -> tuple[float, float] | None:
 
 
 env = Environment(loader=FileSystemLoader(HERE / "templates"), autoescape=True, trim_blocks=True, lstrip_blocks=True)
+
+
+def basis_text(basis: dict, labels: dict) -> str:
+    """A test case's basis for testing, one line per part: the same text in the page and in the workbook."""
+    return "\n".join([basis["why"], *(f"{labels[f'test_{key}']}: {basis[key]}" for key in ("source", "question")
+                                      if key in basis)])
+
+
+env.globals["basis_text"] = basis_text
 env.filters["diagram_dimensions"] = diagram_dimensions
 env.filters["js"] = js
 env.filters["fmt"] = fmt

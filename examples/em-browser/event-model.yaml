@@ -66,6 +66,9 @@ glossary:
   test case: a natural flow a tester follows on the screens (before, steps, expected results), numbered TC-1, TC-2 …; its
     steps name the scenarios they check, so one test case can cover several scenarios of several cards; written by an
     agent, kept in test-cases.yaml next to the model
+  basis for testing: why one test case exists, with an optional source (a requirement clause, ticket, review decision or
+    regression) and an optional open question for the business analyst; written per case, because a card can link to
+    several requirements; not a precondition (before) and not derived from the cards
   outdated test case: a test case that checks a scenario which changed in the model after the case was written (its
     fingerprint differs); it stays usable but is marked until the agent rewrites it
   automated only: a scenario no tester can check by hand, with the reason
@@ -112,6 +115,7 @@ screens:
       {+
         { [All test cases] | [< TC-1] | [TC-3 >] | 2 of 7 }
         <b>TC-2 Borrow a book and return it</b>
+        Basis for testing: The due date was wrong once. Source: LIB-42
         Before: Ann is signed in, one copy is free
         {#
           Step | Do | Expected | Checks
@@ -3490,6 +3494,20 @@ slices:
                steps: [{do: Press Borrow, expect: The due date is 14 days from today,
                         checks: {borrow-copy: [an available copy is lent for 21 days]}}]}]}
         then: [{type: test/case-written, case: TC-1, replaced: true, outdated: false}]
+      - name: a test case can say why it exists with its source and an open question for the BA
+        given: [{type: model/snapshot-read, slice: borrow-copy, scenario: an available copy is lent for 21 days}]
+        when: {type: test/write-cases, cases: [{title: Borrow a book,
+               basis: {why: The due date was wrong once, source: 'R-04, LIB-42', question: 'Do holidays extend the loan?'},
+               steps: [{do: Press Borrow, expect: The due date is 21 days from today,
+                        checks: {borrow-copy: [an available copy is lent for 21 days]}}]}]}
+        then: [{type: test/case-written, case: TC-1,
+                basis: {why: The due date was wrong once, source: 'R-04, LIB-42', question: 'Do holidays extend the loan?'}}]
+      - name: a basis that does not say why the test case exists is refused
+        given: [{type: model/snapshot-read, slice: borrow-copy, scenario: an available copy is lent for 21 days}]
+        when: {type: test/write-cases, cases: [{title: Borrow, basis: {source: R-04},
+               steps: [{do: Press Borrow, expect: The due date is 21 days from today,
+                        checks: {borrow-copy: [an available copy is lent for 21 days]}}]}]}
+        then_error: 'invalid: Borrow: basis does not say why the test case exists'
       - name: a removed test case's number is not used again
         given: [{type: test/case-written, case: TC-1}, {type: test/case-written, case: TC-2}]
         when: {type: test/write-cases, remove: [TC-2], cases: [{title: Borrow and return,
@@ -3605,6 +3623,17 @@ slices:
           - {type: test/case-written, case: TC-3, cards: [return-copy]}
         params: {route: '#!tests/TC-1'}
         then: {previous: TC-2, next: TC-3, position: 2 of 3}
+      - name: the basis for testing is shown apart from the preconditions
+        given:
+          - {type: test/case-written, case: TC-1, before: [Ann is a member],
+             basis: {why: The due date was wrong once, source: LIB-42, question: 'Do holidays extend the loan?'}}
+        params: {route: '#!tests/TC-1'}
+        then: {basis: ['The due date was wrong once', 'Source: LIB-42', 'Open BA question: Do holidays extend the loan?'],
+               before: [Ann is a member]}
+      - name: a test case without a basis has no basis section
+        given: [{type: test/case-written, case: TC-1, basis: null}]
+        params: {route: '#!tests/TC-1'}
+        then: {case: TC-1, basis: null}
       - name: an outdated test case says which scenario changed
         given:
           - {type: test/case-written, case: TC-1, checks: {borrow-copy: [an available copy is lent for 21 days]}}
@@ -3629,9 +3658,17 @@ slices:
         when: {type: test/export-xlsx, via: page, language: en}
         then:
           - {type: test/workbook-exported, filename: library-test-cases.xlsx, sheets: [Test cases, Coverage],
-             columns: [Test case, Title, Before, Step, Do, Expected, Card, Requirement, Result, Bug],
-             row: [TC-1, Borrow a book, Ann is a member, '1', Press Borrow, The due date is 21 days from today,
+             columns: [Test case, Title, Basis for testing, Before, Step, Do, Expected, Card, Requirement, Result, Bug],
+             row: [TC-1, Borrow a book, '', Ann is a member, '1', Press Borrow, The due date is 21 days from today,
                    borrow-copy, R-04, '', '']}
+      - name: the workbook shows the same basis text as the page
+        given:
+          - {type: test/case-written, case: TC-1, basis: {why: The due date was wrong once, source: LIB-42,
+             question: 'Do holidays extend the loan?'}}
+        when: {type: test/export-xlsx, via: cli}
+        then:
+          - {type: test/workbook-exported, column: Basis for testing,
+             text: "The due date was wrong once\nSource: LIB-42\nOpen BA question: Do holidays extend the loan?"}
       - name: the coverage sheet lists every requirement, card and scenario with its test cases
         given:
           - {type: model/snapshot-read, register_codes: [R-04, R-07], slice_references: {borrow-copy: [R-04]}}

@@ -36,6 +36,10 @@ version of each scenario a test case was written for.
 ```yaml
 cases:
   - title: Borrow a book and return it          # add id: TC-4 to rewrite an existing test case
+    basis:                                      # optional: why this test case exists
+      why: A copy that is out must not be lent twice
+      source: R-04, second sentence             # optional: requirement clause, ticket, review decision, regression
+      question: May staff lend a reserved copy? # optional: only while the BA has not answered it
     before: [Ann and Bob are members, The Pragmatic Programmer has one free copy]
     steps:
       - do: As Ann, open the catalogue and press Borrow next to The Pragmatic Programmer
@@ -49,6 +53,7 @@ automated_only:
 ```
 
 `checks` names the card and its scenarios exactly as in the model. A step that only leads to the next one has none.
+Rewriting a test case replaces all of it: repeat its `basis` and `before`, or they are gone.
 
 ## A good test case
 
@@ -63,6 +68,9 @@ automated_only:
 - **Concrete data and an exact expected result**: "the due date is 21 days from today", not "it works". Avoid fixed
   dates that will be in the past.
 - **`before` is what must already be true**: accounts, roles, data. Say how to get it when it is not obvious.
+- **`basis` is why this case is worth running**, not what must be set up. A card can link to several requirements, so
+  name the one (and the clause) behind this case. Name only a source you have read; without one, write the reason alone
+  and never invent a ticket or decision. Put what the requirement leaves open in `question`, and remove it once answered.
 - **Automated only is the exception**: night jobs, two saves at the same moment, internal files. Give the real reason;
   "hard to test" is not one.
 - Write in the language of the project (`lang` in `em-browser.yaml`), with the words of its glossary.

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from xlsxwriter import Workbook
 
-from em_browser_ui import proposal_text
+from em_browser_ui import basis_text, proposal_text
 from em_browser_ui.labels import LABELS
 
 WORKBOOK_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -83,11 +83,12 @@ def tests_workbook_bytes(data, lang):
     labels = LABELS.get(lang, LABELS["en"])
     steps, coverage = [], []
     for case in data["tests"]["cases"]:
+        basis = basis_text(case["basis"], labels) if "basis" in case else ""
         for n, step in enumerate(case["steps"], 1):
             cards = list(step.get("checks") or {})
             codes = dict.fromkeys(code for sid in cards if sid in data["slices"] for code in data["slices"][sid]["_req"])
-            steps.append((case["id"], case["title"], "\n".join(case["before"]) if n == 1 else "", str(n), step["do"],
-                          step["expect"], ", ".join(cards), ", ".join(codes), "", ""))
+            steps.append((case["id"], case["title"], *((basis, "\n".join(case["before"])) if n == 1 else ("", "")),
+                          str(n), step["do"], step["expect"], ", ".join(cards), ", ".join(codes), "", ""))
     for item in data["tests"]["coverage"]:
         shown = (", ".join(item["cases"]) or (f"{labels['tests_automated']}: {item['reason']}" if item["reason"]
                                               else labels["tests_none"]))
@@ -102,9 +103,9 @@ def tests_workbook_bytes(data, lang):
         heading = workbook.add_format({"bold": True, "bg_color": "#E8EEF7", "valign": "vcenter"})
         cell = workbook.add_format({"text_wrap": True, "valign": "top"})
         write_sheet(workbook, labels["tests"],
-                    [labels[key] for key in ("test_case", "test_title", "test_before", "test_step", "test_do",
+                    [labels[key] for key in ("test_case", "test_title", "test_basis", "test_before", "test_step", "test_do",
                                              "test_expect", "test_card", "requirement_text", "test_result", "test_bug")],
-                    (10, 32, 32, 7, 46, 46, 24, 16, 14, 16), steps, heading, cell)
+                    (10, 32, 40, 32, 7, 46, 46, 24, 16, 14, 16), steps, heading, cell)
         write_sheet(workbook, labels["tests_coverage"],
                     [labels[key] for key in ("requirement_text", "test_card", "test_scenario", "tests")],
                     (16, 32, 70, 40), coverage, heading, cell)
